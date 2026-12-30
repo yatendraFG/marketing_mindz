@@ -1,0 +1,130 @@
+# MarketMind: project context
+
+Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
+Never put passwords, API keys or other secrets in it.
+
+Last updated: 2026-12-30 (Stage 0)
+
+## Product
+
+AI-powered business intelligence, marketing strategy and social media management platform.
+Multi-tenant SaaS for small and medium businesses. "MarketMind" is a working name; the final name is undecided.
+
+Core rule: recommendations must be based on the individual company's knowledge, never generic.
+
+Workflow: company profile and documents -> knowledge base -> market and competitor research -> strategy ->
+topic calendar -> **topic approval** -> platform selection -> content generation -> **content approval** ->
+publish or schedule -> analytics -> dashboard.
+
+## Working rules from the user
+
+- Work stage by stage. Explain a stage, then wait for explicit approval before starting it.
+- Do not add, remove or skip features without approval. Ask when a requirement is unclear.
+- Do not delete existing files or folders without approval, and do not overwrite existing configuration.
+- Local Windows PC only: no cloud deployment and no paid services without approval.
+- Always show clearly what is mock and what is real. Never invent analytics.
+- Secrets live only in `.env` (ignored by Git).
+- The user writes in Hinglish; replies in Hinglish are fine. Product content is English only.
+
+## Technology
+
+| Area | Choice |
+|---|---|
+| Frontend | React + Vite, JavaScript |
+| Backend | FastAPI, SQLAlchemy, Alembic, Python 3.11 |
+| Database | MySQL Server 8.0.46 locally; upgrade to 8.4 LTS before going live |
+| AI | LangChain and LangGraph behind a replaceable provider layer |
+| Models | Mock during development; later `claude-sonnet-5-6` (main) and `claude-haiku-5-5` (simple tasks) |
+| Knowledge search | Local embeddings (`BAAI/bge-small-en-v1.5`) stored in MySQL, compared in Python |
+| Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
+| Testing | pytest; Playwright for key screens |
+
+LangChain, LangGraph, APScheduler, embeddings, document tools and Playwright are not installed yet.
+Each is added in the stage that first needs it.
+
+The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no Docker or local AI models.
+
+## Decisions
+
+- One login belongs to one company for now, but the design must allow agencies with several companies later.
+- MySQL has no row-level security, so the backend must filter every private query by company, with tests that prove it.
+- Super Admin has no default access to private company data.
+- Exactly two mandatory approvals: topic and content. Strategies have no approval stage.
+- Approval state lives in MySQL, not in LangGraph. The AI can never approve or publish.
+- Self-approval is allowed. Editing approved content requires a new approval.
+- Rejected items are closed. Revision requests go back for editing and review.
+- Missing information: ask for critical items; otherwise continue and list the gaps.
+- Uploads: PDF, DOCX, TXT, XLSX, CSV, PPTX. Scanned PDFs (OCR) are out of scope.
+- Research and plans run on request. The weekly calendar is a detailed view of the monthly plan.
+- The AI writes image and video prompts only; users upload the media themselves.
+- Social accounts can be connected at any time, through official OAuth only. No scraping.
+- Platforms: LinkedIn, Instagram, Facebook, X, YouTube, Pinterest. All start in mock mode.
+  YouTube is the first real test. X stays mock because posting costs money.
+- Missed scheduled posts are flagged for a decision, never sent late automatically.
+- AI spending is $0 during development; about $10 is available after it for real AI testing.
+
+## Roles
+
+| Role | Access |
+|---|---|
+| Super Admin | Manages companies on the platform; no private company data |
+| Company Admin | Everything within their own company |
+| Marketing Manager | All company work except company settings, team, permissions and connecting social accounts |
+| Social Media Manager | Topics, content, approvals, media, social accounts and publishing; views research and strategies |
+| Viewer | Read-only |
+
+## Modules
+
+1 Onboarding and business profile, 2 Knowledge base, 3 Market intelligence, 4 Competitor intelligence,
+5 AI marketing strategy, 6 Topic planner, 7 Topic approval, 8 Platform selection, 9 Social account management,
+10 AI content studio, 11 Content approval, 12 Calendar, 13 Publishing manager, 14 Analytics, 15 Main dashboard,
+16 Settings and administration.
+
+## Stages
+
+| Stage | Builds | Modules | Status |
+|---|---|---|---|
+| 0 | Setup: backend, frontend, MySQL connected | None | Built, waiting for user approval |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Not started |
+| 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
+| 3 | Document upload, website reading, knowledge search | 2 | Not started |
+| 4 | Market and competitor research (mock) | 3, 4 | Not started |
+| 5 | Marketing strategy | 5 | Not started |
+| 6 | Topic planner and topic approval | 6, 7 | Not started |
+| 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
+| 8 | Content approval | 11 | Not started |
+| 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
+| 10 | Analytics and main dashboard | 14, 15 | Not started |
+| 11 | Remaining settings, full security and workflow testing | 16 | Not started |
+| 12 | Real AI, then YouTube as the first real platform | 3, 4, 5, 6, 10, 13, 14 | Not started |
+
+## Current state
+
+- `backend/app`: `main.py` (`GET /health`), `config.py` (reads the root `.env`), `database.py` (MySQL connection).
+- `backend/tests`: health tests. One of them needs the local MySQL service to be running.
+- `frontend/src/App.jsx`: status page that shows whether the backend and MySQL are connected.
+- `database/`: empty. The `marketmind` database exists and has no tables.
+- MySQL runs as the Windows service `MySQL81` on port 3306. `MySQL80` points to the same server and data
+  folder, so never run both; it is set to manual start.
+
+## Run it locally (PowerShell, from the project root)
+
+```powershell
+# Backend: http://127.0.0.1:8000/health
+.\venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# Frontend, in a second terminal: http://localhost:5173
+cd frontend
+npm.cmd run dev
+
+# Tests and checks
+.\venv\Scripts\python.exe -m pytest backend
+cd frontend; npm.cmd run lint
+```
+
+## Before going live
+
+- The local `.env` uses the MySQL `root` account by the user's choice. Switch to a limited account
+  (`marketmind_user` already exists) and set strong passwords.
+- Upgrade MySQL to 8.4 LTS.
+- `TOKEN_ENCRYPTION_KEY` must not change once social accounts are connected, or they must be reconnected.
