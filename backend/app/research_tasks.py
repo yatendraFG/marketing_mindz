@@ -14,7 +14,16 @@ from app.models import FindingCategory
 
 C = FindingCategory
 MARKET = (C.TREND, C.DEVELOPMENT, C.EVENT, C.INNOVATION, C.OPPORTUNITY, C.NEWS)
-COMPETITOR = (C.PRODUCTS, C.POSITIONING, C.MARKETING, C.SOCIAL_MEDIA)
+COMPETITOR = (
+    C.PRODUCTS,
+    C.SERVICES,
+    C.POSITIONING,
+    C.MARKETING,
+    C.SOCIAL_MEDIA,
+    C.LAUNCHES,
+    C.BUSINESS_NEWS,
+    C.MARKET_MOVES,
+)
 
 Line = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -78,10 +87,14 @@ _WHAT: dict[FindingCategory, str] = {
     C.INNOVATION: "a new product, method or technology",
     C.OPPORTUNITY: "a chance that fits the company's objectives",
     C.NEWS: "a relevant news article",
-    C.PRODUCTS: "what this competitor sells",
+    C.PRODUCTS: "the products that this competitor sells",
+    C.SERVICES: "the services that this competitor offers",
     C.POSITIONING: "how this competitor presents itself, and to whom",
     C.MARKETING: "how this competitor finds and keeps customers",
     C.SOCIAL_MEDIA: "what this competitor posts publicly, and how often",
+    C.LAUNCHES: "something new that this competitor has started to offer",
+    C.BUSINESS_NEWS: "a change in this competitor's business, such as a new shop",
+    C.MARKET_MOVES: "a move of this competitor that changes the market",
 }
 
 
@@ -110,12 +123,16 @@ def _company(facts: dict[str, Any]) -> str:
 
 market_research = Task(
     name="market_research",
-    instructions=f"Research the market of this company. Categories:"
+    instructions=f"Research the market of this company in the given period: the last"
+    f" week, month or quarter, and for events an equally long time ahead. Categories:"
     f" {', '.join(MARKET)}. {_RULES}",
     answer=MarketFindings,
     sample=lambda facts: MarketFindings(
         findings=_samples(
-            MARKET, _short(facts.get("industry"), "your industry"), _company(facts)
+            MARKET,
+            f"{_short(facts.get('industry'), 'your industry')},"
+            f" over one {facts.get('period', 'month')}",
+            _company(facts),
         )
     ),
 )

@@ -26,6 +26,7 @@ from app.models import (
     ProductKind,
     ResearchFinding,
     ResearchKind,
+    ResearchPeriod,
     ResearchRun,
     ResearchStatus,
     Role,
@@ -34,6 +35,7 @@ from app.models import (
 
 URL = "/api/research"
 MARKET = f"{URL}/market"
+MONTH = {"period": "month"}
 
 
 def fill_profile(db, company, word="Gamma"):
@@ -84,24 +86,43 @@ def finish(db, run_id, titles=("One", "Two")):
 
 def test_asking_for_research(editor, db):
     assert editor.get(MARKET).json() == []
-    response = editor.post(MARKET)
+    response = editor.post(MARKET, json=MONTH)
     assert response.status_code == 202
     run = response.json()
     assert (run["status"], run["error"], run["is_sample"]) == ("waiting", None, None)
     assert run["requested_by"]
     # A second click does not start it twice, also while it is running.
-    assert editor.post(MARKET).json() == run
+    assert editor.post(MARKET, json=MONTH).json() == run
     db.execute(update(ResearchRun).values(status=ResearchStatus.RUNNING))
     db.commit()
-    assert editor.post(MARKET).json()["id"] == run["id"]
+    assert editor.post(MARKET, json=MONTH).json()["id"] == run["id"]
     actions = db.scalars(select(AuditLog.action)).all()
     assert actions.count("market_research_requested") == 1
+
+
+def test_the_period_of_market_research(editor, db):
+    for wrong in ({}, {"period": "year"}, {"period": None}):
+        assert editor.post(MARKET, json=wrong).status_code == 422
+    run = editor.post(MARKET, json={"period": "quarter"}).json()
+    assert run["period"] == "quarter"
+    # Another period has to wait, instead of quietly getting this one.
+    refused = editor.post(MARKET, json=MONTH)
+    assert refused.status_code == 409
+    assert "about the quarter is not finished" in refused.json()["detail"]
+    finish(db, run["id"])
+    assert editor.post(MARKET, json=MONTH).json()["period"] == "month"
+    details = db.scalars(
+        select(AuditLog.details)
+        .where(AuditLog.action == "market_research_requested")
+        .order_by(AuditLog.id)
+    ).all()
+    assert details == [{"period": "quarter"}, {"period": "month"}]
 
 
 def test_older_research_is_kept(editor, db):
     ids = []
     for number in range(3):
-        ids.insert(0, editor.post(MARKET).json()["id"])
+        ids.insert(0, editor.post(MARKET, json=MONTH).json()["id"])
         finish(db, ids[0], [f"Finding {number}"])
     assert [run["id"] for run in editor.get(MARKET).json()] == ids
     first = editor.get(MARKET, params={"limit": 2}).json()
@@ -121,21 +142,21 @@ def test_competitor_research_is_not_in_the_market_list(editor, db, two_companies
     )
     db.commit()
     assert editor.get(MARKET).json() == []
-    assert editor.post(MARKET).status_code == 202
+    assert editor.post(MARKET, json=MONTH).status_code == 202
 
 
 def test_an_incomplete_profile_stops_it(editor, db):
     db.execute(delete(Product))
     db.execute(update(BusinessProfile).values(target_market=None))
     db.commit()
-    response = editor.post(MARKET)
+    response = editor.post(MARKET, json=MONTH)
     assert response.status_code == 409
     assert response.json()["detail"].endswith("missing: target market, products.")
     assert editor.get(MARKET).json() == []
 
 
 def test_switching_off_a_finding(editor, db):
-    run_id = editor.post(MARKET).json()["id"]
+    run_id = editor.post(MARKET, json=MONTH).json()["id"]
     finish(db, run_id)
     url = f"{URL}/runs/{run_id}"
     first, second = editor.get(url).json()["findings"]
@@ -158,7 +179,7 @@ def test_switching_off_a_finding(editor, db):
 
 @pytest.mark.parametrize("role", [*Role, None])
 def test_who_may_run_and_read_research(editor, sign_in, two_companies, db, role):
-    run_id = editor.post(MARKET).json()["id"]
+    run_id = editor.post(MARKET, json=MONTH).json()["id"]
     finish(db, run_id)
     finding = editor.get(f"{URL}/runs/{run_id}").json()["findings"][0]
     client = sign_in(role, two_companies[0])
@@ -168,11 +189,11 @@ def test_who_may_run_and_read_research(editor, sign_in, two_companies, db, role)
     allowed = role in {Role.COMPANY_ADMIN, Role.MARKETING_MANAGER}
     changed = client.patch(f"{URL}/findings/{finding['id']}", json={"is_used": False})
     assert changed.status_code == (200 if allowed else 403)
-    assert client.post(MARKET).status_code == (202 if allowed else 403)
+    assert client.post(MARKET, json=MONTH).status_code == (202 if allowed else 403)
 
 
 def test_another_company_cannot_reach_research(editor, sign_in, two_companies, db):
-    run_id = editor.post(MARKET).json()["id"]
+    run_id = editor.post(MARKET, json=MONTH).json()["id"]
     finish(db, run_id)
     finding = editor.get(f"{URL}/runs/{run_id}").json()["findings"][0]
     other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
@@ -182,7 +203,7 @@ def test_another_company_cannot_reach_research(editor, sign_in, two_companies, d
     assert other.patch(url, json={"is_used": False}).status_code == 404
     assert editor.get(f"{URL}/runs/{run_id}").json()["findings"][0] == finding
     # Their own profile is empty, whatever the first company filled in.
-    assert other.post(MARKET).status_code == 409
+    assert other.post(MARKET, json=MONTH).status_code == 409
 
 
 # The workflow and the worker, with saved data
@@ -204,6 +225,7 @@ def waiting(test_engine, storage_dir, monkeypatch):
                 ResearchRun(
                     company_id=company.id,
                     kind=ResearchKind.MARKET,
+                    period=ResearchPeriod.WEEK,
                     requested_by_id=user.id,
                 )
                 for company in companies
@@ -282,6 +304,7 @@ def test_the_real_program_saves_samples(test_engine, waiting, saved, monkeypatch
         assert [f.position for f in own] == [1, 2, 3, 4, 5, 6]
         assert {f.company_id for f in own} == {run.company_id}
         assert all(f.is_used and f.source_url is None for f in own)
+    assert "over one week" in findings[0].summary
     assert "Gamma" in findings[0].summary and "Rival" not in findings[0].summary
     worker.do_waiting_work()  # nothing is done twice
     assert len(saved()[1]) == len(findings)
@@ -321,7 +344,7 @@ def test_the_ai_is_told_only_about_its_own_company(
     told = answers(monkeypatch, [finding("A")], [finding("B")])
     worker.do_waiting_work()
     first, second = told
-    assert first["company"] == "Gamma Bakery"
+    assert (first["company"], first["period"]) == ("Gamma Bakery", "week")
     assert first["products"] == [
         {"kind": "product", "name": "Gamma bread", "description": None}
     ]

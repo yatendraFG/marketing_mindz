@@ -55,7 +55,39 @@ export const MISSING = {
   brand_voice: FIELDS.voice,
   brand_dos: 'What your content should do',
   brand_donts: 'What your content should not do',
+}
+
+// What research can report as missing.
+export const GAPS = {
+  ...MISSING,
   competitor_website: "Text from the competitor's website",
+}
+
+export const PERIODS = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' }
+
+export const RESEARCH_STATUS = {
+  waiting: 'Waiting to start',
+  running: 'Researching…',
+  ready: 'Ready',
+  failed: 'Did not work',
+}
+
+// The kinds of findings, in the order in which they are shown.
+export const CATEGORIES = {
+  trend: 'Trends',
+  development: 'Market developments',
+  event: 'Upcoming events',
+  innovation: 'Innovations',
+  opportunity: 'Opportunities',
+  news: 'News',
+  products: 'Products',
+  services: 'Services',
+  positioning: 'Positioning',
+  marketing: 'Marketing',
+  social_media: 'Public social media',
+  launches: 'New launches',
+  business_news: 'Business developments',
+  market_moves: 'Market moves',
 }
 
 const ACTIONS = {
@@ -103,9 +135,10 @@ export const actionLabel = (action) => ACTIONS[action] || action
 
 export function detailsText(details) {
   if (!details) return ''
-  const { name, section, email, role, from, to, by, fields = [] } = details
+  const { name, period, section, email, role, from, to, by, fields = [] } = details
   return [
     name,
+    period && PERIODS[period],
     section && `section ${section}`,
     email,
     role && (ROLES[role] || role),
@@ -121,6 +154,9 @@ export const formatSize = (bytes) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+export const formatDate = (value) =>
+  new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 export const formatTime = (value) =>
   new Date(value).toLocaleString(undefined, {

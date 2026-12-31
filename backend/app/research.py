@@ -18,6 +18,7 @@ from app.models import (
     Competitor,
     ResearchFinding,
     ResearchKind,
+    ResearchPeriod,
     ResearchRun,
     ResearchStatus,
     User,
@@ -27,6 +28,7 @@ from app.profile import missing_info
 from app.schemas import (
     FindingChange,
     FindingInfo,
+    MarketResearchRequest,
     ResearchDetails,
     ResearchInfo,
 )
@@ -57,6 +59,7 @@ def _start(
     kind: ResearchKind,
     action: str,
     competitor: Competitor | None = None,
+    period: ResearchPeriod | None = None,
 ) -> ResearchInfo:
     """Asks the worker, unless the same research is already waiting or running."""
     competitor_id = competitor.id if competitor else None
@@ -67,6 +70,11 @@ def _start(
             ResearchRun.status.in_([ResearchStatus.WAITING, ResearchStatus.RUNNING]),
         )
     )
+    if busy is not None and busy.period != period:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Research about the {busy.period} is not finished yet. Please wait for it.",
+        )
     if busy is not None:
         return _info(busy, db.get(User, busy.requested_by_id))
     if missing := missing_info(db).required:
@@ -76,7 +84,10 @@ def _start(
             f"Complete the business profile first. Still missing: {names}.",
         )
     run = ResearchRun(
-        kind=kind, competitor_id=competitor_id, requested_by_id=account.user.id
+        kind=kind,
+        competitor_id=competitor_id,
+        period=period,
+        requested_by_id=account.user.id,
     )
     db.add(run)
     audit.record(
@@ -84,7 +95,11 @@ def _start(
         action,
         request,
         user_id=account.user.id,
-        details={"name": competitor.name} if competitor else None,
+        details={"name": competitor.name}
+        if competitor
+        else {"period": period}
+        if period
+        else None,
     )
     db.commit()
     return _info(run, account.user)
@@ -123,10 +138,17 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 @router.post(
     "/market", status_code=status.HTTP_202_ACCEPTED, response_model=ResearchInfo
 )
-def start_market_research(account: Researcher, request: Request, db: Db):
+def start_market_research(
+    data: MarketResearchRequest, account: Researcher, request: Request, db: Db
+):
     _lock_company(db, account)
     return _start(
-        db, request, account, ResearchKind.MARKET, "market_research_requested"
+        db,
+        request,
+        account,
+        ResearchKind.MARKET,
+        "market_research_requested",
+        period=data.period,
     )
 
 

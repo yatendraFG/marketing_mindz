@@ -65,6 +65,14 @@ class ResearchKind(enum.StrEnum):
     SUGGESTIONS = "suggestions"  # of competitors
 
 
+class ResearchPeriod(enum.StrEnum):
+    """How far market research looks back, and ahead for events."""
+
+    WEEK = "week"
+    MONTH = "month"
+    QUARTER = "quarter"
+
+
 class ResearchStatus(enum.StrEnum):
     WAITING = "waiting"  # for the worker
     RUNNING = "running"
@@ -85,6 +93,10 @@ class FindingCategory(enum.StrEnum):
     POSITIONING = "positioning"
     MARKETING = "marketing"
     SOCIAL_MEDIA = "social_media"
+    SERVICES = "services"
+    LAUNCHES = "launches"
+    BUSINESS_NEWS = "business_news"
+    MARKET_MOVES = "market_moves"
 
 
 class UtcDateTime(TypeDecorator):
@@ -418,6 +430,10 @@ class ResearchRun(CompanyOwned, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[ResearchKind] = mapped_column(_enum(ResearchKind, "kind"))
+    # Only for market research.
+    period: Mapped[ResearchPeriod | None] = mapped_column(
+        _enum(ResearchPeriod, "period")
+    )
     # Only for competitor research. MySQL removes it with the competitor.
     competitor_id: Mapped[int | None] = mapped_column(
         ForeignKey("competitors.id", ondelete="CASCADE"), index=True

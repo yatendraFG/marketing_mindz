@@ -10,6 +10,8 @@ import {
   ScrollText,
   Search,
   Settings,
+  Swords,
+  TrendingUp,
   Users,
 } from 'lucide-react'
 import { NavLink, Outlet, useBlocker } from 'react-router'
@@ -33,6 +35,13 @@ function menuFor({ company, role, user }) {
       pages: [
         ['/documents', 'Documents', FileText],
         ['/search', 'Search', Search],
+      ],
+    },
+    company && {
+      title: 'Research',
+      pages: [
+        ['/market', 'Market research', TrendingUp],
+        ['/competitors', 'Competitors', Swords],
       ],
     },
     role === 'company_admin' && {

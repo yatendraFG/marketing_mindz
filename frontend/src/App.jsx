@@ -16,12 +16,15 @@ import AuditLog from './pages/AuditLog.jsx'
 import BrandGuidelines from './pages/BrandGuidelines.jsx'
 import BusinessProfile from './pages/BusinessProfile.jsx'
 import Companies from './pages/Companies.jsx'
+import Competitor from './pages/Competitor.jsx'
+import Competitors from './pages/Competitors.jsx'
 import CompanySettings from './pages/CompanySettings.jsx'
 import DocumentText from './pages/DocumentText.jsx'
 import Documents from './pages/Documents.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
+import MarketResearch from './pages/MarketResearch.jsx'
 import MyAccount from './pages/MyAccount.jsx'
 import Register from './pages/Register.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
@@ -128,6 +131,9 @@ const router = createBrowserRouter(
             <Route path="/documents" element={<Documents />} />
             <Route path="/documents/:id" element={<DocumentText />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/market" element={<MarketResearch />} />
+            <Route path="/competitors" element={<Competitors />} />
+            <Route path="/competitors/:id" element={<Competitor />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

@@ -20,6 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import manage
 import worker
+from app import research_flow
 from app.config import settings
 from app.tenancy import CompanySession
 
@@ -138,7 +139,7 @@ def sign_in(page, email, password=PASSWORD):
 
 
 def open_from_menu(page, name):
-    page.get_by_role("navigation").get_by_role("link", name=name).click()
+    page.get_by_role("navigation").get_by_role("link", name=name, exact=True).click()
 
 
 def on_login_page(page):
@@ -524,6 +525,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
+        pages += ["Market research", "Competitors"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -1011,7 +1013,205 @@ def test_stage_3_from_start_to_end(
         assert text not in log
 
 
-def test_every_page_fits_on_a_phone(new_page, test_engine):
+PROFILE = {
+    "about": "We bake.",
+    "industry": "Baking",
+    "target_market": "Pune",
+    "version": 0,
+}
+
+
+def fill_in_profile(page):
+    """Everything that research needs."""
+    for method, path, body in (
+        ("PUT", "/profile", PROFILE),
+        ("POST", "/profile/products", {"kind": "product", "name": "Bread"}),
+        ("POST", "/profile/audiences", {"name": "Parents"}),
+        ("POST", "/profile/objectives", {"description": "Grow"}),
+    ):
+        assert call(page, method, path, body)["status"] in (200, 201)
+
+
+@pytest.fixture
+def work(test_engine, monkeypatch):
+    """Runs the worker in this program, on the test database."""
+    monkeypatch.setattr(worker, "engine", test_engine)
+    monkeypatch.setattr(
+        worker, "run_research", lambda *ids: research_flow.answer(test_engine, *ids)
+    )
+    pages = [{"location": "https://delta.example/", "text": "Cheap bread"}]
+    monkeypatch.setattr(worker, "read_website", lambda *_: {"sections": pages})
+    return worker.do_waiting_work
+
+
+def test_market_research(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Market Bakery", "admin@market.example")
+    expect(admin.get_by_role("img", name="0 of 11 filled in")).to_be_visible()
+    invite(admin, viewer, "viewer@market.example", "viewer")
+
+    # 1. It cannot start before the profile is complete.
+    open_from_menu(admin, "Market research")
+    start = admin.get_by_role("button", name="Start research")
+    expect(admin.get_by_text("Research needs a complete")).to_contain_text("Industry")
+    expect(start).to_be_disabled()
+    fill_in_profile(admin)
+    admin.reload()
+    expect(admin.get_by_text("No research yet")).to_be_visible()
+
+    # 2. The page follows the worker by itself.
+    admin.get_by_label("Period").select_option("Weekly")
+    start.click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    expect(start).to_be_disabled()
+    work()
+    findings = admin.get_by_role("region", name="Findings")
+    expect(findings.get_by_role("heading", level=2)).to_contain_text("Weekly")
+    expect(findings).to_contain_text("These findings are not real.")
+    expect(findings).to_contain_text("Would make the results better: Website")
+    expect(findings.get_by_role("listitem")).to_have_count(6)
+    expect(findings.get_by_text("No real source")).to_have_count(6)
+    expect(start).to_be_enabled()
+
+    # 3. A wrong finding is switched off, and stays off.
+    news = findings.get_by_role("region", name="News")
+    news.get_by_role("button", name="Do not use").click()
+    expect(news.get_by_text("(not used)")).to_be_visible()
+    admin.reload()
+    expect(news.get_by_role("button", name="Use again")).to_be_visible()
+
+    # 4. Older research is kept.
+    admin.get_by_label("Period").select_option("Quarterly")
+    start.click()
+    expect(admin.get_by_text("Waiting to start").first).to_be_visible()
+    work()
+    title = findings.get_by_role("heading", level=2)
+    expect(title).to_contain_text("Quarterly")
+    history = admin.get_by_role("region", name="History")
+    history.get_by_role("link", name="Weekly").click()
+    expect(title).to_contain_text("Weekly")
+    expect(news.get_by_text("(not used)")).to_be_visible()
+
+    # 5. A Viewer reads everything and changes nothing.
+    open_from_menu(viewer, "Market research")
+    seen = viewer.get_by_role("region", name="Findings")
+    expect(seen.get_by_role("listitem")).to_have_count(6)
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    admin.goto("/audit-log")
+    row = admin.get_by_role("row", name="Asked for market research").first
+    expect(row).to_contain_text("Quarterly")
+
+
+def test_real_findings_show_their_source(new_page):
+    page = new_page()
+    register(page, "Source Bakery", "admin@source.example")
+    run = {
+        "id": 5,
+        "period": "month",
+        "status": "ready",
+        "error": None,
+        "gaps": [],
+        "model": "real",
+        "is_sample": False,
+        "created_at": "2026-12-01T10:00:00Z",
+        "finished_at": "2026-12-01T10:01:00Z",
+        "requested_by": "Asha",
+    }
+    finding = {
+        "id": 1,
+        "category": "news",
+        "title": "Flour is cheaper",
+        "summary": "S",
+        "relevance": "R",
+        "source_name": "Bread Times",
+        "source_url": "https://news.example/flour",
+        "published_on": "2026-11-20",
+        "is_used": True,
+    }
+    page.route("**/api/research/market*", lambda route: route.fulfill(json=[run]))
+    page.route(
+        "**/api/research/runs/5",
+        lambda route: route.fulfill(json=run | {"findings": [finding]}),
+    )
+    open_from_menu(page, "Market research")
+    link = page.get_by_role("link", name="Bread Times")
+    expect(link).to_have_attribute("href", "https://news.example/flour")
+    findings = page.get_by_role("region", name="Findings")
+    expect(findings).to_contain_text("2026")
+    expect(findings.get_by_text("Sample")).to_have_count(0)
+
+
+def test_competitors(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Rival Bakery", "admin@rivalry.example")
+    invite(admin, viewer, "viewer@rivalry.example", "viewer")
+    fill_in_profile(admin)
+
+    # 1. Add and change a real one.
+    open_from_menu(admin, "Competitors")
+    mine = admin.get_by_role("region", name="Your competitors")
+    mine.get_by_role("button", name="Add competitor").click()
+    fill_and_save(admin, mine, {"Name": "Delta Bread", "Website": "delta.example"})
+    item = mine.get_by_role("listitem")
+    expect(item).to_contain_text("https://delta.example/")
+    item.get_by_role("button", name="Edit").click()
+    fill_and_save(admin, item, {"Notes": "Cheaper than us"})
+    expect(item.get_by_text("Cheaper than us")).to_be_visible()
+
+    # 2. Suggestions appear by themselves, clearly marked. A person decides.
+    ideas = admin.get_by_role("region", name="Suggestions")
+    ideas.get_by_role("button", name="Suggest competitors").click()
+    expect(ideas.get_by_text("Waiting to start")).to_be_visible()
+    work()
+    expect(ideas.get_by_role("listitem")).to_have_count(3)
+    expect(ideas.get_by_text("Sample", exact=True)).to_have_count(3)
+    for name, button in (("A", "Reject"), ("B", "Confirm")):
+        idea = ideas.get_by_role("listitem").filter(
+            has_text=f"Sample competitor {name}"
+        )
+        idea.get_by_role("button", name=button).click()
+        expect(idea).to_have_count(0)
+    sample = mine.get_by_role("listitem").filter(has_text="Sample competitor B")
+    expect(sample.get_by_role("button", name="Remove")).to_be_visible()
+    expect(sample.get_by_role("button", name="Edit")).to_have_count(0)
+
+    # 3. Research about one of them, with the text of their website.
+    mine.get_by_role("link", name="Delta Bread").click()
+    admin.get_by_role("button", name="Start research").click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    work()
+    findings = admin.get_by_role("region", name="Findings")
+    expect(findings.get_by_role("listitem")).to_have_count(8)
+    expect(findings).to_contain_text("New launches")
+    website = admin.get_by_role("region", name="Text from their website")
+    website.get_by_role("button", name="Show text").click()
+    expect(website.get_by_text("Cheap bread")).to_be_visible()
+    expect(website.get_by_role("button", name="Show more")).to_have_count(0)
+
+    # 4. A Viewer reads. Another company sees nothing.
+    address = admin.url
+    open_from_menu(viewer, "Competitors")
+    main = viewer.get_by_role("main")
+    expect(main.get_by_role("listitem")).to_have_count(3)
+    expect(main.get_by_role("button")).to_have_count(0)
+    main.get_by_role("link", name="Delta Bread").click()
+    seen = viewer.get_by_role("region", name="Findings")
+    expect(seen.get_by_role("listitem")).to_have_count(8)
+    expect(viewer.get_by_role("button", name="Start research")).to_have_count(0)
+    stranger = new_page()
+    register(stranger, "Stranger", "admin@stranger.example")
+    stranger.goto(address)
+    expect(stranger.get_by_role("alert")).to_have_text("Competitor not found.")
+
+    # 5. Removing one also removes its research.
+    open_from_menu(admin, "Competitors")
+    delta = mine.get_by_role("listitem").filter(has_text="Delta Bread")
+    delta.get_by_role("button", name="Remove").click()
+    delta.get_by_role("button", name="Yes").click()
+    expect(delta).to_have_count(0)
+
+
+def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
 
@@ -1037,7 +1237,22 @@ def test_every_page_fits_on_a_phone(new_page, test_engine):
     expect(page.get_by_text("Waiting to be read")).to_be_visible()
     assert fits()
 
+    fill_in_profile(page)
+    competitor = {"name": "A_long_name" * 15, "website": "delta.example"}
+    added = json.loads(call(page, "POST", "/competitors", competitor)["text"])
+    research = f"/research/competitors/{added['id']}"
+    for path, body in (
+        ("/research/market", {"period": "month"}),
+        ("/research/suggestions", None),
+        (research, None),
+    ):
+        assert call(page, "POST", path, body)["status"] == 202
+    work()
+
     for path in (
+        "/market",
+        "/competitors",
+        f"/competitors/{added['id']}",
         "/profile",
         "/brand",
         "/search",

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 4, step 4C)
+Last updated: 2026-12-31 (Stage 4, step 4D)
 
 ## Product
 
@@ -26,8 +26,8 @@ The user agreed on 2026-12-31 to follow it in these five points, where the earli
 
 | Topic | What to build | When |
 |---|---|---|
-| Market research | Weekly, monthly and quarterly research | Step 4D |
-| Competitor findings | Also services, launches, business news and market moves | Step 4D |
+| Market research | Weekly, monthly and quarterly research | Done in step 4D |
+| Competitor findings | Also services, launches, business news and market moves | Done in step 4D |
 | Business profile | Also a business category and marketing goals | Before Stage 5 |
 | Strategy approval | A manager approves the strategy before topics are made | Stage 5 |
 | File types | Also JSON and MD; check a way to read DOC and XLS first, and report it | Before Stage 5 |
@@ -108,7 +108,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
-| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A, 4B and 4C done, 4D next |
+| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A to 4D done, 4E next |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
@@ -173,6 +173,9 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   A sample competitor cannot be edited, so that a real company never carries the label "Sample".
 - Competitor websites: the worker reads at most 10 pages before each research, into `competitor_sections`, never `document_sections`.
   `GET /api/competitors/<id>/website` shows the text. A website that fails does not stop the research; `error` then says so.
+- Market research has a `period` (week, month or quarter). While one period is busy, another one is refused.
+- `frontend/src/Research.jsx`: start, progress, findings and history, shared by `/market` and `/competitors/<id>`. `/competitors` has the
+  list and the suggestions. Show everything that is not real with `<Badge kind="sample">`.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
@@ -265,8 +268,8 @@ cd frontend; npm.cmd run lint
 4A tables, competitor list and AI layer; 4B market research in the worker; 4C competitor research; 4D React pages;
 4E full workflow test.
 
-- Six kinds of market findings: trends, developments, events, innovations, opportunities, news. Four for competitors: products,
-  positioning, marketing, public social media. Each finding says why it matters for this company, and its source and date.
+- Six kinds of market findings: trends, developments, events, innovations, opportunities, news. Eight for competitors: products,
+  services, positioning, marketing, public social media, launches, business developments, market moves. Each finding says why it matters for this company, and its source and date.
 - Every mock finding is labelled "Sample" and "No real source". Samples are never used once the real AI is connected.
 - Users add competitors themselves, or confirm the ones that the AI suggests.
 - A competitor's website is really read: at most 10 public pages, following `robots.txt`, kept apart from the company's own

@@ -23,6 +23,7 @@ from app.models import (
     DocumentStatus,
     FindingCategory,
     ProductKind,
+    ResearchPeriod,
     ResearchStatus,
     Role,
 )
@@ -384,9 +385,14 @@ class CompetitorSectionInfo(BaseModel):
     text: str
 
 
+class MarketResearchRequest(BaseModel):
+    period: ResearchPeriod
+
+
 class ResearchInfo(BaseModel):
     COLUMNS: ClassVar = (
         "id",
+        "period",
         "status",
         "error",
         "gaps",
@@ -397,6 +403,7 @@ class ResearchInfo(BaseModel):
     )
 
     id: int
+    period: ResearchPeriod | None  # only for market research
     status: ResearchStatus
     error: str | None
     gaps: list[str]  # recommended information that was missing

@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from 'react'
-import { Check, LoaderCircle, X } from 'lucide-react'
+import { Check, FlaskConical, LoaderCircle, X } from 'lucide-react'
 import { useAction, useUnsaved } from './hooks.js'
 import { FIELDS, formatTime } from './labels.js'
 
@@ -159,9 +159,15 @@ export function Brand() {
   )
 }
 
-// A short state such as "Ready". Kinds: good, bad and busy.
+// A short state such as "Ready". Kinds: good, bad, busy, and sample for
+// everything that is not real.
 export function Badge({ kind, children }) {
-  const Icon = { good: Check, bad: X, busy: LoaderCircle }[kind]
+  const Icon = {
+    good: Check,
+    bad: X,
+    busy: LoaderCircle,
+    sample: FlaskConical,
+  }[kind]
   return (
     <span className={`badge ${kind}`}>
       <Icon />

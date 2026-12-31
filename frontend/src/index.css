@@ -504,6 +504,7 @@ textarea {
 
 .badge {
   display: inline-flex;
+  vertical-align: middle;
   align-items: center;
   gap: 0.35rem;
   padding: 0.2rem 0.65rem;
@@ -537,6 +538,11 @@ textarea {
 .badge.busy {
   background: var(--busy-bg);
   color: var(--busy);
+}
+
+.badge.sample {
+  background: var(--soft);
+  color: var(--text);
 }
 
 .busy .lucide {
@@ -714,6 +720,28 @@ tbody tr {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* Research */
+
+.notice {
+  padding: 0.9rem 1.1rem;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+}
+
+.notice .badge {
+  margin-right: 0.5rem;
+}
+
+.history a[aria-current] {
+  color: var(--text);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.history li {
+  padding: 0.35rem 0;
 }
 
 /* Home */

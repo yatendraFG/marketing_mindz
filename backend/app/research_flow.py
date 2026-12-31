@@ -192,6 +192,8 @@ def run(engine: Engine, run_id: int, company_id: int) -> None:
             if row is None:
                 raise ResearchFailed("This research was removed.")
             facts, gaps = company_facts(db), missing.recommended
+            if row.kind is ResearchKind.MARKET:
+                facts["period"] = row.period.value
             if row.kind is ResearchKind.COMPETITOR:
                 facts |= competitor_facts(db, row.competitor_id)
                 if not facts["competitor_pages"]:

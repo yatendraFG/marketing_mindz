@@ -17,6 +17,13 @@ export const useAccount = () => useContext(AccountContext)
 export const canEditProfile = ({ role }) =>
   role === 'company_admin' || role === 'marketing_manager'
 
+// The same people as in permissions.py: RUN_RESEARCH.
+export const canRunResearch = canEditProfile
+
+// Is this research still going on?
+export const isBusy = (run) =>
+  run?.status === 'waiting' || run?.status === 'running'
+
 // Loads data for a page. Call reload() after changing something.
 export function useLoad(path) {
   const [state, setState] = useState({ data: null, error: null })
