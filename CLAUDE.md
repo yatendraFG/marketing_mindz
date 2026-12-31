@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 6, step 6D)
+Last updated: 2026-12-31 (Stage 6 complete)
 
 ## Product
 
@@ -111,7 +111,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
-| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A to 6D done |
+| 6 | Topic planner and topic approval | 6, 7 | Done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
@@ -132,7 +132,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 5 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 6 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -332,7 +332,7 @@ history; 5D React pages; 5E full workflow test.
 - Findings that are switched off are not used. Samples never count once the real AI is connected.
 - Editing a strategy that is in review makes it a draft again. Rejected and replaced ones are closed.
 
-## Stage 6 plan (approved)
+## Stage 6 rules (approved and built)
 
 6A tables and approval rules; 6B the worker writes the topics (sample); 6C API; 6D pages with monthly and weekly calendar;
 6E full workflow test.

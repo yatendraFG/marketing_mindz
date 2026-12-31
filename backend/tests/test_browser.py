@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -1793,6 +1794,199 @@ def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
         row = admin.get_by_role("row", name=action).filter(has_text=details)
         expect(row.first).to_contain_text(person)
     assert "More about sourdough" not in call(admin, "GET", "/audit-log")["text"]
+    assert "Sourdough" not in call(rival, "GET", "/audit-log")["text"]
+
+
+def test_stage_6_from_start_to_end(new_page, test_engine, start_worker):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Lambda Bakery", "admin@stage6-bakery.example")
+    register(rival, "Kappa Motors", "admin@stage6-motors.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@stage6-bakery.example", role)
+    manager, social = people["marketing_manager"], people["social_media_manager"]
+
+    def read(page, path):
+        answer = call(page, "GET", path)
+        assert answer["status"] == 200, answer
+        return json.loads(answer["text"])
+
+    def work():
+        """Waits until the real worker has nothing left to do."""
+        for _ in range(180):
+            rows = [
+                row
+                for page in (manager, rival)
+                for path in ("/research/market", "/strategies", "/topics/plans")
+                for row in read(page, path)
+            ]
+            assert "failed" not in [row["status"] for row in rows], rows
+            if not {"waiting", "running", "writing"} & {row["status"] for row in rows}:
+                return
+            time.sleep(1)
+        raise AssertionError("The worker did not finish.")
+
+    # 2. No topics without an approved strategy. The real worker writes it first.
+    month = next_month_of(manager)
+    start = ("POST", "/topics/plans", {"month": month, "per_week": 3})
+    fill_in_profile(manager)
+    fill_in_profile(rival)
+    refused = call(manager, *start)
+    assert refused["status"] == 409
+    assert "Approve a strategy first" in refused["text"]
+    start_worker()
+    approve_strategy(manager, work)
+
+    # 3. The Social Media Manager asks for a month, and the worker writes it.
+    open_from_menu(social, "Topics")
+    social.get_by_label("Month", exact=True).first.select_option(month)
+    social.get_by_label("Topics", exact=True).select_option("3 a week")
+    social.get_by_role("button", name="Plan topics").click()
+    calendar = social.get_by_role("list", name="Calendar")
+    links = calendar.get_by_role("link")
+    expect(links.first).to_be_visible(timeout=120_000)
+    work()
+    calendar_url = f"/topics?view=month&day={month}"
+    end = date.fromisoformat(month) + timedelta(days=30)
+    in_month = f"/topics?start={month}&end={end}"
+    topics = read(social, in_month)
+    assert len(topics) >= 12
+    assert all(t["is_sample"] and t["evidence"] for t in topics)
+    assert {t["status"] for t in topics} == {"in_review"}  # the AI decides nothing
+    # The month is full, so asking again does not double it.
+    again = call(social, *start)
+    assert again["status"] == 409
+    assert "already has enough topics" in again["text"]
+
+    # 4. The week shows a part of the same topics.
+    social.get_by_role("button", name="Week", exact=True).click()
+    expect(calendar.get_by_role("listitem")).to_have_count(7)
+    expect(links.first).to_be_visible()
+    assert links.count() <= 3
+
+    # 5. The admin asks for changes to one topic, and the AI writes only that one.
+    first, second, third, *_ = topics
+    url = f"/topics/{first['id']}"
+    status = admin.get_by_role("status")
+    admin.goto(url)
+    admin.get_by_label("Comment").fill("Say more about sourdough")
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(status).to_contain_text("Changes requested")
+    social.goto(url)
+    expect(social.get_by_text("Say more about sourdough")).to_be_visible()
+    social.get_by_role("button", name="Let the AI write it again").click()
+    title = social.get_by_role("heading", level=1)
+    expect(title).to_contain_text("written again", timeout=120_000)
+    now = {t["id"]: t for t in read(social, in_month)}
+    assert now[first["id"]]["planned_on"] == first["planned_on"]
+    assert [now[t["id"]] for t in topics[1:]] == topics[1:]
+
+    # 6. Somebody who still has the old text on the screen cannot approve it.
+    approve = admin.get_by_role("button", name="Approve")
+    admin.reload()
+    expect(approve).to_be_visible()
+    social.get_by_role("button", name="Edit").click()
+    social.get_by_label("Title").fill("Sourdough on Sundays")
+    social.get_by_role("button", name="Save").click()
+    expect(title).to_have_text("Sourdough on Sundays")
+    approve.click()
+    expect(admin.get_by_role("alert")).to_contain_text("Someone else changed this")
+    admin.reload()
+    expect(admin.get_by_text("Sourdough on Sundays").first).to_be_visible()
+    approve.click()
+    expect(status).to_contain_text("Approved")
+
+    # 7. Several together: all or none, and only what was on the screen.
+    chosen = [{"id": t["id"], "version": t["version"]} for t in (second, third)]
+    stale = [chosen[0], chosen[1] | {"version": chosen[1]["version"] + 1}]
+    body = {"topics": stale, "action": "approved"}
+    assert call(manager, "POST", "/topics/decision", body)["status"] == 409
+    assert read(manager, f"/topics/{second['id']}")["status"] == "in_review"
+    manager.goto(calendar_url)
+    review = manager.get_by_role("region", name="To review")
+    review.get_by_role("checkbox").nth(0).check()
+    review.get_by_role("checkbox").nth(1).check()
+    review.get_by_role("button", name="Approve chosen").click()
+    shown = manager.get_by_role("list", name="Calendar")
+    expect(shown.get_by_role("link", name="Approved")).to_have_count(3)
+
+    # 8. An approved topic that is changed needs a new approval.
+    social.goto(url)
+    expect(social.get_by_role("status")).to_contain_text("Approved")
+    social.get_by_role("button", name="Edit").click()
+    social.get_by_label("Text").fill("Show how the dough rises")
+    social.get_by_role("button", name="Save").click()
+    expect(social.get_by_role("status")).to_contain_text("In review")
+    # The Social Media Manager may approve it, also their own change.
+    social.get_by_role("button", name="Approve").click()
+    expect(social.get_by_role("status")).to_contain_text("Approved")
+
+    # 9. A newer strategy: the topics stay, approved ones too, and say so.
+    before = read(admin, in_month)
+    assert all(t["from_current_strategy"] for t in before)
+    approve_strategy(manager, work)
+    after = read(admin, in_month)
+    assert [t | {"from_current_strategy": True} for t in after] == before
+    assert not any(t["from_current_strategy"] for t in after)
+    admin.goto(url)
+    expect(admin.get_by_text("made from an older strategy")).to_be_visible()
+
+    # 10. The Viewer only reads. The other company sees and changes nothing.
+    topic = read(admin, url)
+    version = {"version": topic["version"]}
+    fields = ("planned_on", "kind", "title", "text", "reasoning")
+    text = {name: topic[name] for name in fields}
+    one = {"topics": [{"id": topic["id"]} | version]}
+    changes = [
+        ("PUT", url, version | text | {"title": "Stolen"}),
+        ("POST", "/topics/decision", one | {"action": "approved"}),
+        ("POST", f"{url}/rewrite", version),
+    ]
+    add = ("POST", "/topics", text)
+    viewer = people["viewer"]
+    viewer.goto(url)
+    expect(viewer.get_by_text("This is not a real topic.")).to_be_visible()
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    for change in (start, add, *changes):
+        assert call(viewer, *change)["status"] == 403, change
+    for change in (("GET", url), *changes):
+        assert call(rival, *change)["status"] == 404, change
+    rival.goto(url)
+    expect(rival.get_by_role("alert")).to_contain_text("Topic not found")
+    assert read(rival, in_month) == read(rival, "/topics/plans") == []
+    assert read(rival, "/topics/planning")["strategy_id"] is None
+    assert read(admin, url) == topic
+
+    # 11. The Super Admin has no access to topics at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage6.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage6.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    reads = [("GET", path) for path in (in_month, url, "/topics/plans")]
+    for change in (*reads, start, add, *changes):
+        assert call(owner, *change)["status"] == 403, change
+
+    # 12. The history and the audit log say who did what.
+    seen = [(r["user_name"], r["action"]) for r in topic["reviews"]]
+    assert seen == [
+        ("Asha Admin", "revision_requested"),
+        ("Asha Admin", "approved"),
+        ("Test Social Media Manager", "approved"),
+    ]
+    admin.goto("/audit-log")
+    for action, person, details in (
+        ("Asked for topics", "Test Social Media Manager", "3 a week"),
+        ("Asked for changes to a topic", "Asha Admin", ""),
+        ("Asked the AI to write a topic again", "Test Social Media Manager", ""),
+        ("Changed a topic", "Test Social Media Manager", "Sourdough on Sundays"),
+        ("Approved a topic", "Asha Admin", "Sourdough on Sundays"),
+    ):
+        row = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(row.filter(has_text=person).first).to_be_visible()
+    assert "Say more about" not in call(admin, "GET", "/audit-log")["text"]
     assert "Sourdough" not in call(rival, "GET", "/audit-log")["text"]
 
 
