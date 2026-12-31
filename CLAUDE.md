@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 2, step 2A)
+Last updated: 2026-12-31 (Stage 2, step 2B)
 
 ## Product
 
@@ -86,7 +86,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
-| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A done, 2B next |
+| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A and 2B done, 2C next |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
@@ -114,7 +114,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   filters it automatically, refuses raw SQL, and stops when no company is known. Only code that finds out which company
   a user belongs to may use `ALL_COMPANIES`.
 - Company knowledge tables in `models.py`: `business_profiles`, `products`, `audiences`, `objectives`, `brand_guidelines`.
-  They use `Versioned`, which raises `StaleDataError` when two people change the same row.
+  They use `Versioned`, which raises `StaleDataError` when two people change the same row. `main.py` turns that into a 409.
+- `backend/app/profile.py`: `/api/profile`, `/api/profile/products` (also `audiences`, `objectives`) and `/api/brand`. Changes must
+  send the `version` that the user was looking at (0 when nothing is saved yet). `missing_info()` says what is not filled in:
+  AI work must stop while `required` is not empty, and list `recommended` as gaps.
+- `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
 - `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's

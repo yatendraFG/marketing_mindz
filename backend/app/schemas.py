@@ -1,17 +1,23 @@
 """Shapes of the data that the API accepts and returns."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
+from zoneinfo import available_timezones
 
 from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
     EmailStr,
+    Field,
+    HttpUrl,
     StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
 )
 
-from app.models import CompanyStatus, Role
+from app.models import CompanyStatus, ProductKind, Role
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -141,3 +147,177 @@ class CompanyListing(BaseModel):
 
 class CompanyStatusChange(BaseModel):
     status: CompanyStatus
+
+
+# Business profile and brand guidelines
+
+
+def _empty_to_none(text: str | None) -> str | None:
+    return text or None
+
+
+def _optional_text(max_length: int):
+    """Optional text. Only spaces counts as "not filled in"."""
+    return Annotated[
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, max_length=max_length)
+        ]
+        | None,
+        AfterValidator(_empty_to_none),
+    ]
+
+
+def _check_website(text: str | None) -> str | None:
+    """Accepts example.com as well as a full web address."""
+    if not text:
+        return None
+    try:
+        url = TypeAdapter(HttpUrl).validate_python(
+            text if "://" in text else f"https://{text}"
+        )
+    except ValidationError:
+        url = None
+    # An address with a username or password in it must not be saved.
+    if url is None or "." not in url.host or url.username or url.password:
+        raise ValueError("Please enter a web address such as https://example.com")
+    if len(str(url)) > 500:
+        raise ValueError("This web address is too long")
+    return str(url)
+
+
+def _unique_words(words: list[str]) -> list[str]:
+    """Removes repeats. Capital letters make no difference."""
+    return list({word.casefold(): word for word in reversed(words)}.values())[::-1]
+
+
+ShortText = _optional_text(200)
+LongText = _optional_text(5000)
+RequiredLongText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
+]
+Website = Annotated[
+    Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None,
+    AfterValidator(_check_website),
+]
+Word = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+Words = Annotated[list[Word], Field(max_length=200), AfterValidator(_unique_words)]
+
+
+class VersionNumber(BaseModel):
+    """The version that the user was looking at when they made a change."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    version: int
+
+
+class ProfileUpdate(VersionNumber):
+    about: LongText = None
+    website: Website = None
+    location: ShortText = None
+    industry: ShortText = None
+    target_market: LongText = None
+
+
+class ProfileInfo(ProfileUpdate):
+    pass
+
+
+class BrandUpdate(VersionNumber):
+    voice: LongText = None
+    dos: LongText = None
+    donts: LongText = None
+    preferred_words: Words = []
+    banned_words: Words = []
+
+    @model_validator(mode="after")
+    def no_word_in_both_lists(self) -> Self:
+        preferred = {word.casefold() for word in self.preferred_words}
+        if any(word.casefold() in preferred for word in self.banned_words):
+            raise ValueError("The same word cannot be both preferred and banned")
+        return self
+
+
+class BrandInfo(BrandUpdate):
+    pass
+
+
+class ProductData(BaseModel):
+    kind: ProductKind
+    name: Name
+    description: LongText = None
+
+
+class ProductUpdate(ProductData, VersionNumber):
+    pass
+
+
+class ProductInfo(ProductUpdate):
+    id: int
+
+
+class AudienceData(BaseModel):
+    name: Name
+    needs: LongText = None
+
+
+class AudienceUpdate(AudienceData, VersionNumber):
+    pass
+
+
+class AudienceInfo(AudienceUpdate):
+    id: int
+
+
+class ObjectiveData(BaseModel):
+    description: RequiredLongText
+
+
+class ObjectiveUpdate(ObjectiveData, VersionNumber):
+    pass
+
+
+class ObjectiveInfo(ObjectiveUpdate):
+    id: int
+
+
+class MissingInfo(BaseModel):
+    required: list[str]  # the AI cannot start without these
+    recommended: list[str]
+
+
+# Company settings
+
+_AREAS = (
+    "Africa/",
+    "America/",
+    "Antarctica/",
+    "Asia/",
+    "Atlantic/",
+    "Australia/",
+    "Europe/",
+    "Indian/",
+    "Pacific/",
+)
+TIME_ZONES = sorted(
+    {name for name in available_timezones() if name.startswith(_AREAS)} | {"UTC"}
+)
+
+
+def _check_time_zone(name: str) -> str:
+    if name not in TIME_ZONES:
+        raise ValueError("Please choose a time zone from the list")
+    return name
+
+
+class CompanySettingsUpdate(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: Name
+    time_zone: Annotated[str, AfterValidator(_check_time_zone)]
+
+
+class CompanySettings(CompanySettingsUpdate):
+    pass
