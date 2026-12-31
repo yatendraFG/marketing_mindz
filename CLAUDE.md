@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 4, step 4B)
+Last updated: 2026-12-31 (Stage 4, step 4C)
 
 ## Product
 
@@ -13,8 +13,27 @@ Multi-tenant SaaS for small and medium businesses. "MarketMind" is a working nam
 Core rule: recommendations must be based on the individual company's knowledge, never generic.
 
 Workflow: company profile and documents -> knowledge base -> market and competitor research -> strategy ->
-topic calendar -> **topic approval** -> platform selection -> content generation -> **content approval** ->
+**strategy approval** -> topic calendar -> **topic approval** -> platform selection -> content generation -> **content approval** ->
 publish or schedule -> analytics -> dashboard.
+
+## The user's master plan
+
+`docs/MASTER_INSTRUCTIONS.md` is the user's complete plan, saved word for word on 2026-12-31. Do not edit it. Read the section
+about a module before planning its stage, and use its report format (section 12) at the start and end of every stage.
+Its section 14 ("start with Part 1 only") is history: the PRD, the technology and Stages 0 to 3 were approved before.
+
+The user agreed on 2026-12-31 to follow it in these five points, where the earlier plan was different:
+
+| Topic | What to build | When |
+|---|---|---|
+| Market research | Weekly, monthly and quarterly research | Step 4D |
+| Competitor findings | Also services, launches, business news and market moves | Step 4D |
+| Business profile | Also a business category and marketing goals | Before Stage 5 |
+| Strategy approval | A manager approves the strategy before topics are made | Stage 5 |
+| File types | Also JSON and MD; check a way to read DOC and XLS first, and report it | Before Stage 5 |
+| Search trends | Only if there is a reliable and allowed source; check and report it | Stage 12 |
+
+Each stage still builds its backend and pages together, instead of the whole backend first.
 
 ## Working rules from the user
 
@@ -49,7 +68,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - One login belongs to one company for now, but the design must allow agencies with several companies later.
 - MySQL has no row-level security, so the backend must filter every private query by company, with tests that prove it.
 - Super Admin has no default access to private company data.
-- Exactly two mandatory approvals: topic and content. Strategies have no approval stage.
+- Three mandatory approvals: strategy, topic and content (strategy added by the user on 2026-12-31).
 - Approval state lives in MySQL, not in LangGraph. The AI can never approve or publish.
 - Self-approval is allowed. Editing approved content requires a new approval.
 - Rejected items are closed. Revision requests go back for editing and review.
@@ -89,7 +108,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
-| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A and 4B done, 4C next |
+| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A, 4B and 4C done, 4D next |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
@@ -149,6 +168,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   and `research_findings`; `is_sample` on a run says that nothing in it is real.
 - `backend/app/research.py`: `/api/research/market` (start, and list of all runs), `/api/research/runs/<id>` (with findings) and
   `/api/research/findings/<id>` (switch on or off). One market research at a time per company; asking again returns the busy one.
+  `/api/research/competitors/<id>` works the same for each confirmed competitor, and `/api/research/suggestions` asks for competitors.
+- Suggestions become `competitors` with `is_confirmed` false. `POST /api/competitors/<id>/confirm` agrees; removing one refuses it.
+  A sample competitor cannot be edited, so that a real company never carries the label "Sample".
+- Competitor websites: the worker reads at most 10 pages before each research, into `competitor_sections`, never `document_sections`.
+  `GET /api/competitors/<id>/website` shows the text. A website that fails does not stop the research; `error` then says so.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.

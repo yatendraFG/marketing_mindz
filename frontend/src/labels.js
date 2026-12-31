@@ -55,6 +55,7 @@ export const MISSING = {
   brand_voice: FIELDS.voice,
   brand_dos: 'What your content should do',
   brand_donts: 'What your content should not do',
+  competitor_website: "Text from the competitor's website",
 }
 
 const ACTIONS = {
@@ -90,6 +91,9 @@ const ACTIONS = {
   competitors_added: 'Added a competitor',
   competitors_changed: 'Changed a competitor',
   competitors_removed: 'Removed a competitor',
+  competitors_confirmed: 'Confirmed a suggested competitor',
+  competitor_suggestions_requested: 'Asked for competitor suggestions',
+  competitor_research_requested: 'Asked for research about a competitor',
   market_research_requested: 'Asked for market research',
   finding_switched_off: 'Switched off a finding',
   finding_switched_on: 'Switched on a finding',

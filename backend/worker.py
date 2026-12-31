@@ -23,6 +23,8 @@ from app import storage
 from app.database import engine
 from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import (
+    Competitor,
+    CompetitorSection,
     Document,
     DocumentKind,
     DocumentSection,
@@ -32,11 +34,13 @@ from app.models import (
     utc_now,
 )
 from app.tenancy import ALL_COMPANIES, CompanySession
+from app.website import MAX_PAGES
 
 SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
+PAGES_PER_COMPETITOR = 10
 SECONDS_WITHOUT_MODEL = 60
 
 logger = logging.getLogger("worker")
@@ -67,10 +71,10 @@ def read_file(path: Path, kind: DocumentKind) -> dict:
     )
 
 
-def read_website(url: str) -> dict:
+def read_website(url: str, max_pages: int = MAX_PAGES) -> dict:
     """Runs website.py. The answer is like the one of read_file()."""
     return _run(
-        ["app.website", url],
+        ["app.website", url, str(max_pages)],
         SECONDS_PER_WEBSITE,
         too_slow="This website is too slow to read.",
         crashed="This website could not be read.",
@@ -189,6 +193,39 @@ def _replace_sections(db, document_id, sections, vectors, old) -> None:
     )
 
 
+def read_competitor(competitor_id: int, company_id: int) -> str | None:
+    """Reads their website, if they have one. Returns what went wrong."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        url = db.scalar(select(Competitor.website).where(Competitor.id == competitor_id))
+    if not url:
+        return None
+    answer = read_website(url, PAGES_PER_COMPETITOR)
+    of_this_competitor = CompetitorSection.competitor_id == competitor_id
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        now = db.scalar(
+            select(Competitor.website)
+            .where(Competitor.id == competitor_id)
+            .with_for_update()
+        )
+        if now != url:  # removed or changed in the meantime
+            return None
+        if error := answer.get("error"):
+            has_old_text = db.scalar(
+                select(CompetitorSection.id).where(of_this_competitor).limit(1)
+            )
+            older = " Older text from it was used." if has_old_text else ""
+            return f"The competitor's website could not be read. {error}{older}"
+        db.execute(delete(CompetitorSection).where(of_this_competitor))
+        db.add_all(
+            CompetitorSection(competitor_id=competitor_id, position=position, **section)
+            for position, section in enumerate(answer["sections"], 1)
+        )
+        db.commit()
+    return None
+
+
 def do_research(run_id: int, company_id: int) -> None:
     """From here on, the session can only reach this company's data."""
     with CompanySession(engine) as db:
@@ -197,7 +234,19 @@ def do_research(run_id: int, company_id: int) -> None:
         if run is None:
             return
         run.status = ResearchStatus.RUNNING
+        run.error = None
+        competitor_id = run.competitor_id
         db.commit()
+    if competitor_id and (problem := read_competitor(competitor_id, company_id)):
+        # The research goes on without it, and says so.
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            db.execute(
+                update(ResearchRun)
+                .where(ResearchRun.id == run_id)
+                .values(error=problem[:500])
+            )
+            db.commit()
     error = run_research(run_id, company_id).get("error")
     if error:
         with CompanySession(engine) as db:

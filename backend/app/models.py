@@ -62,6 +62,7 @@ class DocumentStatus(enum.StrEnum):
 class ResearchKind(enum.StrEnum):
     MARKET = "market"
     COMPETITOR = "competitor"
+    SUGGESTIONS = "suggestions"  # of competitors
 
 
 class ResearchStatus(enum.StrEnum):
@@ -390,6 +391,26 @@ class Competitor(Versioned, CompanyOwned, Base):
     is_sample: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
+class CompetitorSection(CompanyOwned, Base):
+    """A piece of text from a competitor's website.
+
+    Not in document_sections, because the search there must only find what the
+    company says about itself.
+    """
+
+    __tablename__ = "competitor_sections"
+    __table_args__ = (UniqueConstraint("competitor_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # MySQL removes the sections together with their competitor.
+    competitor_id: Mapped[int] = mapped_column(
+        ForeignKey("competitors.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    location: Mapped[str | None] = mapped_column(String(500))  # address of the page
+    text: Mapped[str] = mapped_column(Text)
+
+
 class ResearchRun(CompanyOwned, Base):
     """One time that somebody asked for research. Older ones are kept."""
 
@@ -404,7 +425,8 @@ class ResearchRun(CompanyOwned, Base):
     status: Mapped[ResearchStatus] = mapped_column(
         _enum(ResearchStatus, "status"), default=ResearchStatus.WAITING, index=True
     )
-    # Why it did not work, in words for the user.
+    # Why it did not work, in words for the user. When it is ready: what to know
+    # about it, such as a competitor's website that could not be read.
     error: Mapped[str | None] = mapped_column(String(500))
     # Recommended information that was missing: see missing_info in profile.py.
     gaps: Mapped[list[str]] = mapped_column(JSON, default=list)

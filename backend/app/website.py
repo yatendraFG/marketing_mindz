@@ -394,14 +394,14 @@ def _read_page(answer: Answer) -> tuple[Part, list[str]]:
     return Part(answer.url, text or "", " ".join(title.split())), links
 
 
-def read_pages(start: str) -> Iterator[Part]:
+def read_pages(start: str, max_pages: int) -> Iterator[Part]:
     """The first page, then the pages that it links to, and so on."""
     url = clean_address(start)
     if url is None:
         raise UnreadableWebsite("This web address cannot be opened.")
     reader = Reader(url)
     waiting, seen, pages, requests = deque([url]), {_same_page(url)}, 0, 0
-    while waiting and pages < MAX_PAGES and requests < MAX_REQUESTS:
+    while waiting and pages < max_pages and requests < MAX_REQUESTS:
         url = waiting.popleft()
         requests += 1
         try:
@@ -432,9 +432,9 @@ def read_pages(start: str) -> Iterator[Part]:
                 waiting.append(link)
 
 
-def read(start: str) -> list[dict]:
+def read(start: str, max_pages: int = MAX_PAGES) -> list[dict]:
     sections, texts, length = [], set(), 0
-    for part in read_pages(start):
+    for part in read_pages(start, max_pages):
         length += len(part.text)
         if length > MAX_TEXT:
             break
@@ -453,7 +453,7 @@ def read(start: str) -> list[dict]:
 def main() -> None:
     logging.disable()  # libraries may quote the website
     try:
-        answer = {"sections": read(sys.argv[1])}
+        answer = {"sections": read(sys.argv[1], int(sys.argv[2]))}
     except UnreadableWebsite as error:
         answer = {"error": str(error)}
     except Exception as error:

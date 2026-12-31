@@ -376,6 +376,14 @@ class CompetitorInfo(CompetitorUpdate):
     is_sample: bool
 
 
+class CompetitorSectionInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    position: int
+    location: str | None
+    text: str
+
+
 class ResearchInfo(BaseModel):
     COLUMNS: ClassVar = (
         "id",

@@ -345,6 +345,7 @@ def test_at_most_20_pages(site):
         site[f"bakery.example/{number}"] = page(f"Page number {number}")
     assert len(website.read(HOME)) == website.MAX_PAGES
     assert len(site.asked) == website.MAX_PAGES + 1  # and robots.txt
+    assert len(website.read(HOME, 10)) == 10
 
 
 def test_many_broken_links_come_to_an_end(site):
@@ -565,9 +566,9 @@ def waiting_website(test_engine, monkeypatch):
             connection.execute(delete(table))
 
 
-def read_here(url):
+def read_here(url, max_pages=website.MAX_PAGES):
     try:
-        return {"sections": website.read(url)}
+        return {"sections": website.read(url, max_pages)}
     except website.UnreadableWebsite as error:
         return {"error": str(error)}
 

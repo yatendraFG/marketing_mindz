@@ -479,7 +479,7 @@ def test_research_does_not_wait_for_documents_that_cannot_be_read(
 
     pauses = []
     monkeypatch.setattr(worker.time, "sleep", pauses.append)
-    monkeypatch.setattr(worker, "read_website", lambda url: {"sections": [{"text": "x"}]})
+    monkeypatch.setattr(worker, "read_website", lambda url, *_: {"sections": [{"text": "x"}]})
     monkeypatch.setattr(worker, "embed_in_separate_program", missing)
     worker.do_waiting_work()
     assert {run.status for run in saved()[0]} == {ResearchStatus.READY}
@@ -491,7 +491,8 @@ def test_a_run_of_another_company_is_never_filled(test_engine, waiting, saved):
     with Session(test_engine) as db:
         db.execute(update(ResearchRun).values(status=ResearchStatus.RUNNING))
         db.commit()
-    research_flow.run(test_engine, first.id, second.company_id)
+    with pytest.raises(research_flow.ResearchFailed, match="removed"):
+        research_flow.run(test_engine, first.id, second.company_id)
     assert saved()[1] == []
 
 

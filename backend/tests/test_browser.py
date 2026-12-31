@@ -736,7 +736,7 @@ def test_documents_website_and_search(
         {"location": "https://paper.example/", "text": "We deliver by bicycle."},
         {"location": "https://paper.example/jobs", "text": "We are hiring a baker."},
     ]
-    monkeypatch.setattr(worker, "read_website", lambda url: {"sections": pages})
+    monkeypatch.setattr(worker, "read_website", lambda url, *_: {"sections": pages})
 
     # 1. Several files at once. A wrong one does not stop the others.
     open_from_menu(admin, "Documents")
