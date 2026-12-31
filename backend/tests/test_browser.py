@@ -54,6 +54,7 @@ def site(test_engine, tmp_path_factory):
     env = os.environ | {
         "DB_NAME": TEST_DATABASE,
         "FRONTEND_URL": SITE_URL,
+        "STORAGE_DIR": str(tmp_path_factory.mktemp("storage")),
         "BACKEND_URL": API_URL,
         "FRONTEND_PORT": SITE_URL.rsplit(":", 1)[1],
     }

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import engine as app_engine
 from app.database import get_db
 from app.main import app
@@ -41,6 +42,13 @@ def test_engine():
         migrate(connection, command.upgrade, "head")
     yield engine
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def storage_dir(tmp_path, monkeypatch):
+    """Tests never touch the real uploaded documents."""
+    monkeypatch.setattr(settings, "storage_dir", tmp_path / "storage")
+    return settings.storage_dir
 
 
 @pytest.fixture

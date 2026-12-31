@@ -1,7 +1,7 @@
 """Shapes of the data that the API accepts and returns."""
 
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated, ClassVar, Self
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -17,7 +17,13 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import CompanyStatus, ProductKind, Role
+from app.models import (
+    CompanyStatus,
+    DocumentKind,
+    DocumentStatus,
+    ProductKind,
+    Role,
+)
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -289,6 +295,24 @@ class ObjectiveInfo(ObjectiveUpdate):
 class MissingInfo(BaseModel):
     required: list[str]  # the AI cannot start without these
     recommended: list[str]
+
+
+# Documents
+
+
+class DocumentInfo(BaseModel):
+    COLUMNS: ClassVar = ("id", "name", "kind", "size", "status", "error", "created_at")
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    kind: DocumentKind
+    size: int
+    status: DocumentStatus
+    error: str | None
+    created_at: datetime
+    uploaded_by: str
 
 
 # Company settings

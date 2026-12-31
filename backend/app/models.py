@@ -9,11 +9,14 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
     MetaData,
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
@@ -37,6 +40,22 @@ class CompanyStatus(enum.StrEnum):
 class ProductKind(enum.StrEnum):
     PRODUCT = "product"
     SERVICE = "service"
+
+
+class DocumentKind(enum.StrEnum):
+    PDF = "pdf"
+    DOCX = "docx"
+    TXT = "txt"
+    XLSX = "xlsx"
+    CSV = "csv"
+    PPTX = "pptx"
+
+
+class DocumentStatus(enum.StrEnum):
+    WAITING = "waiting"  # for the worker
+    READING = "reading"
+    READY = "ready"
+    FAILED = "failed"
 
 
 class UtcDateTime(TypeDecorator):
@@ -281,3 +300,42 @@ class BrandGuidelines(Versioned, CompanyOwned, Base):
     # Lists of words, so that content can be checked against them later.
     preferred_words: Mapped[list[str]] = mapped_column(JSON, default=list)
     banned_words: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class Document(CompanyOwned, Base):
+    """An uploaded file. The file itself is on the disk: see storage.py."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[DocumentKind] = mapped_column(_enum(DocumentKind, "kind"))
+    size: Mapped[int] = mapped_column()  # in bytes
+    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    status: Mapped[DocumentStatus] = mapped_column(
+        _enum(DocumentStatus, "status"), default=DocumentStatus.WAITING, index=True
+    )
+    # Why it could not be read, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class DocumentSection(CompanyOwned, Base):
+    """A short piece of a document's text, which the search can find."""
+
+    __tablename__ = "document_sections"
+    __table_args__ = (UniqueConstraint("document_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # MySQL removes the sections together with their document.
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    location: Mapped[str | None] = mapped_column(String(200))  # such as "Page 3"
+    text: Mapped[str] = mapped_column(Text)
+    # Users can switch off a section that is wrong or out of date.
+    is_used: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # The meaning of the text as numbers, for the search.
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)

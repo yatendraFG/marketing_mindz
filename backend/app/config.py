@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     frontend_url: str = "http://localhost:5173"
 
+    # Uploaded documents. Private, and never saved in Git.
+    storage_dir: Path = PROJECT_ROOT / "storage"
+
     db_host: str = "localhost"
     db_port: int = 3306
     db_name: str
