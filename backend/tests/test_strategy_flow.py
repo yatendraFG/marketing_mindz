@@ -263,8 +263,15 @@ def test_a_bad_answer_is_asked_for_once_more(waiting, saved, same_program, monke
     assert len(told) == 4
 
 
+@pytest.mark.parametrize(
+    "old_status",
+    [
+        (StrategyStatus.REVISION_REQUESTED, StrategyStatus.REPLACED),
+        (StrategyStatus.APPROVED, StrategyStatus.APPROVED),
+    ],
+)
 def test_a_new_version_from_a_request_for_changes(
-    test_engine, waiting, saved, same_program, monkeypatch
+    test_engine, waiting, saved, same_program, monkeypatch, old_status
 ):
     told = answers(monkeypatch, full(title="First idea"), full(), full())
     worker.do_waiting_work()
@@ -290,12 +297,18 @@ def test_a_new_version_from_a_request_for_changes(
             )
         )
         db.commit()
+    with test_engine.begin() as connection:
+        connection.execute(
+            update(Strategy).where(Strategy.id == old.id).values(status=old_status[0])
+        )
     worker.do_waiting_work()
     assert told[2]["requested_changes"] == "Add prices"
     previous = told[2]["previous_strategy"]
     assert (previous["title"], len(previous["items"])) == ("Plan", 6)
     assert previous["items"][0]["title"] == "First idea"
     assert saved()[0][2].status is StrategyStatus.DRAFT
+    # The old one is closed only when a person had asked for changes.
+    assert saved()[0][0].status is old_status[1]
 
 
 def test_problems_are_explained(

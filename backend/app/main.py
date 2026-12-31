@@ -18,6 +18,7 @@ from app import (
     passwords,
     profile,
     research,
+    strategies_api,
     team,
 )
 from app.config import settings
@@ -66,6 +67,7 @@ for module in (
     knowledge,
     competitors,
     research,
+    strategies_api,
 ):
     api.include_router(module.router)
 app.include_router(api)

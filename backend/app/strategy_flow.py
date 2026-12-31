@@ -288,6 +288,16 @@ def run(engine: Engine, strategy_id: int, company_id: int) -> None:
             strategy.model = state["model"]
             strategy.is_sample = state["is_sample"]
             strategy.changed_at = utc_now()
+            # A person asked for this new version, so the old one is closed now.
+            # It stays open when the AI fails.
+            if strategy.based_on_id is not None:
+                old = db.scalar(
+                    select(Strategy)
+                    .where(Strategy.id == strategy.based_on_id)
+                    .with_for_update()
+                )
+                if old and old.status is StrategyStatus.REVISION_REQUESTED:
+                    old.status = StrategyStatus.REPLACED
             db.commit()
         return {}
 

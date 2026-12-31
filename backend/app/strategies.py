@@ -75,6 +75,19 @@ def lock(db: CompanySession, strategy_id: int, version: int) -> Strategy:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Strategy not found.")
     if strategy.version != version:
         raise CHANGED_BY_SOMEONE_ELSE
+    being_rewritten = db.scalar(
+        select(Strategy.id)
+        .where(
+            Strategy.based_on_id == strategy_id,
+            Strategy.status.in_([S.WAITING, S.WRITING]),
+        )
+        .limit(1)
+    )
+    if being_rewritten is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The AI is writing a new version of this strategy. Please wait for it.",
+        )
     return strategy
 
 

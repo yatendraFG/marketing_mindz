@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 5, step 5B)
+Last updated: 2026-12-31 (Stage 5, step 5C)
 
 ## Product
 
@@ -110,7 +110,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
-| 5 | Marketing strategy | 5 | In progress: 5A and 5B done |
+| 5 | Marketing strategy | 5 | In progress: 5A to 5C done |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
@@ -180,10 +180,16 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   list and the suggestions. Show everything that is not real with `<Badge kind="sample">`.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI; up to 300 MB while it runs). Real findings without a source are left out. A bad answer is asked for once more.
-- `backend/app/strategies.py`: the rules for approving a strategy; no API yet. Every decision goes through `decide()`, every edit
+- `backend/app/strategies.py`: the rules for approving a strategy. Every decision goes through `decide()`, every edit
   through `open_for_editing()`, and Stage 6 must get its strategy from `approved_strategy()`. What the worker runs must never
   import this file; a test checks it, so new programs for the worker must be added to that test.
   Tables: `strategies`, `strategy_items` and `strategy_reviews` (who decided what about which version; rows are only added).
+- `backend/app/strategies_api.py`: `/api/strategies` (start with `months`, and list), `/<id>` (read with items and reviews; `PUT`
+  saves the whole text), `/<id>/submit`, `/<id>/decision` (approved, rejected, revision_requested) and `/<id>/new-version`
+  (the AI writes it again from the request for changes). Every change sends the `version` that was on the screen.
+  Editing an approved strategy answers with the copy, so the ID changes. Evidence is never taken from the request; an item
+  that a person added has none. Only one strategy at a time is written. While the AI writes a new version, the old one cannot
+  be changed; when it is ready, the old one becomes `replaced`, and when it fails, the old one stays open.
 - `backend/app/strategy_flow.py`: writes one strategy as a draft, as a separate program like `research_flow.py` (limit 300 seconds).
   `strategy_tasks.py`: the question, the shape of the answer and the sample. Every fact has an ID; the AI must name the IDs that
   an item is based on. Unknown IDs are left out, then items without evidence, and all six sections must remain.

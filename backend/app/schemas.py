@@ -1,7 +1,7 @@
 """Shapes of the data that the API accepts and returns."""
 
 from datetime import date, datetime
-from typing import Annotated, ClassVar, Self
+from typing import Annotated, ClassVar, Literal, Self
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -25,7 +25,10 @@ from app.models import (
     ProductKind,
     ResearchPeriod,
     ResearchStatus,
+    ReviewAction,
     Role,
+    StrategySection,
+    StrategyStatus,
 )
 
 Name = Annotated[
@@ -435,6 +438,112 @@ class FindingChange(BaseModel):
 
 class ResearchDetails(ResearchInfo):
     findings: list[FindingInfo]
+
+
+# Strategies
+
+Comment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+LongText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
+]
+
+
+class StrategyRequest(BaseModel):
+    months: Literal[1, 3, 6]
+
+
+class StrategyVersion(BaseModel):
+    version: int  # the one that the user was looking at
+
+
+class StrategySubmission(StrategyVersion):
+    comment: Comment | None = None
+
+
+class StrategyDecision(StrategySubmission):
+    action: Literal["approved", "rejected", "revision_requested"]
+
+
+class StrategyItemUpdate(BaseModel):
+    id: int | None = None  # empty for a new item
+    section: StrategySection
+    title: Name
+    text: LongText
+    reasoning: LongText
+
+
+class StrategyUpdate(StrategyVersion):
+    title: Name
+    summary: LongText
+    items: Annotated[list[StrategyItemUpdate], Field(min_length=1, max_length=60)]
+
+    @model_validator(mode="after")
+    def every_item_once(self) -> Self:
+        ids = [item.id for item in self.items if item.id is not None]
+        if len(ids) != len(set(ids)):
+            raise ValueError("An item is in the list twice")
+        return self
+
+
+class StrategyInfo(BaseModel):
+    COLUMNS: ClassVar = (
+        "id",
+        "version",
+        "months",
+        "status",
+        "error",
+        "title",
+        "gaps",
+        "model",
+        "is_sample",
+        "based_on_id",
+        "created_at",
+        "changed_at",
+    )
+
+    id: int
+    version: int
+    months: int
+    status: StrategyStatus
+    error: str | None
+    title: str | None  # empty until the AI has written it
+    gaps: list[str]  # recommended information that was missing
+    model: str | None
+    is_sample: bool | None  # True: nothing in it is real advice
+    based_on_id: int | None
+    created_at: datetime
+    changed_at: datetime
+    requested_by: str
+
+
+class Evidence(BaseModel):
+    kind: str
+    label: str
+
+
+class StrategyItemInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    section: StrategySection
+    title: str
+    text: str
+    reasoning: str
+    evidence: list[Evidence]  # empty when a person has added the item
+
+
+class StrategyReviewInfo(BaseModel):
+    action: ReviewAction
+    comment: str | None
+    version: int
+    user_name: str
+    created_at: datetime
+
+
+class StrategyDetails(StrategyInfo):
+    summary: str | None
+    items: list[StrategyItemInfo]
+    reviews: list[StrategyReviewInfo]  # oldest first
 
 
 # Company settings
