@@ -11,10 +11,12 @@ from app import (
     companies,
     company_settings,
     competitors,
+    contents_api,
     database,
     documents,
     invitations,
     knowledge,
+    media,
     passwords,
     profile,
     research,
@@ -70,6 +72,8 @@ for module in (
     research,
     strategies_api,
     topics_api,
+    contents_api,
+    media,
 ):
     api.include_router(module.router)
 app.include_router(api)

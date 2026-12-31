@@ -9,10 +9,14 @@ import zipfile
 from pathlib import Path
 
 from app.config import settings
-from app.models import DocumentKind
+from app.models import DocumentKind, MediaKind
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_COMPANY_BYTES = 200 * 1024 * 1024
+# Pictures and videos have their own space.
+MAX_PICTURE_BYTES = 10 * 1024 * 1024
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+MAX_COMPANY_MEDIA_BYTES = 1024 * 1024 * 1024
 # Office files are ZIP files. A tiny one can unpack into something enormous.
 MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 
@@ -57,6 +61,33 @@ def check_content(path: Path, kind: DocumentKind) -> None:
         valid = _is_text(path, start)
     if not valid:
         raise UnusableFile(f"This is not a valid .{kind} file.")
+
+
+def check_media(path: Path, kind: MediaKind) -> None:
+    """Checks that a picture or video really is what its name says."""
+    with path.open("rb") as file:
+        start = file.read(1024)
+    if not start:
+        raise UnusableFile("This file is empty.")
+    if kind is MediaKind.JPG:
+        valid = start.startswith(b"\xff\xd8\xff")
+    elif kind is MediaKind.PNG:
+        valid = start.startswith(b"\x89PNG\r\n\x1a\n")
+    else:
+        valid = _is_mp4(start)
+    if not valid:
+        raise UnusableFile(f"This is not a valid .{kind} file.")
+
+
+def _is_mp4(start: bytes) -> bool:
+    """An MP4 begins with a list of the standards that it follows. Videos of
+    QuickTime and pictures of iPhones begin like it, but name other standards.
+    """
+    if start[4:8] != b"ftyp":
+        return False
+    listed = start[8 : int.from_bytes(start[:4], "big")]
+    names = [listed[:4], *(listed[n : n + 4] for n in range(8, len(listed), 4))]
+    return any(name.startswith((b"mp4", b"iso", b"avc1", b"M4V")) for name in names)
 
 
 def _is_office_file(path: Path, content_type: bytes) -> bool:

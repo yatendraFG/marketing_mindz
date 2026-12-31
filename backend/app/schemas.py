@@ -19,9 +19,12 @@ from pydantic import (
 
 from app.models import (
     CompanyStatus,
+    ContentStatus,
     DocumentKind,
     DocumentStatus,
     FindingCategory,
+    MediaKind,
+    Platform,
     ProductKind,
     ResearchPeriod,
     ResearchStatus,
@@ -32,6 +35,7 @@ from app.models import (
     TopicKind,
     TopicStatus,
 )
+from app.platforms import clean_hashtags
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -665,6 +669,133 @@ class TopicInfo(TopicData):
 
 class TopicDetails(TopicInfo):
     reviews: list[ReviewInfo]  # oldest first
+
+
+# Content
+
+
+def _text(max_length: int):
+    """Text that may be empty. Nothing but spaces is saved as nothing."""
+    limits = StringConstraints(strip_whitespace=True, max_length=max_length)
+    return Annotated[
+        Annotated[str, limits] | None, AfterValidator(lambda text: text or None)
+    ]
+
+
+class ContentTexts(BaseModel):
+    """Longer than most platforms allow, so that nobody loses text on saving."""
+
+    caption: _text(10_000) = None
+    title: _text(500) = None
+    description: _text(10_000) = None
+    hashtags: Annotated[
+        list[Annotated[str, StringConstraints(max_length=100)]],
+        Field(max_length=60),
+        AfterValidator(clean_hashtags),
+    ] = []
+    call_to_action: _text(500) = None
+    image_prompt: _text(10_000) = None
+    video_prompt: _text(10_000) = None
+
+
+class PlatformInfo(BaseModel):
+    platform: Platform
+    fields: list[str]  # the parts of ContentTexts that it uses
+    limit: int  # for the main text, call to action and hashtags together
+    unit: str
+    title_limit: int | None
+    max_hashtags: int | None
+    media: list[MediaKind]
+    needs_media: bool
+
+
+class PlatformChoice(BaseModel):
+    version: int  # of the topic
+    platforms: Annotated[list[Platform], Field(min_length=1, max_length=6)]
+
+
+class ContentVersion(BaseModel):
+    version: int
+
+
+class ContentUpdate(ContentTexts, ContentVersion):
+    pass
+
+
+class ContentRewriteRequest(ContentVersion):
+    comment: Comment | None = None
+
+
+class ContentMediaChoice(ContentVersion):
+    media_ids: Annotated[list[int], Field(max_length=20)]
+
+
+class ContentInfo(ContentTexts):
+    COLUMNS: ClassVar = (
+        *ContentTexts.model_fields,
+        "id",
+        "version",
+        "topic_id",
+        "platform",
+        "status",
+        "error",
+        "model",
+        "is_sample",
+        "created_at",
+        "changed_at",
+    )
+
+    id: int
+    version: int
+    topic_id: int
+    topic_title: str
+    planned_on: date
+    platform: Platform
+    status: ContentStatus
+    error: str | None  # why the AI could not write it
+    model: str | None
+    is_sample: bool | None  # empty: there is no text yet
+    created_at: datetime
+    changed_at: datetime
+    from_older_topic: bool  # the topic was edited after this was written
+    length: int  # as the platform counts it
+    media_ids: list[int]
+    problems: list[str]  # why it cannot be posted as it is
+    warnings: list[str]  # banned words of the brand guidelines
+
+
+class ContentRewriteInfo(ContentTexts):
+    """An older text, and what a person asked to change in it."""
+
+    COLUMNS: ClassVar = (
+        *ContentTexts.model_fields,
+        "id",
+        "comment",
+        "is_sample",
+        "created_at",
+    )
+
+    id: int
+    comment: str
+    is_sample: bool
+    user_name: str
+    created_at: datetime
+
+
+class ContentDetails(ContentInfo):
+    rewrites: list[ContentRewriteInfo]  # oldest first
+
+
+class MediaInfo(BaseModel):
+    COLUMNS: ClassVar = ("id", "topic_id", "name", "kind", "size", "created_at")
+
+    id: int
+    topic_id: int
+    name: str
+    kind: MediaKind
+    size: int
+    uploaded_by: str
+    created_at: datetime
 
 
 # Company settings

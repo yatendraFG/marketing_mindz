@@ -258,6 +258,10 @@ const ACTIONS = {
   topic_revision_requested: 'Asked for changes to a topic',
   topic_rewrite_requested: 'Asked the AI to write a topic again',
   content_requested: 'Asked for content',
+  content_edited: 'Changed content',
+  content_removed: 'Took away a platform',
+  media_uploaded: 'Uploaded a picture or video',
+  media_removed: 'Removed a picture or video',
   content_rewrite_requested: 'Asked the AI to write content again',
 }
 

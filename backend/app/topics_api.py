@@ -104,6 +104,13 @@ def _months(today: date) -> list[date]:
     return months if (today + timedelta(days=1)).month == today.month else months[1:]
 
 
+def check_period(start: date, end: date) -> None:
+    if not start <= end <= start + LONGEST_VIEW:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at most two months."
+        )
+
+
 def _check_day(db: CompanySession, day: date) -> None:
     today = planning.company_today(db)
     if not today <= day <= today + timedelta(days=366):
@@ -201,10 +208,7 @@ def list_plans(db: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20):
 @router.get("", response_model=list[TopicInfo], dependencies=[CanView])
 def list_topics(db: Db, start: date, end: date):
     """All topics from start to end, both included: a month or a week."""
-    if not start <= end <= start + LONGEST_VIEW:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at most two months."
-        )
+    check_period(start, end)
     topics = db.scalars(
         select(Topic)
         .where(Topic.planned_on >= start, Topic.planned_on <= end)

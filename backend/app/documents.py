@@ -6,16 +6,14 @@ The company filter on every query below is added by the session (tenancy.py),
 so another company's documents are simply "not found".
 """
 
-import unicodedata
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
-from app import audit, storage
+from app import audit, storage, uploads
 from app.auth import Account, Db
 from app.models import Company, Document, DocumentKind, DocumentSection, User
 from app.permissions import Permission, require
@@ -29,25 +27,12 @@ Editor = Annotated[Account, Depends(require(Permission.EDIT_PROFILE))]
 NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
 
 
-def _refuse(message: str) -> HTTPException:
-    return HTTPException(status.HTTP_400_BAD_REQUEST, message)
-
-
-def _clean_name(name: str) -> str:
-    """Keeps only the file name, without folders or invisible characters."""
-    name = unicodedata.normalize("NFC", name).replace("\\", "/").rsplit("/", 1)[-1]
-    name = "".join(c for c in name if unicodedata.category(c)[0] != "C").strip()
-    if len(name) > 255:
-        raise _refuse("The file name is too long.")
-    return name
-
-
 def _kind_of(name: str) -> DocumentKind:
     files = [kind for kind in DocumentKind if kind is not DocumentKind.WEBSITE]
     ending = Path(name).suffix[1:].lower()
     if ending not in files:
         kinds = ", ".join(kind.upper() for kind in files)
-        raise _refuse(f"This type of file cannot be used. Use {kinds}.")
+        raise uploads.refuse(f"This type of file cannot be used. Use {kinds}.")
     return DocumentKind(ending)
 
 
@@ -79,43 +64,23 @@ async def upload(
     request: Request,
     db: Db,
 ):
-    """Takes the file itself as the body of the request.
-
-    It is read piece by piece, only after the login and role were checked, and
-    stops at the limit. So nobody can fill up the disk.
-    """
-    name = _clean_name(name)
+    """The file itself is the body of the request, not a form, so that it is read
+    only after the login and role were checked."""
+    name = uploads.clean_name(name)
     kind = _kind_of(name)
-    key = storage.new_key()
-    path = storage.path_of(account.company.id, key)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    saved = False
-    try:
-        size = 0
-        with path.open("xb") as file:
-            async for piece in request.stream():
-                size += len(piece)
-                if size > storage.MAX_FILE_BYTES:
-                    raise HTTPException(
-                        status.HTTP_413_CONTENT_TOO_LARGE,
-                        "This file is too large. The limit is 20 MB.",
-                    )
-                file.write(piece)
-        await run_in_threadpool(storage.check_content, path, kind)
-        document = Document(
-            name=name,
-            kind=kind,
-            size=size,
-            storage_key=key,
-            uploaded_by_id=account.user.id,
-        )
-        await run_in_threadpool(_save, db, document, account, request)
-        saved = True
-    except storage.UnusableFile as error:
-        raise _refuse(str(error)) from None
-    finally:
-        if not saved:
-            path.unlink(missing_ok=True)
+    document = Document(name=name, kind=kind, uploaded_by_id=account.user.id)
+
+    def save(key: str, size: int) -> None:
+        document.storage_key, document.size = key, size
+        _save(db, document, account, request)
+
+    await uploads.receive(
+        request,
+        account.company.id,
+        storage.MAX_FILE_BYTES,
+        lambda path: storage.check_content(path, kind),
+        save,
+    )
     return document_info(document, account.user)
 
 
@@ -231,14 +196,6 @@ def remove(document_id: int, account: Editor, request: Request, db: Db) -> None:
         details={"name": document.name},
     )
     db.flush()
-    try:
-        if document.storage_key is not None:
-            storage.path_of(document.company_id, document.storage_key).unlink(
-                missing_ok=True
-            )
-    except PermissionError:  # Windows: the file is open somewhere
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "This file is being read right now. Please try again in a moment.",
-        ) from None
+    if document.storage_key is not None:
+        uploads.remove_file(document.company_id, document.storage_key)
     db.commit()

@@ -5,18 +5,21 @@
 - Content is only written for approved topics.
 - When a topic changes later, its content stays, and shows that it is older.
 - Before the AI writes a text again, the old one is saved with the comment.
+- A platform can be taken away again, except while the AI is writing.
 - Nothing here approves anything. Approving content follows in Stage 8.
 """
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import audit
 from app.models import (
     Content,
+    ContentMedia,
     ContentRewrite,
     ContentStatus,
     ContentText,
+    Media,
     Platform,
     Topic,
     utc_now,
@@ -122,6 +125,45 @@ def open_for_editing(db: CompanySession, content_id: int, version: int) -> Conte
     content.error = None
     content.changed_at = utc_now()
     return content
+
+
+def choose_media(
+    db: CompanySession, content_id: int, version: int, media_ids: set[int]
+) -> Content | None:
+    """Uses exactly these files of the topic. The caller commits it.
+
+    Nothing comes back when they were chosen already.
+    """
+    db.commit()
+    # Locked before the content, so that nobody removes a file in the meantime.
+    topics = db.scalars(
+        select(Media.topic_id).where(Media.id.in_(media_ids)).with_for_update()
+    ).all()
+    content = _lock(db, content_id, version)
+    if topics != [content.topic_id] * len(media_ids):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
+    chosen = ContentMedia.content_id == content_id
+    if set(db.scalars(select(ContentMedia.media_id).where(chosen))) == media_ids:
+        return None
+    db.execute(delete(ContentMedia).where(chosen))
+    db.add_all(
+        ContentMedia(content_id=content_id, media_id=media_id)
+        for media_id in sorted(media_ids)
+    )
+    content.changed_at = utc_now()  # another version, as for a new text
+    return content
+
+
+def remove_platform(
+    db: CompanySession, request: Request, content_id: int, version: int, user_id: int
+) -> None:
+    """Removes the content with its history. The files of the topic stay."""
+    db.commit()
+    content = _lock(db, content_id, version)
+    topic = db.get(Topic, content.topic_id)
+    _record(db, request, "content_removed", user_id, topic, [content.platform])
+    db.delete(content)
+    db.commit()
 
 
 def ask_ai_to_write_again(

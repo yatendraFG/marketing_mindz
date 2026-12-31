@@ -3,24 +3,14 @@
 Every platform has its own question, because each one uses other parts of a text.
 """
 
-import re
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, Field, create_model
 
 from app.ai import Task
 from app.models import Platform
-from app.platforms import RULES, Rules
+from app.platforms import RULES, Rules, clean_hashtags
 from app.research_tasks import Line, Paragraph
-
-
-def _clean(hashtags: list[str]) -> list[str]:
-    """Without "#", spaces, and repeated ones. Letters of all languages stay."""
-    names = {}
-    for hashtag in hashtags:
-        if name := re.sub(r"[\s#]", "", hashtag):
-            names.setdefault(name.casefold(), name)
-    return list(names.values())
 
 
 _TYPES = {
@@ -28,7 +18,7 @@ _TYPES = {
     "caption": Paragraph,
     "description": Paragraph,
     "call_to_action": Line,
-    "hashtags": Annotated[list[Line], Field(max_length=60), AfterValidator(_clean)],
+    "hashtags": Annotated[list[Line], Field(max_length=60), AfterValidator(clean_hashtags)],
     "image_prompt": Paragraph,
     "video_prompt": Paragraph,
 }

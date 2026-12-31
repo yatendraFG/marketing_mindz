@@ -114,6 +114,15 @@ RULES = {
 }
 
 
+def clean_hashtags(hashtags: list[str]) -> list[str]:
+    """Without "#", spaces, and repeated ones. Letters of all languages stay."""
+    names = {}
+    for hashtag in hashtags:
+        if name := re.sub(r"[\s#]", "", hashtag):
+            names.setdefault(name.casefold(), name)
+    return list(names.values())
+
+
 def posted_text(platform: Platform, content: ContentText) -> str:
     """The main text as it will be posted, with call to action and hashtags."""
     hashtags = " ".join(f"#{name}" for name in content.hashtags or [])

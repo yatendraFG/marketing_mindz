@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 7, step 7B)
+Last updated: 2027-01-01 (Stage 7, step 7C)
 
 ## Product
 
@@ -112,7 +112,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
-| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A and 7B done |
+| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A to 7C done |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
@@ -226,6 +226,12 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `strategy_flow.py`. `content_tasks.py`: one question for each platform, with only the parts that it uses. When a text is over a
   limit or has a banned word, the AI is asked once more and told why; after that the draft is saved with its problems.
   When writing again fails, the old text stays with the reason in `error`. Only without any text is it `failed`.
+- `backend/app/contents_api.py`: `/api/platforms` (what each one uses and accepts), `/api/topics/<id>/contents` (read, and choose
+  platforms), `/api/contents` (`start` and `end`, like topics), `/api/contents/<id>` (read with older texts, `PUT` the whole text,
+  `DELETE` with `version` takes the platform away), `/<id>/media` (which files it uses) and `/<id>/rewrite`. `problems` say why it
+  cannot be posted (over a limit, missing or wrong files); `warnings` are banned words of the brand guidelines.
+- `backend/app/media.py`: `/api/topics/<id>/media` (upload and list) and `/api/media/<id>/file`. A file that a platform uses cannot be
+  removed, so content never changes unnoticed. `uploads.py`: receiving a file, shared with `documents.py`.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -371,6 +377,8 @@ history; 5D React pages; 5E full workflow test.
 - P5: the AI can write one platform again after a comment; the old text stays in the history.
 - P6: media are JPG, PNG and MP4: 10 MB a picture, 100 MB a video, 1 GB a company.
 - P7: when a topic changes later, its content stays and shows that it comes from an older topic.
+- P8: a platform can be taken away after a confirmation, with its text and history, but not while the AI is writing. The files of
+  the topic stay (approved on 2027-01-01).
 
 ## Before going live
 
