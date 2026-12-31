@@ -99,7 +99,7 @@ def test_nothing_is_found_rather_than_something_unrelated(viewer):
     assert ask(viewer, "quantum physics lecture").json() == []
 
 
-def test_text_that_is_switched_off_or_not_ready_is_ignored(viewer, db):
+def test_text_that_is_switched_off_is_ignored(viewer, db):
     question = "Can I get my money back?"
     first = ask(viewer, question).json()[0]
     db.execute(
@@ -110,10 +110,12 @@ def test_text_that_is_switched_off_or_not_ready_is_ignored(viewer, db):
     db.commit()
     assert first["id"] not in [s["id"] for s in ask(viewer, question).json()]
 
-    for status in (DocumentStatus.READING, DocumentStatus.FAILED):
+
+def test_old_text_is_still_found_while_a_website_is_read_again(viewer, db):
+    for status in (DocumentStatus.WAITING, DocumentStatus.READING):
         db.execute(update(Document).values(status=status))
         db.commit()
-        assert ask(viewer, "opening hours").json() == []
+        assert ask(viewer, "opening hours").json()[0]["location"] == "Page 3"
 
 
 def test_companies_never_find_each_other(viewer, db, two_companies, sign_in, vectors):

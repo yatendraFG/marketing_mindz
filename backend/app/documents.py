@@ -1,5 +1,7 @@
 """The company's documents: upload, list, download and remove.
 
+Its website is in the same list, but has no file. knowledge.py adds it.
+
 The company filter on every query below is added by the session (tenancy.py),
 so another company's documents are simply "not found".
 """
@@ -41,11 +43,12 @@ def _clean_name(name: str) -> str:
 
 
 def _kind_of(name: str) -> DocumentKind:
-    try:
-        return DocumentKind(Path(name).suffix[1:].lower())
-    except ValueError:
-        kinds = ", ".join(kind.upper() for kind in DocumentKind)
-        raise _refuse(f"This type of file cannot be used. Use {kinds}.") from None
+    files = [kind for kind in DocumentKind if kind is not DocumentKind.WEBSITE]
+    ending = Path(name).suffix[1:].lower()
+    if ending not in files:
+        kinds = ", ".join(kind.upper() for kind in files)
+        raise _refuse(f"This type of file cannot be used. Use {kinds}.")
+    return DocumentKind(ending)
 
 
 def _find(db: CompanySession, document_id: int) -> Document:
@@ -150,6 +153,8 @@ def _save(
 @router.get("/{document_id}/file", response_class=FileResponse)
 def download(document_id: int, account: Viewer, db: Db) -> FileResponse:
     document = _find(db, document_id)
+    if document.storage_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "A website has no file.")
     path = storage.path_of(document.company_id, document.storage_key)
     if not path.is_file():
         raise HTTPException(
@@ -227,9 +232,10 @@ def remove(document_id: int, account: Editor, request: Request, db: Db) -> None:
     )
     db.flush()
     try:
-        storage.path_of(document.company_id, document.storage_key).unlink(
-            missing_ok=True
-        )
+        if document.storage_key is not None:
+            storage.path_of(document.company_id, document.storage_key).unlink(
+                missing_ok=True
+            )
     except PermissionError:  # Windows: the file is open somewhere
         raise HTTPException(
             status.HTTP_409_CONFLICT,

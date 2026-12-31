@@ -1,4 +1,5 @@
-"""Background work, in its own program: reads the documents that are waiting.
+"""Background work, in its own program: reads the documents and websites that are
+waiting.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
@@ -26,6 +27,7 @@ from app.tenancy import ALL_COMPANIES, CompanySession
 
 SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
+SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_WITHOUT_MODEL = 60
 
 logger = logging.getLogger("worker")
@@ -48,21 +50,39 @@ def read_file(path: Path, kind: DocumentKind) -> dict:
     """Runs extraction.py. Returns {"sections": [...]} or {"error": "..."}."""
     if not path.is_file():
         return {"error": "The file is missing on the server PC."}
-    module = "app.extraction"
+    return _run(
+        ["app.extraction", str(path), kind.value],
+        SECONDS_PER_FILE,
+        too_slow="Reading this file took too long. Try a smaller file.",
+        crashed="This file could not be read. It may be damaged.",
+    )
+
+
+def read_website(url: str) -> dict:
+    """Runs website.py. The answer is like the one of read_file()."""
+    return _run(
+        ["app.website", url],
+        SECONDS_PER_WEBSITE,
+        too_slow="This website is too slow to read.",
+        crashed="This website could not be read.",
+    )
+
+
+def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dict:
     try:
         result = subprocess.run(
-            [sys.executable, "-W", "ignore", "-m", module, str(path), kind.value],
+            [sys.executable, "-W", "ignore", "-m", *command],
             cwd=Path(__file__).parent,
             env=os.environ | {"PYTHONIOENCODING": "utf-8"},
             capture_output=True,
-            timeout=SECONDS_PER_FILE,
+            timeout=seconds,
         )
         answer = json.loads(result.stdout)
     except subprocess.TimeoutExpired:
-        return {"error": "Reading this file took too long. Try a smaller file."}
+        return {"error": too_slow}
     except ValueError:  # it ended without an answer
         logger.warning("Extraction ended with code %s", result.returncode)
-        return {"error": "This file could not be read. It may be damaged."}
+        return {"error": crashed}
     if result.stderr:
         logger.info("Extraction: %s", result.stderr.decode(errors="replace")[-200:])
     return answer
@@ -89,9 +109,11 @@ def read_document(document_id: int, company_id: int) -> None:
             return
         document.status = DocumentStatus.READING
         db.commit()
-        answer = read_file(
-            storage.path_of(company_id, document.storage_key), document.kind
-        )
+        if document.kind is DocumentKind.WEBSITE:
+            answer = read_website(document.url)
+        else:
+            path = storage.path_of(company_id, document.storage_key)
+            answer = read_file(path, document.kind)
         sections = answer.get("sections", [])
         texts = [section["text"] for section in sections]
         vectors = embed_in_separate_program(texts) if texts else []
@@ -105,26 +127,47 @@ def read_document(document_id: int, company_id: int) -> None:
         )
         if document is None:
             return
-        db.execute(
-            delete(DocumentSection).where(DocumentSection.document_id == document_id)
-        )
-        db.add_all(
-            DocumentSection(
-                document_id=document_id, position=position, embedding=vector, **section
-            )
-            for position, (section, vector) in enumerate(
-                zip(sections, vectors, strict=True), 1
-            )
-        )
         document.error = answer.get("error")
-        document.status = (
-            DocumentStatus.FAILED if document.error else DocumentStatus.READY
-        )
+        document.status = DocumentStatus.READY
+        old = db.execute(
+            select(DocumentSection.text, DocumentSection.is_used).where(
+                DocumentSection.document_id == document_id
+            )
+        ).all()
+        if document.error and old:
+            # The website worked before, so its text is better than nothing.
+            document.error = (
+                f"The last try did not work, so this is older text. {document.error}"
+            )
+        elif document.error:
+            document.status = DocumentStatus.FAILED
+        else:
+            _replace_sections(db, document_id, sections, vectors, old)
         db.commit()
         # No names or texts here: the log must not contain private data.
         logger.info(
             "Document %s: %s, %s sections", document_id, document.status, len(sections)
         )
+
+
+def _replace_sections(db, document_id, sections, vectors, old) -> None:
+    # What a user has switched off stays off when the website is read again.
+    switched_off = {text for text, is_used in old if not is_used}
+    db.execute(
+        delete(DocumentSection).where(DocumentSection.document_id == document_id)
+    )
+    db.add_all(
+        DocumentSection(
+            document_id=document_id,
+            position=position,
+            embedding=vector,
+            is_used=section["text"] not in switched_off,
+            **section,
+        )
+        for position, (section, vector) in enumerate(
+            zip(sections, vectors, strict=True), 1
+        )
+    )
 
 
 def read_waiting_documents() -> None:

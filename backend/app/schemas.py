@@ -301,7 +301,16 @@ class MissingInfo(BaseModel):
 
 
 class DocumentInfo(BaseModel):
-    COLUMNS: ClassVar = ("id", "name", "kind", "size", "status", "error", "created_at")
+    COLUMNS: ClassVar = (
+        "id",
+        "name",
+        "kind",
+        "size",
+        "url",
+        "status",
+        "error",
+        "created_at",
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -309,6 +318,7 @@ class DocumentInfo(BaseModel):
     name: str
     kind: DocumentKind
     size: int
+    url: str | None  # only for a website
     status: DocumentStatus
     error: str | None
     created_at: datetime

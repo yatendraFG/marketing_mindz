@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 3, step 3C)
+Last updated: 2026-12-31 (Stage 3, step 3D)
 
 ## Product
 
@@ -87,7 +87,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
-| 3 | Document upload, website reading, knowledge search | 2 | In progress: 3A to 3C done, 3D next |
+| 3 | Document upload, website reading, knowledge search | 2 | In progress: 3A to 3D done, 3E next |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
@@ -122,6 +122,12 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/documents.py`: `/api/documents`. The file is the body of the request, not a form, so that it is read only after the
   login and role were checked. `storage.py`: limits, content checks, and the files in `storage/<company>/<random name>`
   (ignored by Git; `STORAGE_DIR` in `.env` can move it). Tables: `documents` and `document_sections`.
+- `backend/app/website.py`: reads up to 20 pages of one website, as a separate program like `extraction.py` (stops after 150
+  seconds and keeps what it has). Every connection must go through `_connect()`, which refuses addresses on this PC or a
+  private network. Follows `robots.txt`, redirects only within the site, and leaves out menus and most footers.
+- `POST /api/knowledge/website` (in `knowledge.py`): asks the worker to read the website of the business profile, or read it again.
+  A website is a row in `documents` with kind `website`, a `url` and no file; each company has one. On reading again,
+  switched-off sections with the same text stay off, and old text stays if the website has a problem (status `ready` with an `error`).
 - `backend/worker.py`: the background program. Every 5 seconds it reads the documents that are waiting. A MySQL lock allows only
   one worker at a time, and documents left in `reading` by a crash are done again.
 - `backend/app/extraction.py`: turns one file into sections of at most 1,000 characters with their source. It runs as a separate

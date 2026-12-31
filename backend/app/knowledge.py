@@ -1,4 +1,5 @@
-"""Finds the parts of a company's documents that fit a question.
+"""Reads the company's website, and finds the parts of its documents and website
+that fit a question.
 
 Later, the AI gets its facts about a company from search() as well. The
 company filter is added by the session (tenancy.py), so other companies'
@@ -8,15 +9,26 @@ texts are never even compared.
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import delete, select
 
-from app import embeddings
+from app import audit, embeddings
 from app.auth import Account, Db
-from app.models import Document, DocumentSection, DocumentStatus
+from app.documents import document_info
+from app.models import (
+    BusinessProfile,
+    Company,
+    Document,
+    DocumentKind,
+    DocumentSection,
+    DocumentStatus,
+    User,
+    utc_now,
+)
 from app.permissions import Permission, require
-from app.schemas import FoundSection, SearchRequest
+from app.schemas import DocumentInfo, FoundSection, SearchRequest
 from app.tenancy import CompanySession
+from app.website import site_of
 
 # From 0 (nothing in common) to 1 (the same). Tried out with 20 questions:
 # all right answers were above this, and 7 of 8 unrelated questions below.
@@ -25,6 +37,7 @@ MIN_SCORE = 0.45
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 Viewer = Annotated[Account, Depends(require(Permission.VIEW_COMPANY))]
+Editor = Annotated[Account, Depends(require(Permission.EDIT_PROFILE))]
 
 
 def search(db: CompanySession, question: str, limit: int) -> list[FoundSection]:
@@ -33,12 +46,8 @@ def search(db: CompanySession, question: str, limit: int) -> list[FoundSection]:
 
     rows = db.execute(
         select(DocumentSection.id, DocumentSection.embedding)
-        .join(Document, Document.id == DocumentSection.document_id)
-        .where(
-            Document.status == DocumentStatus.READY,
-            DocumentSection.is_used,
-            DocumentSection.embedding.is_not(None),
-        )
+        # While a website is read again, its old text can still be found.
+        .where(DocumentSection.is_used, DocumentSection.embedding.is_not(None))
         .order_by(DocumentSection.id)
     ).all()
     if not rows:
@@ -79,3 +88,62 @@ def search_documents(data: SearchRequest, account: Viewer, db: Db):
             "The search is not ready yet. It needs the internet once, to download"
             " its model.",
         ) from None
+
+
+@router.post(
+    "/website", status_code=status.HTTP_202_ACCEPTED, response_model=DocumentInfo
+)
+def read_website(account: Editor, request: Request, db: Db):
+    """Asks the worker to read the website of the business profile, or to read it
+    again. A company has only one website.
+    """
+    # The company is locked, so that two requests cannot add it twice.
+    db.commit()
+    db.execute(
+        select(Company.id).where(Company.id == account.company.id).with_for_update()
+    )
+    url = db.scalar(select(BusinessProfile.website))
+    if not url:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Enter your website in the business profile first.",
+        )
+    document = db.scalar(
+        select(Document)
+        .where(Document.kind == DocumentKind.WEBSITE)
+        .with_for_update()
+    )
+    if document is None:
+        document = Document(kind=DocumentKind.WEBSITE, size=0)
+        db.add(document)
+    elif document.url == url and document.status in (
+        DocumentStatus.WAITING,
+        DocumentStatus.READING,
+    ):
+        return document_info(document, db.get(User, document.uploaded_by_id))
+    elif document.status is DocumentStatus.READING:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Your old website is being read right now. Please try again in a few"
+            " minutes.",
+        )
+    elif site_of(document.url) != site_of(url):
+        # What another website said must not stay, even if the new one fails.
+        db.execute(
+            delete(DocumentSection).where(DocumentSection.document_id == document.id)
+        )
+    document.name = site_of(url)
+    document.url = url
+    document.status = DocumentStatus.WAITING
+    document.error = None
+    document.uploaded_by_id = account.user.id
+    document.created_at = utc_now()
+    audit.record(
+        db,
+        "website_read_requested",
+        request,
+        user_id=account.user.id,
+        details={"name": document.name},
+    )
+    db.commit()
+    return document_info(document, account.user)

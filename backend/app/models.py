@@ -49,6 +49,7 @@ class DocumentKind(enum.StrEnum):
     XLSX = "xlsx"
     CSV = "csv"
     PPTX = "pptx"
+    WEBSITE = "website"  # not a file: its pages are read from the internet
 
 
 class DocumentStatus(enum.StrEnum):
@@ -303,7 +304,10 @@ class BrandGuidelines(Versioned, CompanyOwned, Base):
 
 
 class Document(CompanyOwned, Base):
-    """An uploaded file. The file itself is on the disk: see storage.py."""
+    """An uploaded file, or the company's website.
+
+    The file itself is on the disk: see storage.py. A website has only an address.
+    """
 
     __tablename__ = "documents"
 
@@ -311,7 +315,8 @@ class Document(CompanyOwned, Base):
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[DocumentKind] = mapped_column(_enum(DocumentKind, "kind"))
     size: Mapped[int] = mapped_column()  # in bytes
-    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    storage_key: Mapped[str | None] = mapped_column(String(32), unique=True)
+    url: Mapped[str | None] = mapped_column(String(500))  # only for a website
     status: Mapped[DocumentStatus] = mapped_column(
         _enum(DocumentStatus, "status"), default=DocumentStatus.WAITING, index=True
     )
@@ -333,7 +338,8 @@ class DocumentSection(CompanyOwned, Base):
         ForeignKey("documents.id", ondelete="CASCADE")
     )
     position: Mapped[int] = mapped_column()
-    location: Mapped[str | None] = mapped_column(String(200))  # such as "Page 3"
+    # Such as "Page 3", or the address of a web page.
+    location: Mapped[str | None] = mapped_column(String(500))
     text: Mapped[str] = mapped_column(Text)
     # Users can switch off a section that is wrong or out of date.
     is_used: Mapped[bool] = mapped_column(default=True, server_default=true())

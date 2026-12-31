@@ -73,7 +73,7 @@ def split(part: Part) -> Iterator[dict]:
             continue
         if current:
             text = f"{title}\n{current}" if title else current
-            yield {"location": part.location and part.location[:200], "text": text}
+            yield {"location": part.location and part.location[:500], "text": text}
         current = piece or ""
 
 
