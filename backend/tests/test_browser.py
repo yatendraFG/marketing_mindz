@@ -267,7 +267,7 @@ def test_filling_in_the_business_profile(new_page):
     page, colleague = new_page(), new_page()
     register(page, "Profile Company", "profile@example.com")
     todo = page.get_by_role("region", name="Your company's information")
-    expect(todo.get_by_role("listitem")).to_have_count(11)
+    expect(todo.get_by_role("listitem")).to_have_count(13)
     todo.get_by_role("link", name="Industry").click()
 
     identity = page.get_by_role("region", name="Identity")
@@ -332,8 +332,8 @@ def test_filling_in_the_business_profile(new_page):
     expect(page.get_by_text("Saved")).to_be_visible()
     page.get_by_role("link", name="Home").click()
     expect(page.get_by_text("Better Bakery")).to_be_visible()
-    # Still open: target market, the three lists, location, do and don't.
-    expect(todo.get_by_role("listitem")).to_have_count(7)
+    # Still open: target market, category, the four lists, location, do and don't.
+    expect(todo.get_by_role("listitem")).to_have_count(9)
 
     page.get_by_role("link", name="Audit log").click()
     log = page.get_by_role("row", name="Changed the business profile")
@@ -652,13 +652,18 @@ def test_stage_2_from_start_to_end(new_page):
     fill_and_save(manager, identity, about)
     expect(identity.get_by_text("Saved")).to_be_visible()
     business = manager.get_by_role("region", name="Business", exact=True)
-    values = {"Industry": "Gamma baking", "Target market": "Gamma families"}
+    values = {
+        "Industry": "Gamma baking",
+        "Business category": "Gamma artisans",
+        "Target market": "Gamma families",
+    }
     fill_and_save(manager, business, values)
     expect(business.get_by_text("Saved")).to_be_visible()
     for title, button, values in (
         ("Products and services", "Add product", {"Name": "Gamma bread"}),
         ("Audiences", "Add audience", {"Who are they?": "Gamma parents"}),
         ("Objectives", "Add objective", {"Business goal": "Gamma growth"}),
+        ("Marketing goals", "Add marketing goal", {"Marketing goal": "Gamma reach"}),
     ):
         part = manager.get_by_role("region", name=title)
         part.get_by_role("button", name=button).click()
@@ -704,7 +709,7 @@ def test_stage_2_from_start_to_end(new_page):
         assert "gamma" not in rival.locator("body").inner_text().lower(), path
         for box in rival.get_by_role("textbox").all():
             assert "gamma" not in box.input_value().lower(), path
-    lists = [f"/profile/{name}" for name in ("products", "audiences", "objectives")]
+    lists = [f"/profile/{name}" for name in ("products", "audiences", "objectives", "marketing_goals")]
     for path in ("/profile", "/brand", "/company", "/profile/missing", *lists):
         assert "gamma" not in call(rival, "GET", path)["text"].lower()
     for path in lists:
@@ -718,7 +723,7 @@ def test_stage_2_from_start_to_end(new_page):
     admin.goto("/audit-log")
     row = admin.get_by_role("row", name="Changed the business profile").first
     expect(row).to_contain_text("Test Marketing Manager")
-    expect(row).to_contain_text("Industry, Target market")
+    expect(row).to_contain_text("Industry, Business category, Target market")
     log = call(admin, "GET", "/audit-log")["text"]
     for text in ("Gamma warmth", "Gamma parents", "Gamma bakes"):
         assert text not in log
@@ -909,7 +914,7 @@ def test_stage_3_from_start_to_end(
 
     # 2. The Marketing Manager uploads every kind of file, the rival one.
     files = []
-    for kind in ("pdf", "docx", "xlsx", "pptx", "csv"):
+    for kind in ("pdf", "docx", "xlsx", "pptx", "csv", "json", "md"):
         files.append(tmp_path / f"epsilon.{kind}")
         files[-1].write_bytes(FILES[kind][0])
     refunds = tmp_path / "epsilon refunds.txt"
@@ -919,7 +924,7 @@ def test_stage_3_from_start_to_end(
     open_from_menu(manager, "Documents")
     manager.get_by_label("Add documents").set_input_files([*files, refunds])
     rows = manager.locator("tbody tr")
-    expect(rows).to_have_count(6)
+    expect(rows).to_have_count(8)
     open_from_menu(rival, "Documents")
     rival.get_by_label("Add documents").set_input_files(theirs)
 
@@ -933,10 +938,10 @@ def test_stage_3_from_start_to_end(
     expect(website).to_contain_text("Waiting to be read")
 
     # 4. Everything waits until the worker is started, and is then read.
-    expect(rows.filter(has_text="Waiting to be read")).to_have_count(6)
+    expect(rows.filter(has_text="Waiting to be read")).to_have_count(8)
     start_worker()
     ready = rows.filter(has_text="Ready")
-    expect(ready).to_have_count(6, timeout=90_000)
+    expect(ready).to_have_count(8, timeout=90_000)
     expect(website).to_contain_text("not a public website", timeout=30_000)
     expect(rival.locator("tbody tr")).to_contain_text("Ready", timeout=30_000)
 
@@ -952,7 +957,7 @@ def test_stage_3_from_start_to_end(
 
     # 6. The rival reaches nothing, even with the right ids.
     documents = json.loads(call(admin, "GET", "/documents")["text"])
-    assert len(documents) == 7  # with the website
+    assert len(documents) == 9  # with the website
     for document in documents:
         path = f"/documents/{document['id']}"
         text = call(admin, "GET", f"{path}/sections")["text"]
@@ -998,12 +1003,12 @@ def test_stage_3_from_start_to_end(
     row = rows.filter(has_text="epsilon refunds.txt")
     row.get_by_role("button", name="Remove").click()
     row.get_by_role("button", name="Yes").click()
-    expect(rows).to_have_count(5)
+    expect(rows).to_have_count(7)
     found = ask(admin, question)
     expect(found.get_by_text("within 14 days")).to_have_count(0)
     expect(ask(rival, question).get_by_text("within 90 days")).to_be_visible()
     files = [path for path in set(site_storage.rglob("*")) - old_files if path.is_file()]
-    assert len(files) == 5 + 1  # and the one of the rival
+    assert len(files) == 7 + 1  # and the one of the rival
     assert not any(b"Epsilon gives" in file.read_bytes() for file in files)
 
     # 10. The audit log keeps the names, but no text and no questions.
@@ -1047,7 +1052,7 @@ def work(test_engine, monkeypatch):
 def test_market_research(new_page, work):
     admin, viewer = new_page(), new_page()
     register(admin, "Market Bakery", "admin@market.example")
-    expect(admin.get_by_role("img", name="0 of 11 filled in")).to_be_visible()
+    expect(admin.get_by_role("img", name="0 of 13 filled in")).to_be_visible()
     invite(admin, viewer, "viewer@market.example", "viewer")
 
     # 1. It cannot start before the profile is complete.
@@ -1068,7 +1073,7 @@ def test_market_research(new_page, work):
     findings = admin.get_by_role("region", name="Findings")
     expect(findings.get_by_role("heading", level=2)).to_contain_text("Weekly")
     expect(findings).to_contain_text("These findings are not real.")
-    expect(findings).to_contain_text("Would make the results better: Website")
+    expect(findings).to_contain_text("Would make the results better: Business category")
     expect(findings.get_by_role("listitem")).to_have_count(6)
     expect(findings.get_by_text("No real source")).to_have_count(6)
     expect(start).to_be_enabled()

@@ -49,6 +49,8 @@ class DocumentKind(enum.StrEnum):
     XLSX = "xlsx"
     CSV = "csv"
     PPTX = "pptx"
+    JSON = "json"
+    MD = "md"
     WEBSITE = "website"  # not a file: its pages are read from the internet
 
 
@@ -295,6 +297,7 @@ class BusinessProfile(Versioned, CompanyOwned, Base):
     website: Mapped[str | None] = mapped_column(String(500))
     location: Mapped[str | None] = mapped_column(String(200))
     industry: Mapped[str | None] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(200))  # within the industry
     target_market: Mapped[str | None] = mapped_column(Text)
 
 
@@ -323,6 +326,15 @@ class Objective(Versioned, CompanyOwned, Base):
     """A business goal."""
 
     __tablename__ = "objectives"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    description: Mapped[str] = mapped_column(Text)
+
+
+class MarketingGoal(Versioned, CompanyOwned, Base):
+    """What marketing has to reach, to help with the business goals."""
+
+    __tablename__ = "marketing_goals"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     description: Mapped[str] = mapped_column(Text)

@@ -18,6 +18,7 @@ from app.models import (
     Base,
     BrandGuidelines,
     BusinessProfile,
+    MarketingGoal,
     Objective,
     Product,
 )
@@ -70,8 +71,12 @@ def missing_info(db: CompanySession) -> MissingInfo:
         if db.scalar(select(model.id).limit(1)) is None
     ]
     recommended = [
-        field for field in ("website", "location") if not getattr(profile, field, None)
+        field
+        for field in ("category", "website", "location")
+        if not getattr(profile, field, None)
     ]
+    if db.scalar(select(MarketingGoal.id).limit(1)) is None:
+        recommended.append("marketing_goals")
     recommended += [
         f"brand_{field}"
         for field in ("voice", "dos", "donts")
@@ -146,12 +151,12 @@ def save_brand(data: BrandUpdate, account: Editor, request: Request, db: Db):
 
 def _add_list_routes(
     name: str,
-    model: type[Product] | type[Audience] | type[Objective],
+    model: type[Base],
     new_data: type[BaseModel],
     update_data: type[BaseModel],
     info: type[BaseModel],
 ) -> None:
-    """Products, audiences and objectives all work in the same way."""
+    """Products, audiences, objectives and marketing goals work in the same way."""
     path = f"/profile/{name}"
 
     def find(db: CompanySession, item_id: int, version: int) -> Base:
@@ -202,3 +207,7 @@ def _add_list_routes(
 _add_list_routes("products", Product, ProductData, ProductUpdate, ProductInfo)
 _add_list_routes("audiences", Audience, AudienceData, AudienceUpdate, AudienceInfo)
 _add_list_routes("objectives", Objective, ObjectiveData, ObjectiveUpdate, ObjectiveInfo)
+# A marketing goal has the same shape as an objective.
+_add_list_routes(
+    "marketing_goals", MarketingGoal, ObjectiveData, ObjectiveUpdate, ObjectiveInfo
+)

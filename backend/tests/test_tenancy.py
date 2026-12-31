@@ -23,6 +23,7 @@ from app.models import (
     CompanyOwned,
     Competitor,
     Membership,
+    MarketingGoal,
     Objective,
     Product,
     ProductKind,
@@ -214,6 +215,7 @@ COMPANY_KNOWLEDGE = {
     Product: {"kind": ProductKind.SERVICE, "name": "text"},
     Audience: {"name": "text"},
     Objective: {"description": "text"},
+    MarketingGoal: {"description": "text"},
     Competitor: {"name": "text"},
 }
 

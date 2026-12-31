@@ -27,6 +27,7 @@ PROFILE = {
     "website": "https://bakery.example/",
     "location": "Pune",
     "industry": "Bakery",
+    "category": "Artisan bakery",
     "target_market": "Families in Pune",
 }
 BRAND = {
@@ -49,6 +50,10 @@ LISTS = {
     "objectives": (
         {"description": "Open a second shop"},
         {"description": "Sell online"},
+    ),
+    "marketing_goals": (
+        {"description": "More orders from Instagram"},
+        {"description": "Reach offices"},
     ),
 }
 EDITORS = {Role.COMPANY_ADMIN, Role.MARKETING_MANAGER}
@@ -210,8 +215,10 @@ def test_what_is_missing(editor):
             "objectives",
         ],
         "recommended": [
+            "category",
             "website",
             "location",
+            "marketing_goals",
             "brand_voice",
             "brand_dos",
             "brand_donts",
@@ -228,6 +235,8 @@ def test_what_is_missing(editor):
         editor.post(f"/api/profile/{name}", json=LISTS[name][0])
     assert missing()["required"] == []
     editor.put("/api/brand", json=BRAND | {"version": 0})
+    assert missing()["recommended"] == ["marketing_goals"]
+    editor.post("/api/profile/marketing_goals", json=LISTS["marketing_goals"][0])
     assert missing() == {"required": [], "recommended": []}
 
     url = f"/api/profile/products/{item['id']}"

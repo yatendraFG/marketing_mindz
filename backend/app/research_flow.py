@@ -26,6 +26,7 @@ from app.models import (
     Company,
     Competitor,
     CompetitorSection,
+    MarketingGoal,
     Objective,
     Product,
     ResearchFinding,
@@ -92,6 +93,7 @@ def company_facts(db: CompanySession) -> dict[str, Any]:
         "company": db.scalar(select(Company.name).where(Company.id == db.company_id)),
         "about": profile.about,
         "industry": profile.industry,
+        "category": profile.category,
         "target_market": profile.target_market,
         "location": profile.location,
         "website": profile.website,
@@ -105,6 +107,9 @@ def company_facts(db: CompanySession) -> dict[str, Any]:
         ],
         "objectives": db.scalars(
             select(Objective.description).order_by(Objective.id)
+        ).all(),
+        "marketing_goals": db.scalars(
+            select(MarketingGoal.description).order_by(MarketingGoal.id)
         ).all(),
         "documents": list(sections.values()),
     }

@@ -8,7 +8,7 @@ export const ROLES = {
 export const PRODUCT_KINDS = { product: 'Product', service: 'Service' }
 
 // The files that can be uploaded, by the end of their name.
-export const FILE_KINDS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'pptx']
+export const FILE_KINDS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'pptx', 'json', 'md']
 
 export const DOCUMENT_STATUS = {
   waiting: 'Waiting to be read',
@@ -30,6 +30,7 @@ export const FIELDS = {
   website: 'Website',
   location: 'Location',
   industry: 'Industry',
+  category: 'Business category',
   target_market: 'Target market',
   description: 'Description',
   needs: 'Needs',
@@ -50,8 +51,10 @@ export const MISSING = {
   products: 'At least one product or service',
   audiences: 'At least one audience',
   objectives: 'At least one objective',
+  category: FIELDS.category,
   website: FIELDS.website,
   location: FIELDS.location,
+  marketing_goals: 'At least one marketing goal',
   brand_voice: FIELDS.voice,
   brand_dos: 'What your content should do',
   brand_donts: 'What your content should not do',
@@ -115,6 +118,9 @@ const ACTIONS = {
   objectives_added: 'Added an objective',
   objectives_changed: 'Changed an objective',
   objectives_removed: 'Removed an objective',
+  marketing_goals_added: 'Added a marketing goal',
+  marketing_goals_changed: 'Changed a marketing goal',
+  marketing_goals_removed: 'Removed a marketing goal',
   document_uploaded: 'Uploaded a document',
   document_removed: 'Removed a document or website',
   section_switched_off: 'Switched off a section',

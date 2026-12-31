@@ -21,6 +21,7 @@ from app.models import (
     DocumentKind,
     DocumentSection,
     DocumentStatus,
+    MarketingGoal,
     Objective,
     Product,
     ProductKind,
@@ -46,11 +47,13 @@ def fill_profile(db, company, word="Gamma"):
                 about=f"{word} about",
                 industry=f"{word} industry",
                 target_market=f"{word} market",
+                category=f"{word} category",
                 **owned,
             ),
             Product(kind=ProductKind.PRODUCT, name=f"{word} bread", **owned),
             Audience(name=f"{word} parents", needs=f"{word} needs", **owned),
             Objective(description=f"{word} objective", **owned),
+            MarketingGoal(description=f"{word} goal", **owned),
         ]
     )
     db.commit()
@@ -350,6 +353,8 @@ def test_the_ai_is_told_only_about_its_own_company(
     ]
     assert first["audiences"] == [{"name": "Gamma parents", "needs": "Gamma needs"}]
     assert first["objectives"] == ["Gamma objective"]
+    assert first["marketing_goals"] == ["Gamma goal"]
+    assert first["category"] == "Gamma category"
     # Once, although every question finds it, and without what is switched off.
     assert first["documents"] == [
         {"source": "Gamma.txt", "location": "Page 1", "text": "Gamma secret"}

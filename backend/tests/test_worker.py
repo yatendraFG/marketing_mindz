@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import subprocess
 from datetime import datetime
 
@@ -122,6 +123,24 @@ FILES = {
     "csv": ("name;price\nBread;5\n\"Two\nlines\";6\n".encode("utf-16"), [
         (None, "name | price\nBread | 5\nTwo lines | 6"),
     ]),
+    "json": (json.dumps({
+        "shop": "Pune",
+        "open": True,
+        "closed": None,
+        "products": [
+            {"name": "ताज़ा bread", "price": 5.0, "tags": ["new", "soft"]},
+            {"name": "Cake"},
+        ],
+    }).encode(), [
+        (None, "shop: Pune | open: True\nproducts: name: ताज़ा bread | price: 5\n"
+        "products > tags: new | soft\nproducts: name: Cake"),
+    ]),
+    "md": ("Before\n\n# Prices #\n- Bread **5**\n```\n# no heading\n```\n## Offers\n"
+           "#hashtag".encode(), [
+        (None, "Before"),
+        ("Prices", "Prices\n- Bread **5**\n# no heading"),
+        ("Offers", "Offers\n#hashtag"),
+    ]),
 }  # fmt: skip
 
 
@@ -178,6 +197,10 @@ def protected_pdf():
         ("txt", b" \n ", "No text was found"),
         ("txt", b"a" * (extraction.MAX_TEXT + 1), "too much text"),
         ("csv", b"a,b\n" * 1_000_000, "too much text"),
+        ("json", b'{"a": 1', "not a valid .json"),
+        ("json", b"[" * 100_000, "nested too deeply"),
+        ("json", b"{}", "No text was found"),
+        ("json", b'["' + b"a" * (extraction.MAX_TEXT + 1) + b'"]', "too much text"),
     ],
 )
 def test_files_that_cannot_be_used(tmp_path, kind, content, message):

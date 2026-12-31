@@ -48,7 +48,7 @@ const PARTS = [
   },
   {
     title: 'Business',
-    fields: ['industry', 'target_market'],
+    fields: ['industry', 'category', 'target_market'],
     inputs: (profile) => (
       <>
         <Field
@@ -57,6 +57,15 @@ const PARTS = [
           required={false}
           maxLength={200}
           defaultValue={profile.industry}
+          hint="For example: Food"
+        />
+        <Field
+          label={FIELDS.category}
+          name="category"
+          required={false}
+          maxLength={200}
+          defaultValue={profile.category}
+          hint="Your kind of business within the industry. For example: Artisan bakery"
         />
         <Field
           label={FIELDS.target_market}
@@ -139,6 +148,23 @@ const LISTS = [
         multiline
         maxLength={5000}
         defaultValue={item?.description}
+        hint="What the business wants to reach. For example: Open a second shop"
+      />
+    ),
+  },
+  {
+    path: '/profile/marketing_goals',
+    title: 'Marketing goals',
+    one: 'marketing goal',
+    name: (item) => item.description,
+    inputs: (item) => (
+      <Field
+        label="Marketing goal"
+        name="description"
+        multiline
+        maxLength={5000}
+        defaultValue={item?.description}
+        hint="What marketing should do for that. For example: Get more orders from Instagram"
       />
     ),
   },

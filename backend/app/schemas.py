@@ -230,6 +230,7 @@ class ProfileUpdate(VersionNumber):
     website: Website = None
     location: ShortText = None
     industry: ShortText = None
+    category: ShortText = None
     target_market: LongText = None
 
 

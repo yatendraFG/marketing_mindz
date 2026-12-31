@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 4, step 4E)
+Last updated: 2026-12-31 (before Stage 5, step 4F)
 
 ## Product
 
@@ -28,9 +28,10 @@ The user agreed on 2026-12-31 to follow it in these five points, where the earli
 |---|---|---|
 | Market research | Weekly, monthly and quarterly research | Done in step 4D |
 | Competitor findings | Also services, launches, business news and market moves | Done in step 4D |
-| Business profile | Also a business category and marketing goals | Before Stage 5 |
+| Business profile | Also a business category and marketing goals | Done in step 4F |
 | Strategy approval | A manager approves the strategy before topics are made | Stage 5 |
-| File types | Also JSON and MD; check a way to read DOC and XLS first, and report it | Before Stage 5 |
+| File types | Also JSON and MD | Done in step 4F |
+| Old Office files | XLS and DOC need new packages (`python-calamine` for XLS, `sharepoint-to-text` for DOC); not installed | User decides |
 | Search trends | Only if there is a reliable and allowed source; check and report it | Stage 12 |
 
 Each stage still builds its backend and pages together, instead of the whole backend first.
@@ -73,7 +74,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - Self-approval is allowed. Editing approved content requires a new approval.
 - Rejected items are closed. Revision requests go back for editing and review.
 - Missing information: ask for critical items; otherwise continue and list the gaps.
-- Uploads: PDF, DOCX, TXT, XLSX, CSV, PPTX. Scanned PDFs (OCR) are out of scope.
+- Uploads: PDF, DOCX, TXT, XLSX, CSV, PPTX, JSON, MD. Scanned PDFs (OCR) are out of scope.
 - Research and plans run on request. The weekly calendar is a detailed view of the monthly plan.
 - The AI writes image and video prompts only; users upload the media themselves.
 - Social accounts can be connected at any time, through official OAuth only. No scraping.
@@ -140,9 +141,9 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/tenancy.py`: company isolation. Every table with a `company_id` must use `CompanyOwned`. The API session then
   filters it automatically, refuses raw SQL, and stops when no company is known. Only code that finds out which company
   a user belongs to may use `ALL_COMPANIES`.
-- Company knowledge tables in `models.py`: `business_profiles`, `products`, `audiences`, `objectives`, `brand_guidelines`.
+- Company knowledge tables in `models.py`: `business_profiles`, `products`, `audiences`, `objectives`, `marketing_goals`, `brand_guidelines`.
   They use `Versioned`, which raises `StaleDataError` when two people change the same row. `main.py` turns that into a 409.
-- `backend/app/profile.py`: `/api/profile`, `/api/profile/products` (also `audiences`, `objectives`) and `/api/brand`. Changes must
+- `backend/app/profile.py`: `/api/profile`, `/api/profile/products` (also `audiences`, `objectives`, `marketing_goals`) and `/api/brand`. Changes must
   send the `version` that the user was looking at (0 when nothing is saved yet). `missing_info()` says what is not filled in:
   AI work must stop while `required` is not empty, and list `recommended` as gaps.
 - `backend/app/documents.py`: `/api/documents`. The file is the body of the request, not a form, so that it is read only after the

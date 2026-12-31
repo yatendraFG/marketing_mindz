@@ -63,8 +63,8 @@ function Upload({ onUploaded }) {
         <span className="grow">
           <strong>Add documents</strong>
           <small>
-            PDF, Word, Excel, PowerPoint, CSV or text, up to 20 MB each. Scanned
-            pages cannot be read.
+            PDF, Word, Excel, PowerPoint, CSV, JSON, Markdown or text, up to 20 MB
+            each. Scanned pages cannot be read.
           </small>
         </span>
         <span className="button primary">Choose files</span>

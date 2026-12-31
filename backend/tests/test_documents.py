@@ -42,6 +42,8 @@ FILES = {
     "a.pptx": office_file("presentationml.presentation"),
     "a.txt": "Plain text, ताज़ा".encode(),
     "a.csv": "name,price\nBread,5".encode("utf-16"),
+    "a.json": b'{"name": "Bread"}',
+    "a.md": "# Bread".encode(),
 }
 
 
@@ -109,6 +111,7 @@ def test_upload_download_and_remove(editor, db, storage_dir, two_companies, name
         ("empty.txt", b"", "empty"),
         ("program.pdf", b"MZ\x90\0", "not a valid .pdf"),
         ("picture.txt", b"\x89PNG\r\n\0\0", "not a valid .txt"),
+        ("picture.md", b"\x89PNG\r\n\0\0", "not a valid .md"),
         ("late.csv", b"a" * 5000 + b"\0", "not a valid .csv"),
         ("text.docx", b"just text", "not a valid .docx"),
         ("sheet.docx", FILES["a.xlsx"], "not a valid .docx"),

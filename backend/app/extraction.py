@@ -203,6 +203,55 @@ def _read_csv(path: str) -> Iterator[Part]:
     yield _rows_to_part(None, csv.reader(io.StringIO(text, newline=""), dialect))
 
 
+def _read_md(path: str) -> Iterator[Part]:
+    """Like a Word file, the source is the latest heading."""
+    heading, lines, in_code = None, [], False
+    for line in _clean(_decode(path)).split("\n"):
+        if line.startswith(("```", "~~~")):
+            in_code = not in_code  # a "#" in there is not a heading
+            continue
+        found = None if in_code else re.match(r"#{1,6} +(.*?)[ #]*$", line)
+        if found and found[1]:
+            yield Part(heading, "\n".join(lines))
+            heading, line, lines = found[1], found[1], []
+        lines.append(line)
+    yield Part(heading, "\n".join(lines))
+
+
+def _json_lines(value, name: str) -> Iterator[str]:
+    """One line for each group of simple values, with the names that lead to it."""
+    if not isinstance(value, dict | list):
+        if text := _cell(value):
+            yield f"{name}: {text}" if name else text
+        return
+    items = value.items() if isinstance(value, dict) else ((None, v) for v in value)
+    simple, nested = [], []
+    for key, item in items:
+        (nested if isinstance(item, dict | list) else simple).append((key, item))
+    if texts := [
+        f"{key}: {text}" if key else text for key, v in simple if (text := _cell(v))
+    ]:
+        line = " | ".join(texts)
+        yield f"{name}: {line}" if name else line
+    for key, item in nested:
+        yield from _json_lines(item, " > ".join(filter(None, (name, key))))
+
+
+def _read_json(path: str) -> Iterator[Part]:
+    texts, length = [], 0
+    try:
+        for text in _json_lines(json.loads(_decode(path)), ""):
+            texts.append(text)
+            length += len(text)
+            if length > MAX_TEXT:
+                break  # refused in extract()
+    except ValueError:
+        raise UnreadableFile("This is not a valid .json file.") from None
+    except RecursionError:
+        raise UnreadableFile("This .json file is nested too deeply.") from None
+    yield Part(None, "\n".join(texts))
+
+
 READERS = {
     "pdf": _read_pdf,
     "docx": _read_docx,
@@ -210,6 +259,8 @@ READERS = {
     "xlsx": _read_xlsx,
     "txt": _read_txt,
     "csv": _read_csv,
+    "json": _read_json,
+    "md": _read_md,
 }
 
 
