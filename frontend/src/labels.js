@@ -7,6 +7,16 @@ export const ROLES = {
 
 export const PRODUCT_KINDS = { product: 'Product', service: 'Service' }
 
+// The files that can be uploaded, by the end of their name.
+export const FILE_KINDS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'pptx']
+
+export const DOCUMENT_STATUS = {
+  waiting: 'Waiting to be read',
+  reading: 'Being read…',
+  ready: 'Ready',
+  failed: 'Could not be read',
+}
+
 // Names of the fields that the backend mentions in errors and the audit log.
 export const FIELDS = {
   company_name: 'Company name',
@@ -28,6 +38,7 @@ export const FIELDS = {
   donts: "Don't",
   preferred_words: 'Preferred words',
   banned_words: 'Banned words',
+  question: 'Question',
 }
 
 // What GET /api/profile/missing can report.
@@ -70,14 +81,21 @@ const ACTIONS = {
   objectives_added: 'Added an objective',
   objectives_changed: 'Changed an objective',
   objectives_removed: 'Removed an objective',
+  document_uploaded: 'Uploaded a document',
+  document_removed: 'Removed a document or website',
+  section_switched_off: 'Switched off a section',
+  section_switched_on: 'Switched on a section',
+  website_read_requested: 'Asked to read the website',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action
 
 export function detailsText(details) {
   if (!details) return ''
-  const { email, role, from, to, by, fields = [] } = details
+  const { name, section, email, role, from, to, by, fields = [] } = details
   return [
+    name,
+    section && `section ${section}`,
     email,
     role && (ROLES[role] || role),
     from && to && `${ROLES[from] || from} to ${ROLES[to] || to}`,
@@ -87,6 +105,11 @@ export function detailsText(details) {
     .filter(Boolean)
     .join(', ')
 }
+
+export const formatSize = (bytes) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 export const formatTime = (value) =>
   new Date(value).toLocaleString(undefined, {

@@ -19,6 +19,8 @@ from alembic import command
 from playwright.sync_api import expect, sync_playwright
 
 import manage
+import worker
+from app.config import settings
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
@@ -42,7 +44,13 @@ def wait_until_ready(process, url):
 
 
 @pytest.fixture(scope="module")
-def site(test_engine, tmp_path_factory):
+def site_storage(tmp_path_factory):
+    """Where the test backend keeps uploaded files."""
+    return tmp_path_factory.mktemp("storage")
+
+
+@pytest.fixture(scope="module")
+def site(test_engine, tmp_path_factory, site_storage):
     node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
     vite = [node, "node_modules/vite/bin/vite.js"]
     pages = str(tmp_path_factory.mktemp("pages"))
@@ -54,7 +62,7 @@ def site(test_engine, tmp_path_factory):
     env = os.environ | {
         "DB_NAME": TEST_DATABASE,
         "FRONTEND_URL": SITE_URL,
-        "STORAGE_DIR": str(tmp_path_factory.mktemp("storage")),
+        "STORAGE_DIR": str(site_storage),
         "BACKEND_URL": API_URL,
         "FRONTEND_PORT": SITE_URL.rsplit(":", 1)[1],
     }
@@ -504,7 +512,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         people[role] = new_page()
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
-        pages = ["Home", "Business profile", "Brand guidelines"]
+        pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == [*pages, "My account"]
@@ -701,3 +709,147 @@ def test_stage_2_from_start_to_end(new_page):
     log = call(admin, "GET", "/audit-log")["text"]
     for text in ("Gamma warmth", "Gamma parents", "Gamma bakes"):
         assert text not in log
+
+
+def test_documents_website_and_search(
+    new_page, test_engine, site_storage, tmp_path, monkeypatch
+):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Paper Bakery", "admin@paper.example")
+    invite(admin, viewer, "viewer@paper.example", "viewer")
+
+    # The worker runs here, on the test database, whenever the test wants it.
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    monkeypatch.setattr(worker, "engine", test_engine)
+    pages = [
+        {"location": "https://paper.example/", "text": "We deliver by bicycle."},
+        {"location": "https://paper.example/jobs", "text": "We are hiring a baker."},
+    ]
+    monkeypatch.setattr(worker, "read_website", lambda url: {"sections": pages})
+
+    # 1. Several files at once. A wrong one does not stop the others.
+    admin.get_by_role("link", name="Documents").click()
+    expect(admin.get_by_text("No documents yet")).to_be_visible()
+    refunds = tmp_path / "Refunds & more #1.txt"
+    text = "Customers get their money back within 14 days."
+    refunds.write_text(text)
+    picture = tmp_path / "cat.png"
+    picture.write_bytes(b"x")
+    fake = tmp_path / "fake.pdf"
+    fake.write_bytes(b"not a pdf")
+    empty = tmp_path / "blank.txt"
+    empty.write_text("   ")
+    admin.get_by_label("Add documents").set_input_files(
+        [picture, fake, refunds, empty]
+    )
+    alerts = admin.get_by_role("alert")
+    expect(alerts).to_have_count(2)
+    expect(alerts.nth(0)).to_contain_text("cat.png: This type of file")
+    expect(alerts.nth(1)).to_contain_text("fake.pdf: This is not a valid .pdf")
+    row = admin.get_by_role("row", name="Refunds & more #1.txt")
+    expect(row).to_contain_text("Waiting to be read")
+
+    # 2. The page follows the worker by itself.
+    worker.read_waiting_documents()
+    expect(row).to_contain_text("Ready")
+    blank = admin.get_by_role("row", name="blank.txt")
+    expect(blank).to_contain_text("No text was found")
+    with admin.expect_download() as download:
+        row.get_by_role("link", name="Download").click()
+    assert download.value.suggested_filename == refunds.name
+    assert Path(download.value.path()).read_text() == text
+    blank.get_by_role("button", name="Remove").click()
+    blank.get_by_role("button", name="Yes").click()
+    expect(blank).to_have_count(0)
+
+    # 3. The website comes from the business profile.
+    website = admin.get_by_role("region", name="Website")
+    expect(website.get_by_role("button")).to_have_count(0)
+    website.get_by_role("link", name="business profile").click()
+    identity = admin.get_by_role("region", name="Identity")
+    fill_and_save(admin, identity, {"Website": "paper.example"})
+    expect(identity.get_by_text("Saved")).to_be_visible()
+    admin.get_by_role("link", name="Documents").click()
+    website.get_by_role("button", name="Read website").click()
+    expect(website).to_contain_text("Waiting to be read")
+    expect(website.get_by_role("button", name="Read again")).to_be_disabled()
+    worker.read_waiting_documents()
+    expect(website).to_contain_text("Ready")
+    expect(website.get_by_role("button", name="Read again")).to_be_enabled()
+
+    # 4. Everyone can search, and sees the source.
+    viewer.get_by_role("link", name="Search").click()
+
+    def ask(question):
+        viewer.get_by_label("Question").fill(question)
+        viewer.get_by_role("button", name="Search").click()
+
+    results = viewer.get_by_role("list", name="Results").get_by_role("listitem")
+    ask("Can I get a refund?")
+    # The first search also loads the model.
+    expect(results.first).to_contain_text(text, timeout=60_000)
+    expect(results.first).to_contain_text("Refunds & more #1.txt")
+    ask("job vacancies")
+    expect(results.first).to_contain_text("hiring a baker")
+    source = results.first.get_by_role("link", name="https://paper.example/jobs")
+    expect(source).to_have_attribute("target", "_blank")
+    ask("quantum physics lecture")
+    expect(viewer.get_by_text("Nothing fits this question")).to_be_visible()
+
+    # 5. A section that is switched off is not found any more.
+    website.get_by_role("link", name="View text").click()
+    section = admin.get_by_role("listitem").filter(has_text="hiring a baker")
+    section.get_by_role("button", name="Do not use").click()
+    expect(section).to_contain_text("(not used)")
+    viewer.reload()
+    ask("job vacancies")
+    expect(viewer.get_by_text("Nothing fits this question")).to_be_visible()
+    section.get_by_role("button", name="Use again").click()
+    expect(section).not_to_contain_text("(not used)")
+
+    # 6. A Viewer can read everything, and change nothing.
+    viewer.get_by_role("link", name="Documents").click()
+    expect(viewer.get_by_role("link", name="Download")).to_be_visible()
+    main = viewer.get_by_role("main")
+    expect(main.get_by_role("button")).to_have_count(0)
+    expect(viewer.get_by_label("Add documents")).to_have_count(0)
+    row = viewer.get_by_role("row", name="Refunds & more #1.txt")
+    row.get_by_role("link", name="View text").click()
+    expect(viewer.get_by_text(text)).to_be_visible()
+    expect(main.get_by_role("button")).to_have_count(0)
+    viewer.goto("/documents/999999")
+    expect(viewer.get_by_role("alert")).to_contain_text("Document not found")
+
+    # 7. The audit log names the documents.
+    admin.get_by_role("link", name="Audit log").click()
+    for action, details in (
+        ("Uploaded a document", "Refunds & more #1.txt"),
+        ("Removed a document", "blank.txt"),
+        ("Asked to read the website", "paper.example"),
+        ("Switched off a section", "paper.example, section 2"),
+    ):
+        entry = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(entry).to_have_count(1)
+
+
+def test_long_documents_come_in_parts(new_page):
+    page = new_page()
+    register(page, "Long Company", "long@example.com")
+    sections = [
+        {"id": n, "position": n, "location": None, "text": f"Text {n}.", "is_used": True}
+        for n in range(1, 61)
+    ]
+
+    def answer(route):
+        after = int(re.search(r"after=(\d+)|$", route.request.url).group(1) or 0)
+        route.fulfill(json=sections[after : after + 50])
+
+    document = {"id": 7, "name": "Long.pdf", "kind": "pdf", "status": "ready"}
+    page.route("**/api/documents", lambda route: route.fulfill(json=[document]))
+    page.route("**/api/documents/7/sections*", answer)
+    page.goto("/documents/7")
+    items = page.get_by_role("main").get_by_role("listitem")
+    expect(items).to_have_count(50)
+    page.get_by_role("button", name="Show more").click()
+    expect(items).to_have_count(60)
+    expect(page.get_by_role("button", name="Show more")).to_have_count(0)

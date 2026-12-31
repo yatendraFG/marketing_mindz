@@ -17,12 +17,15 @@ import BrandGuidelines from './pages/BrandGuidelines.jsx'
 import BusinessProfile from './pages/BusinessProfile.jsx'
 import Companies from './pages/Companies.jsx'
 import CompanySettings from './pages/CompanySettings.jsx'
+import DocumentText from './pages/DocumentText.jsx'
+import Documents from './pages/Documents.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import MyAccount from './pages/MyAccount.jsx'
 import Register from './pages/Register.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
+import Search from './pages/Search.jsx'
 import Status from './pages/Status.jsx'
 import Team from './pages/Team.jsx'
 import { Card, ErrorMessage } from './ui.jsx'
@@ -122,6 +125,9 @@ const router = createBrowserRouter(
           <Route element={<Only allowed={(a) => a.company} />}>
             <Route path="/profile" element={<BusinessProfile />} />
             <Route path="/brand" element={<BrandGuidelines />} />
+            <Route path="/documents" element={<Documents />} />
+            <Route path="/documents/:id" element={<DocumentText />} />
+            <Route path="/search" element={<Search />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

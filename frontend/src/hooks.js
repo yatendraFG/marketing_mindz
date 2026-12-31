@@ -33,7 +33,17 @@ export function useLoad(path) {
     }
   }, [path, version])
 
-  return { ...state, reload: () => setVersion((number) => number + 1) }
+  const reload = useCallback(() => setVersion((number) => number + 1), [])
+  return { ...state, reload }
+}
+
+// Loads again every 3 seconds, as long as active is true.
+export function usePolling(active, reload) {
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(reload, 3000)
+    return () => clearInterval(timer)
+  }, [active, reload])
 }
 
 // The forms on this page with changes that are not saved yet.

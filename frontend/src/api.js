@@ -17,13 +17,17 @@ function errorMessage(detail) {
   return 'The server is not answering. Please try again in a moment.'
 }
 
+// The body is sent as JSON, except for a file, which is sent as it is.
 async function send(method, path, body) {
+  const isFile = body instanceof Blob
   let response
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body && { 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body),
+      headers: body && {
+        'Content-Type': isFile ? 'application/octet-stream' : 'application/json',
+      },
+      body: body && !isFile ? JSON.stringify(body) : body,
     })
   } catch {
     throw new ApiError(errorMessage(), 0)

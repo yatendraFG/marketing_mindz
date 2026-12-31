@@ -322,7 +322,8 @@ tbody tr {
   border-top: 1px solid var(--border);
 }
 
-.actions {
+.actions,
+.nowrap {
   white-space: nowrap;
 }
 
@@ -368,6 +369,11 @@ tbody tr {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--surface);
+}
+
+.list li.off .text p {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .facts {

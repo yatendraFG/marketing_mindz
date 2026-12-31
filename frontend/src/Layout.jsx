@@ -69,6 +69,8 @@ export default function Layout() {
             <>
               <NavLink to="/profile">Business profile</NavLink>
               <NavLink to="/brand">Brand guidelines</NavLink>
+              <NavLink to="/documents">Documents</NavLink>
+              <NavLink to="/search">Search</NavLink>
             </>
           )}
           {account.role === 'company_admin' && (

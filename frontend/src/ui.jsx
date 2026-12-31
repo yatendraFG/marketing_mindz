@@ -155,6 +155,17 @@ export function Page({ title, children }) {
   )
 }
 
+// Where a text comes from: a page of a website, or a place in a file.
+export function Source({ location }) {
+  return /^https?:/.test(location) ? (
+    <a href={location} target="_blank" rel="noreferrer">
+      {location}
+    </a>
+  ) : (
+    location
+  )
+}
+
 // Asks once more before doing something important.
 export function ConfirmButton({ children, question, onConfirm, disabled }) {
   const [asking, setAsking] = useState(false)
