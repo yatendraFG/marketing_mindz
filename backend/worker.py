@@ -10,6 +10,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -19,11 +20,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app import storage
 from app.database import engine
+from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import Document, DocumentKind, DocumentSection, DocumentStatus
 from app.tenancy import ALL_COMPANIES, CompanySession
 
 SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
+SECONDS_WITHOUT_MODEL = 60
 
 logger = logging.getLogger("worker")
 
@@ -89,6 +92,9 @@ def read_document(document_id: int, company_id: int) -> None:
         answer = read_file(
             storage.path_of(company_id, document.storage_key), document.kind
         )
+        sections = answer.get("sections", [])
+        texts = [section["text"] for section in sections]
+        vectors = embed_in_separate_program(texts) if texts else []
 
         # The user may have removed the document in the meantime.
         document = db.scalar(
@@ -102,10 +108,13 @@ def read_document(document_id: int, company_id: int) -> None:
         db.execute(
             delete(DocumentSection).where(DocumentSection.document_id == document_id)
         )
-        sections = answer.get("sections", [])
         db.add_all(
-            DocumentSection(document_id=document_id, position=position, **section)
-            for position, section in enumerate(sections, 1)
+            DocumentSection(
+                document_id=document_id, position=position, embedding=vector, **section
+            )
+            for position, (section, vector) in enumerate(
+                zip(sections, vectors, strict=True), 1
+            )
         )
         document.error = answer.get("error")
         document.status = (
@@ -135,6 +144,10 @@ def read_waiting_documents() -> None:
                 db.commit()
             while found := _next_document():
                 read_document(*found)
+    except ModelUnavailable as error:
+        # Nothing is wrong with the document, so it waits for the next try.
+        logger.warning("No search model (%s). Is the internet on?", error)
+        time.sleep(SECONDS_WITHOUT_MODEL)
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)

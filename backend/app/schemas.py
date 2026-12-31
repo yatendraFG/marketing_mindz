@@ -329,6 +329,22 @@ class SectionChange(BaseModel):
     is_used: bool
 
 
+class SearchRequest(BaseModel):
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
+    limit: Annotated[int, Field(ge=1, le=20)] = 5
+
+
+class FoundSection(BaseModel):
+    id: int
+    document_id: int
+    document_name: str
+    location: str | None
+    text: str
+    score: float
+
+
 # Company settings
 
 _AREAS = (

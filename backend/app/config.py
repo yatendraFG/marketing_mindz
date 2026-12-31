@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # Uploaded documents. Private, and never saved in Git.
     storage_dir: Path = PROJECT_ROOT / "storage"
 
+    # Search model. After changing it, every document must be read again.
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    model_dir: Path = PROJECT_ROOT / "models"
+
     db_host: str = "localhost"
     db_port: int = 3306
     db_name: str

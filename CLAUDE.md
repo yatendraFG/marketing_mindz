@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 3, step 3B)
+Last updated: 2026-12-31 (Stage 3, step 3C)
 
 ## Product
 
@@ -39,7 +39,7 @@ publish or schedule -> analytics -> dashboard.
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
 | Testing | pytest; Playwright for key screens |
 
-LangChain, LangGraph and embeddings are not installed yet.
+LangChain and LangGraph are not installed yet.
 Each is added in the stage that first needs it.
 
 The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no Docker or local AI models.
@@ -87,7 +87,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
-| 3 | Document upload, website reading, knowledge search | 2 | In progress: 3A and 3B done, 3C next |
+| 3 | Document upload, website reading, knowledge search | 2 | In progress: 3A to 3C done, 3D next |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
@@ -126,6 +126,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   one worker at a time, and documents left in `reading` by a crash are done again.
 - `backend/app/extraction.py`: turns one file into sections of at most 1,000 characters with their source. It runs as a separate
   program for each file (limit 120 seconds) and must not import other parts of the app.
+- `backend/app/embeddings.py`: the search model, in `models/` (65 MB, ignored by Git, downloaded at first use). The backend loads
+  it at the first search and then uses about 260 MB instead of 65 MB. The worker uses a separate program that ends afterwards.
+  After changing `EMBEDDING_MODEL`, every document must be read again.
+- `backend/app/knowledge.py`: `search()` finds the best sections of one company, with source and score. Results below
+  `MIN_SCORE` (0.45, tried out with 20 questions) are left out. The AI stages must get document facts through this function.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.

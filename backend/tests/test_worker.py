@@ -16,6 +16,7 @@ from sqlalchemy import create_engine, delete, select
 import worker
 from app import extraction, storage
 from app.database import engine as app_engine
+from app.embeddings import ModelUnavailable
 from app.models import (
     Base,
     Company,
@@ -222,6 +223,9 @@ def test_a_crash_or_a_slow_file_does_not_stop_the_worker(tmp_path, monkeypatch):
 def waiting(test_engine, storage_dir, monkeypatch):
     """Two companies with a waiting document each. Saved, and removed again."""
     monkeypatch.setattr(worker, "engine", test_engine)
+    monkeypatch.setattr(
+        worker, "embed_in_separate_program", lambda texts: [b"1234"] * len(texts)
+    )
     documents = []
     with CompanySession(test_engine, expire_on_commit=False) as db:
         user = User(email="w@example.com", full_name="W", password_hash="x")
@@ -291,6 +295,22 @@ def test_a_failed_document_does_not_hold_up_the_next_one(test_engine, waiting):
     )
     assert documents[1].status is DocumentStatus.READY
     assert [section.text for section in sections] == ["Text of Second"]
+
+
+def test_documents_wait_while_the_model_is_missing(test_engine, waiting, monkeypatch):
+    def missing(texts):
+        raise ModelUnavailable("offline")
+
+    pauses = []
+    monkeypatch.setattr(worker.time, "sleep", pauses.append)
+    with monkeypatch.context() as offline:
+        offline.setattr(worker, "embed_in_separate_program", missing)
+        worker.read_waiting_documents()
+    documents, sections = everything(test_engine)
+    assert DocumentStatus.FAILED not in [document.status for document in documents]
+    assert (sections, len(pauses)) == ([], 1)
+    worker.read_waiting_documents()
+    assert everything(test_engine)[0] == [(DocumentStatus.READY, None)] * 2
 
 
 def test_work_left_behind_by_a_crash_is_done_again(test_engine, waiting):

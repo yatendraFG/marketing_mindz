@@ -13,6 +13,7 @@ from app import (
     database,
     documents,
     invitations,
+    knowledge,
     passwords,
     profile,
     team,
@@ -60,6 +61,7 @@ for module in (
     company_settings,
     profile,
     documents,
+    knowledge,
 ):
     api.include_router(module.router)
 app.include_router(api)
