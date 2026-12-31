@@ -23,10 +23,10 @@ import {
 import { Badge, ErrorMessage, Source } from './ui.jsx'
 
 // Says why the AI cannot start yet. Shows nothing when it can.
-export function ProfileNeeded({ required }) {
+export function ProfileNeeded({ required, what = 'Research' }) {
   return required?.length > 0 ? (
     <p className="notice">
-      Research needs a complete <Link to="/profile">business profile</Link>. Still
+      {what} needs a complete <Link to="/profile">business profile</Link>. Still
       missing: {required.map((name) => MISSING[name]).join(', ')}.
     </p>
   ) : null

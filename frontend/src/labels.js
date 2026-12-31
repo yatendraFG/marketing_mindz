@@ -41,6 +41,11 @@ export const FIELDS = {
   banned_words: 'Banned words',
   question: 'Question',
   notes: 'Notes',
+  title: 'Title',
+  summary: 'Summary',
+  text: 'Text',
+  reasoning: 'Why',
+  comment: 'Comment',
 }
 
 // What GET /api/profile/missing can report.
@@ -92,6 +97,61 @@ export const CATEGORIES = {
   launches: 'New launches',
   business_news: 'Business developments',
   market_moves: 'Market moves',
+}
+
+export const STRATEGY_LENGTHS = { 1: '1 month', 3: '3 months', 6: '6 months' }
+
+export const STRATEGY_STATUS = {
+  waiting: 'Waiting to start',
+  writing: 'Being written…',
+  failed: 'Did not work',
+  draft: 'Draft',
+  in_review: 'In review',
+  revision_requested: 'Changes requested',
+  rejected: 'Rejected',
+  approved: 'Approved',
+  replaced: 'Replaced by a newer one',
+}
+
+// The parts of a strategy, in the order in which they are shown and saved.
+export const STRATEGY_SECTIONS = {
+  growth: 'Growth opportunities',
+  recommendation: 'Marketing recommendations',
+  campaign: 'Campaign ideas',
+  audience: 'Audience opportunities',
+  social_media: 'Social media strategy',
+  business: 'Advice for your business',
+}
+
+export const REVIEW_ACTIONS = {
+  submitted: 'Sent for review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  revision_requested: 'Asked for changes',
+}
+
+// Before the AI has written it, a strategy has no title.
+export const strategyName = ({ title, months }) =>
+  title || `Strategy for ${STRATEGY_LENGTHS[months]}`
+
+const EVIDENCE = {
+  profile: 'Business profile',
+  document: 'Document',
+  finding: 'Market research',
+  competitor: 'Competitor',
+}
+const PROFILE_PARTS = {
+  products: 'Products and services',
+  audiences: 'Audiences',
+  objectives: 'Objectives',
+  marketing_goals: 'Marketing goals',
+  brand: 'Brand guidelines',
+}
+
+export function evidenceLabel({ kind, label }) {
+  const name =
+    kind === 'profile' ? PROFILE_PARTS[label] || FIELDS[label] || label : label
+  return `${EVIDENCE[kind] || kind}: ${name}`
 }
 
 const ACTIONS = {
@@ -149,10 +209,11 @@ export const actionLabel = (action) => ACTIONS[action] || action
 
 export function detailsText(details) {
   if (!details) return ''
-  const { name, period, section, email, role, from, to, by, fields = [] } = details
+  const { name, period, months, section, email, role, from, to, by, fields = [] } = details
   return [
     name,
     period && PERIODS[period],
+    months && STRATEGY_LENGTHS[months],
     section && `section ${section}`,
     email,
     role && (ROLES[role] || role),

@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import manage
 import worker
-from app import research_flow
+from app import research_flow, strategy_flow
 from app.config import settings
 from app.tenancy import CompanySession
 
@@ -525,7 +525,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
-        pages += ["Market research", "Competitors"]
+        pages += ["Market research", "Competitors", "Strategy"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -1044,6 +1044,9 @@ def work(test_engine, monkeypatch):
     monkeypatch.setattr(
         worker, "run_research", lambda *ids: research_flow.answer(test_engine, *ids)
     )
+    monkeypatch.setattr(
+        worker, "run_strategy", lambda *ids: strategy_flow.answer(test_engine, *ids)
+    )
     pages = [{"location": "https://delta.example/", "text": "Cheap bread"}]
     monkeypatch.setattr(worker, "read_website", lambda *_: {"sections": pages})
     return worker.do_waiting_work
@@ -1214,6 +1217,125 @@ def test_competitors(new_page, work):
     delta.get_by_role("button", name="Remove").click()
     delta.get_by_role("button", name="Yes").click()
     expect(delta).to_have_count(0)
+
+
+def test_strategy_pages(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Strategy Bakery", "admin@strategy.example")
+    invite(admin, viewer, "viewer@strategy.example", "viewer")
+
+    # 1. It needs a complete profile, and then market research.
+    open_from_menu(admin, "Strategy")
+    start = admin.get_by_role("button", name="Write a strategy")
+    expect(admin.get_by_text("A strategy needs a complete")).to_contain_text("Industry")
+    expect(start).to_be_disabled()
+    fill_in_profile(admin)
+    admin.reload()
+    expect(admin.get_by_text("No strategy is approved yet.")).to_be_visible()
+    start.click()
+    expect(admin.get_by_role("alert")).to_contain_text("market research first")
+    call(admin, "POST", "/research/market", {"period": "month"})
+    work()
+
+    # 2. The page follows the worker by itself.
+    admin.get_by_label("Length").select_option("6 months")
+    start.click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    work()
+    title = admin.get_by_role("heading", level=1)
+    expect(title).to_have_text("Sample strategy for 6 months")
+    first_page = admin.url
+    expect(admin.get_by_text("This is not real advice.")).to_be_visible()
+    expect(admin.get_by_text("Research about competitors")).to_be_visible()
+    for name in ("Growth opportunities", "Campaign ideas", "Social media strategy"):
+        item = admin.get_by_role("region", name=name).get_by_role("listitem")
+        expect(item).to_contain_text("Based on: Business profile")
+
+    # 3. A review with a request for changes, which needs a comment.
+    status = admin.get_by_role("status")
+    admin.get_by_label("Comment").fill("Please look")
+    admin.get_by_role("button", name="Send for review").click()
+    expect(status).to_contain_text("In review")
+    expect(admin.get_by_label("Comment")).to_have_value("")
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(admin.get_by_role("alert")).to_contain_text("what should change")
+    admin.get_by_label("Comment").fill("Add prices")
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(status).to_contain_text("Changes requested")
+    history = admin.get_by_role("region", name="History")
+    expect(history.get_by_role("listitem")).to_have_count(2)
+    expect(history).to_contain_text("Add prices")
+
+    # 4. The AI writes a new version, and the first one is closed.
+    admin.get_by_role("button", name="Let the AI write").click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    work()
+    expect(status).to_contain_text("Draft")
+    expect(admin.get_by_text("follow the changes that you asked for")).to_be_visible()
+    second_page = admin.url
+    admin.get_by_role("link", name="Made from an earlier strategy").click()
+    expect(status).to_contain_text("Replaced")
+    assert admin.url == first_page
+    expect(admin.get_by_role("button", name="Edit")).to_have_count(0)
+    admin.goto(second_page)
+
+    # 5. People change the text, and add and remove items.
+    admin.get_by_role("button", name="Edit").click()
+    admin.get_by_label("Title", exact=True).fill("Bread for busy parents")
+    admin.get_by_role("region", name="Item 2").get_by_role("button").click()
+    admin.get_by_role("button", name="Add item").click()
+    new = admin.get_by_role("region", name="Item 6")
+    new.get_by_label("Part").select_option("Campaign ideas")
+    new.get_by_label("Item title").fill("Lunch box week")
+    new.get_by_label("Text").fill("Show lunch ideas")
+    new.get_by_label("Why").fill("Parents ask for them")
+    open_from_menu(admin, "Home")  # the text is not lost by accident
+    admin.get_by_role("button", name="Stay on this page").click()
+    admin.get_by_role("button", name="Save").click()
+    expect(title).to_have_text("Bread for busy parents")
+    campaigns = admin.get_by_role("region", name="Campaign ideas")
+    expect(campaigns.get_by_role("listitem")).to_have_count(2)
+    expect(campaigns).to_contain_text("Added by a person, without evidence")
+    expect(admin.get_by_role("region", name="Marketing recommendations")).to_have_count(0)
+
+    # 6. Approved: it is in use, also while a changed copy waits for approval.
+    admin.get_by_role("button", name="Send for review").click()
+    admin.get_by_role("button", name="Approve").click()
+    expect(status).to_contain_text("Approved")
+    admin.get_by_role("button", name="Edit").click()
+    expect(admin.get_by_text("saved as a new draft")).to_be_visible()
+    admin.get_by_label("Title", exact=True).fill("Bread for everyone")
+    admin.get_by_role("button", name="Save").click()
+    expect(title).to_have_text("Bread for everyone")
+    expect(status).to_contain_text("Draft")
+    assert admin.url != second_page
+    open_from_menu(admin, "Strategy")
+    in_use = admin.get_by_role("region", name="In use")
+    expect(in_use.get_by_role("link")).to_have_text("Bread for busy parents")
+    everything = admin.get_by_role("region", name="All strategies")
+    expect(everything.get_by_role("listitem")).to_have_count(3)
+
+    # 7. Rejecting asks once more, and closes it.
+    everything.get_by_role("link", name="Bread for everyone").click()
+    admin.get_by_role("button", name="Send for review").click()
+    admin.get_by_role("button", name="Reject").click()
+    admin.get_by_role("button", name="Yes").click()
+    expect(status).to_contain_text("Rejected")
+    expect(admin.get_by_role("region", name="Next step")).to_have_count(0)
+
+    # 8. A Viewer reads everything and changes nothing.
+    open_from_menu(viewer, "Strategy")
+    viewer.get_by_role("region", name="In use").get_by_role("link").click()
+    expect(viewer.get_by_role("heading", level=1)).to_have_text("Bread for busy parents")
+    expect(campaigns_of(viewer)).to_have_count(2)
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    admin.goto("/audit-log")
+    row = admin.get_by_role("row", name="Asked for a strategy")
+    expect(row).to_contain_text("6 months")
+
+
+def campaigns_of(page):
+    return page.get_by_role("region", name="Campaign ideas").get_by_role("listitem")
 
 
 def test_stage_4_from_start_to_end(new_page, test_engine, tmp_path, start_worker):
@@ -1413,8 +1535,12 @@ def test_every_page_fits_on_a_phone(new_page, work):
     ):
         assert call(page, "POST", path, body)["status"] == 202
     work()
+    strategy = json.loads(call(page, "POST", "/strategies", {"months": 3})["text"])
+    work()
 
     for path in (
+        "/strategies",
+        f"/strategies/{strategy['id']}",
         "/market",
         "/competitors",
         f"/competitors/{added['id']}",

@@ -20,9 +20,12 @@ export const canEditProfile = ({ role }) =>
 // The same people as in permissions.py: RUN_RESEARCH.
 export const canRunResearch = canEditProfile
 
-// Is this research still going on?
-export const isBusy = (run) =>
-  run?.status === 'waiting' || run?.status === 'running'
+// EDIT_STRATEGIES and REVIEW_STRATEGIES.
+export const canEditStrategies = canEditProfile
+
+// Is the worker still busy with this research or strategy?
+export const isBusy = (row) =>
+  ['waiting', 'running', 'writing'].includes(row?.status)
 
 // Loads data for a page. Call reload() after changing something.
 export function useLoad(path) {

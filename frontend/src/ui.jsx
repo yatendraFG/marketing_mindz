@@ -159,8 +159,8 @@ export function Brand() {
   )
 }
 
-// A short state such as "Ready". Kinds: good, bad, busy, and sample for
-// everything that is not real.
+// A short state such as "Ready". Kinds: good, bad, busy, neutral, and sample
+// for everything that is not real.
 export function Badge({ kind, children }) {
   const Icon = {
     good: Check,
@@ -170,7 +170,7 @@ export function Badge({ kind, children }) {
   }[kind]
   return (
     <span className={`badge ${kind}`}>
-      <Icon />
+      {Icon && <Icon />}
       {children}
     </span>
   )

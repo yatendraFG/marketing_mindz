@@ -540,7 +540,8 @@ textarea {
   color: var(--busy);
 }
 
-.badge.sample {
+.badge.sample,
+.badge.neutral {
   background: var(--soft);
   color: var(--text);
 }

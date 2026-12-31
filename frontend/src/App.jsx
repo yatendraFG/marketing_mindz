@@ -30,6 +30,8 @@ import Register from './pages/Register.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Search from './pages/Search.jsx'
 import Status from './pages/Status.jsx'
+import Strategies from './pages/Strategies.jsx'
+import StrategyPage from './pages/StrategyPage.jsx'
 import Team from './pages/Team.jsx'
 import { Card, ErrorMessage } from './ui.jsx'
 
@@ -134,6 +136,8 @@ const router = createBrowserRouter(
             <Route path="/market" element={<MarketResearch />} />
             <Route path="/competitors" element={<Competitors />} />
             <Route path="/competitors/:id" element={<Competitor />} />
+            <Route path="/strategies" element={<Strategies />} />
+            <Route path="/strategies/:id" element={<StrategyPage />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

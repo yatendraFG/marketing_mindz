@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 5, step 5C)
+Last updated: 2026-12-31 (Stage 5, step 5D)
 
 ## Product
 
@@ -110,7 +110,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
-| 5 | Marketing strategy | 5 | In progress: 5A to 5C done |
+| 5 | Marketing strategy | 5 | In progress: 5A to 5D done |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
@@ -135,6 +135,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/tests/test_browser.py`: page tests and the full Stage 1 to 4 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
+  When the PC sleeps during a run, the browser test of that moment fails; run it again.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
 - `backend/app/permissions.py`: the one list of what each role may do. Protect every API with `Depends(require(Permission.X))`.
@@ -178,6 +179,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - Market research has a `period` (week, month or quarter). While one period is busy, another one is refused.
 - `frontend/src/Research.jsx`: start, progress, findings and history, shared by `/market` and `/competitors/<id>`. `/competitors` has the
   list and the suggestions. Show everything that is not real with `<Badge kind="sample">`.
+- `frontend/src/Strategy.jsx`: status, text and editor of a strategy, for `/strategies` (start, the one in use, and all) and
+  `/strategies/<id>` (text, next step, editing and history). `Badge kind="neutral"` is for a status that is neither good nor bad.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI; up to 300 MB while it runs). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/strategies.py`: the rules for approving a strategy. Every decision goes through `decide()`, every edit

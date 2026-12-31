@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   Swords,
+  Target,
   TrendingUp,
   Users,
 } from 'lucide-react'
@@ -43,6 +44,10 @@ function menuFor({ company, role, user }) {
         ['/market', 'Market research', TrendingUp],
         ['/competitors', 'Competitors', Swords],
       ],
+    },
+    company && {
+      title: 'Planning',
+      pages: [['/strategies', 'Strategy', Target]],
     },
     role === 'company_admin' && {
       title: 'Manage',
