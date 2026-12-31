@@ -203,6 +203,10 @@ const ACTIONS = {
   strategy_approved: 'Approved a strategy',
   strategy_rejected: 'Rejected a strategy',
   strategy_revision_requested: 'Asked for changes to a strategy',
+  topic_approved: 'Approved a topic',
+  topic_rejected: 'Rejected a topic',
+  topic_revision_requested: 'Asked for changes to a topic',
+  topic_rewrite_requested: 'Asked the AI to write a topic again',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action

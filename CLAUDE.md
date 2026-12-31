@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (after Stage 5, step 5E)
+Last updated: 2026-12-31 (Stage 6, step 6A)
 
 ## Product
 
@@ -111,7 +111,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
-| 6 | Topic planner and topic approval | 6, 7 | Not started |
+| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
@@ -199,6 +199,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   It uses the newest finished market research of each period, and the newest research of each confirmed competitor.
   With `based_on_id`, the AI also gets the old strategy and the last request for changes.
   Stage 12: check how long the facts can get, because every finding is sent in full.
+- `backend/app/topics.py`: the rules for approving topics; no API yet. Every decision goes through `decide()` (one or several
+  topics: all or none), every edit through `open_for_editing()`, and Stage 7 must get its topics from `approved_topics()`.
+  What the worker runs must never import this file. Tables: `topic_plans` (one request to the AI, for one month), `topics`
+  (each with its day and the strategy it was made from) and `topic_reviews`.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -315,6 +319,22 @@ history; 5D React pages; 5E full workflow test.
   strategy, business-specific recommendations. Each item has its reasoning and evidence (profile, document, finding, competitor).
 - Findings that are switched off are not used. Samples never count once the real AI is connected.
 - Editing a strategy that is in review makes it a draft again. Rejected and replaced ones are closed.
+
+## Stage 6 plan (approved)
+
+6A tables and approval rules; 6B the worker writes the topics (sample); 6C API; 6D pages with monthly and weekly calendar;
+6E full workflow test.
+
+- T1: Company Admin, Marketing Manager and Social Media Manager edit and approve topics; Viewer only reads.
+- T2: 2, 3 or 5 topics a week, chosen when starting.
+- T3: for the current or the next month. In the current month, only days after today.
+- T4: decide about one topic, or approve several together.
+- T5: editing an approved topic needs a new approval.
+- T6: after a request for changes (comment required), a person edits it, or the AI writes only that topic again.
+- T7: when a newer strategy is approved, older topics stay and show that they come from an older strategy.
+- T8: people can add topics themselves; these need approval too.
+- New and changed topics are in review at once; there is no separate draft. Rejected topics are closed.
+- Topics need an approved strategy. Six kinds: business, event, trend, product or service, educational, promotional.
 
 ## Before going live
 

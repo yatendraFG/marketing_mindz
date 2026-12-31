@@ -132,6 +132,26 @@ class ReviewAction(enum.StrEnum):
     REVISION_REQUESTED = "revision_requested"
 
 
+class TopicKind(enum.StrEnum):
+    BUSINESS = "business"
+    EVENT = "event"
+    TREND = "trend"
+    PRODUCT = "product"  # or a service
+    EDUCATIONAL = "educational"
+    PROMOTIONAL = "promotional"
+
+
+class TopicStatus(enum.StrEnum):
+    # While the AI writes one topic again
+    WAITING = "waiting"  # for the worker
+    WRITING = "writing"
+    # While people work. topics.py decides what may follow what.
+    IN_REVIEW = "in_review"  # where every new or changed topic starts
+    REVISION_REQUESTED = "revision_requested"
+    REJECTED = "rejected"
+    APPROVED = "approved"
+
+
 class UtcDateTime(TypeDecorator):
     """Stores times in UTC. MySQL keeps no time zone, so it is added back on reading."""
 
@@ -586,6 +606,84 @@ class StrategyReview(CompanyOwned, Base):
     )
     # Exactly what this person had on the screen.
     strategy_version: Mapped[int] = mapped_column()
+    action: Mapped[ReviewAction] = mapped_column(_enum(ReviewAction, "action"))
+    comment: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class TopicPlan(CompanyOwned, Base):
+    """One time that somebody asked the AI for the topics of a month."""
+
+    __tablename__ = "topic_plans"
+    __table_args__ = (
+        CheckConstraint("per_week IN (2, 3, 5)", "per_week"),
+        CheckConstraint("DAYOFMONTH(month) = 1", "month"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    month: Mapped[date] = mapped_column()  # its first day
+    per_week: Mapped[int] = mapped_column()
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("strategies.id"), index=True)
+    status: Mapped[ResearchStatus] = mapped_column(
+        _enum(ResearchStatus, "status"), default=ResearchStatus.WAITING, index=True
+    )
+    # Why it did not work, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    gaps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    model: Mapped[str | None] = mapped_column(String(100))
+    is_sample: Mapped[bool | None] = mapped_column()
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class Topic(Versioned, CompanyOwned, Base):
+    """Something to post about on one day. Content is only made from approved ones."""
+
+    __tablename__ = "topics"
+    __table_args__ = (
+        CheckConstraint("(plan_id IS NULL) <> (added_by_id IS NULL)", "origin"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # One of these two is filled in: it came from the AI, or a person added it.
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("topic_plans.id"), index=True
+    )
+    added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    # The strategy that was approved when the topic was made.
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("strategies.id"), index=True)
+    planned_on: Mapped[date] = mapped_column(index=True)
+    kind: Mapped[TopicKind] = mapped_column(_enum(TopicKind, "kind"))
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    reasoning: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[list[dict]] = mapped_column(JSON, default=list)  # as in strategies
+    is_sample: Mapped[bool] = mapped_column()
+    status: Mapped[TopicStatus] = mapped_column(
+        _enum(TopicStatus, "status"), default=TopicStatus.IN_REVIEW, index=True
+    )
+    # Why the AI could not write it again.
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class TopicReview(CompanyOwned, Base):
+    """What people decided about a topic. The app only ever adds rows here.
+
+    user_id is always filled in, because the AI may never decide.
+    """
+
+    __tablename__ = "topic_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic_id: Mapped[int] = mapped_column(
+        ForeignKey("topics.id", ondelete="CASCADE"), index=True
+    )
+    # Exactly what this person had on the screen.
+    topic_version: Mapped[int] = mapped_column()
     action: Mapped[ReviewAction] = mapped_column(_enum(ReviewAction, "action"))
     comment: Mapped[str | None] = mapped_column(Text)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
