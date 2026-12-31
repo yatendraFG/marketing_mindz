@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 7, step 7D)
+Last updated: 2027-01-01 (Stage 7, step 7E)
 
 ## Product
 
@@ -112,7 +112,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
-| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A to 7D done |
+| 7 | Platform selection, content studio, media upload | 8, 10 | Done |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
@@ -132,7 +132,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 6 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 7 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -369,7 +369,7 @@ history; 5D React pages; 5E full workflow test.
 - New and changed topics are in review at once; there is no separate draft. Rejected topics are closed.
 - Topics need an approved strategy. Six kinds: business, event, trend, product or service, educational, promotional.
 
-## Stage 7 plan (approved)
+## Stage 7 rules (approved and built)
 
 7A tables, platform rules, permissions; 7B the worker writes the content (sample); 7C API for platforms, editing and media;
 7D pages; 7E full workflow test.

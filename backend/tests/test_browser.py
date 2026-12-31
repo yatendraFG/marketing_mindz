@@ -2149,6 +2149,244 @@ def test_stage_6_from_start_to_end(new_page, test_engine, start_worker):
     assert "Sourdough" not in call(rival, "GET", "/audit-log")["text"]
 
 
+def test_stage_7_from_start_to_end(new_page, test_engine, start_worker, site_storage):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Theta Bakery", "admin@stage7-bakery.example")
+    register(rival, "Zeta Motors", "admin@stage7-motors.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@stage7-bakery.example", role)
+    manager, social = people["marketing_manager"], people["social_media_manager"]
+    viewer = people["viewer"]
+
+    def read(page, path):
+        answer = call(page, "GET", path)
+        assert answer["status"] == 200, answer
+        return json.loads(answer["text"])
+
+    def work():
+        """Waits until the real worker has nothing left to do."""
+        for _ in range(180):
+            month = next_month_of(manager)
+            in_month = f"/contents?start={month}&end={month}"
+            rows = [
+                row
+                for page in (manager, rival)
+                for path in ("/research/market", "/strategies", in_month)
+                for row in read(page, path)
+            ]
+            assert "failed" not in [row["status"] for row in rows], rows
+            if not {"waiting", "running", "writing"} & {row["status"] for row in rows}:
+                return
+            time.sleep(1)
+        raise AssertionError("The worker did not finish.")
+
+    # 2. No content without an approved topic.
+    start_worker()
+    for page in (manager, rival):
+        fill_in_profile(page)
+        approve_strategy(page, work)
+    month = next_month_of(manager)
+    new = {"planned_on": month, "kind": "event", "title": "Holi", "text": "T"}
+    added = call(social, "POST", "/topics", new | {"reasoning": "R"})
+    open_topic = json.loads(added["text"])
+    body = {"version": open_topic["version"], "platforms": ["x"]}
+    refused = call(social, "POST", f"/topics/{open_topic['id']}/contents", body)
+    assert refused["status"] == 409, refused
+    topic = approve_topic(manager, title="Diwali sweets")
+    url, page_url = f"/topics/{topic['id']}", f"/content/{topic['id']}"
+    contents_url = f"{url}/contents"
+
+    def by_platform(page=admin):
+        return {c["platform"]: c for c in read(page, contents_url)}
+
+    # 3. The Social Media Manager chooses all six platforms. The real worker
+    # writes a separate draft for each one.
+    open_from_menu(social, "Content")
+    social.goto(f"/content?day={month}")
+    social.get_by_role("link", name="Diwali sweets").click()
+    names = ("LinkedIn", "Instagram", "Facebook", "X", "YouTube", "Pinterest")
+    platforms = social.get_by_role("region", name="Platforms")
+    for name in names:
+        platforms.get_by_label(name, exact=True).check()
+    platforms.get_by_role("button", name="Write content").click()
+    boxes = {n: social.get_by_role("region", name=n, exact=True) for n in names}
+    for name in names:
+        status = boxes[name].get_by_role("status")
+        expect(status).to_contain_text("Draft", timeout=180_000)
+        expect(status).to_contain_text("Sample")
+        expect(boxes[name]).to_contain_text(f"This is sample text for {name}")
+    expect(platforms).to_have_count(0)  # nothing is left to choose
+    work()
+    written = by_platform()
+    assert len(written) == 6
+    assert all(c["is_sample"] and c["status"] == "draft" for c in written.values())
+
+    # 4. A picture is chosen for one platform, and only that one uses it.
+    files = social.get_by_role("region", name="Files")
+    picture = social.screenshot(type="jpeg")
+    files.get_by_label("Add pictures and videos").set_input_files(
+        {"name": "sweets.jpg", "mimeType": "", "buffer": picture}
+    )
+    expect(files.get_by_role("listitem")).to_have_count(1)
+    instagram, x = boxes["Instagram"], boxes["X"]
+    expect(instagram).to_contain_text("A picture or video is missing.")
+    instagram.get_by_label("sweets.jpg").check()
+    expect(instagram).not_to_contain_text("Cannot be posted")
+    media = read(admin, f"{url}/media")[0]
+    now = by_platform()
+    assert now["instagram"]["media_ids"] == [media["id"]]
+    assert now["x"] == written["x"]
+    removed = call(social, "DELETE", f"/media/{media['id']}")
+    assert removed["status"] == 409
+    stored = [p for p in site_storage.rglob("*") if p.is_file()]
+    assert picture in [p.read_bytes() for p in stored]
+
+    # 5. A text over the limit is saved, with a clear warning.
+    x.get_by_role("button", name="Edit").click()
+    x.get_by_label("Caption").fill("a" * 281)
+    x.get_by_role("button", name="Save").click()
+    expect(x).to_contain_text("Cannot be posted like this")
+    admin.goto(f"/content?day={month}")
+    expect(admin.get_by_text("X: Has problems")).to_be_visible()
+
+    # 6. Two people edit the same text. The second one gets a warning.
+    old = by_platform()["x"]
+    edit = {"version": old["version"], "caption": "Sweets from our own oven"}
+    x_url = f"/contents/{old['id']}"
+    assert call(manager, "PUT", x_url, edit)["status"] == 200
+    late = call(social, "PUT", x_url, edit | {"caption": "Too late"})
+    assert late["status"] == 409
+
+    # 7. The AI writes only that platform again. The old text stays.
+    before = by_platform()
+    social.reload()
+    expect(x).to_contain_text("Sweets from our own oven")
+    x.get_by_label("What should change?").fill("Say more about cardamom")
+    x.get_by_role("button", name="Let the AI write it again").click()
+    expect(x).to_contain_text("written again", timeout=120_000)
+    work()
+    now = by_platform()
+    assert {k: v for k, v in now.items() if k != "x"} == {
+        k: v for k, v in before.items() if k != "x"
+    }
+    (rewrite,) = read(admin, x_url)["rewrites"]
+    assert rewrite["caption"] == "Sweets from our own oven"
+    assert rewrite["comment"] == "Say more about cardamom"
+    assert rewrite["user_name"] == "Test Social Media Manager"
+
+    # 8. A platform is taken away. The others and the files stay.
+    pinterest = boxes["Pinterest"]
+    pinterest.get_by_role("button", name="Take away").click()
+    pinterest.get_by_role("button", name="Yes").click()
+    expect(pinterest).to_have_count(0)
+    assert set(by_platform()) == set(now) - {"pinterest"}
+    assert read(admin, f"{url}/media") == [media]
+
+    # 9. The topic changes: its content stays and says so. Nothing new is
+    # written before the topic is approved again.
+    topic = read(manager, url)
+    fields = ("version", "planned_on", "kind", "title", "text", "reasoning")
+    text = {name: topic[name] for name in fields}
+    changed = call(manager, "PUT", url, text | {"text": "Only sugar-free sweets"})
+    assert changed["status"] == 200
+    assert all(c["from_older_topic"] for c in by_platform().values())
+    version = read(manager, url)["version"]
+    more = {"version": version, "platforms": ["pinterest"]}
+    assert call(social, "POST", contents_url, more)["status"] == 409
+    decision = {"topics": [{"id": topic["id"], "version": version}]}
+    decision |= {"action": "approved"}
+    assert call(admin, "POST", "/topics/decision", decision)["status"] == 200
+    social.reload()
+    expect(x).to_contain_text("The topic was changed after this was written.")
+    x.get_by_label("What should change?").fill("Follow the new topic")
+    x.get_by_role("button", name="Let the AI write it again").click()
+    expect(x).not_to_contain_text("The topic was changed", timeout=120_000)
+    work()
+    assert [k for k, c in by_platform().items() if not c["from_older_topic"]] == ["x"]
+
+    # 10. The Viewer only reads. The other company sees and changes nothing.
+    content = read(admin, x_url)
+    everything = by_platform()
+    version = {"version": content["version"]}
+    file_url = f"/media/{media['id']}/file"
+    topic_version = {"version": read(admin, url)["version"]}
+    changes = [
+        ("POST", contents_url, topic_version | {"platforms": ["pinterest"]}),
+        ("POST", f"{url}/media?name=stolen.jpg", {}),
+        ("PUT", x_url, version | {"caption": "Stolen"}),
+        ("PUT", f"{x_url}/media", version | {"media_ids": [media["id"]]}),
+        ("POST", f"{x_url}/rewrite", version | {"comment": "Stolen"}),
+        ("DELETE", f"{x_url}?version={content['version']}", None),
+        ("DELETE", f"/media/{media['id']}", None),
+    ]
+    reads = [("GET", p) for p in (contents_url, f"{url}/media", x_url, file_url)]
+    viewer.goto(page_url)
+    expect(viewer.get_by_role("region", name="X", exact=True)).to_be_visible()
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    shown = "image => image.decode().then(() => image.naturalWidth)"
+    assert viewer.locator("main img").evaluate(shown) > 0
+    for change in changes:
+        assert call(viewer, *change)["status"] == 403, change
+    for change in (*reads, *changes):
+        assert call(rival, *change)["status"] == 404, change
+    rival.goto(page_url)
+    expect(rival.get_by_role("alert").first).to_contain_text("not found")
+    in_month = f"/contents?start={month}&end={month}"
+    assert read(rival, in_month) == []
+
+    # The other company cannot use the picture for its own content either.
+    theirs = approve_topic(rival, title="Test drive")
+    body = {"version": theirs["version"] + 1, "platforms": ["x"]}
+    asked = call(rival, "POST", f"/topics/{theirs['id']}/contents", body)
+    assert asked["status"] == 202, asked
+    work()
+    (own,) = read(rival, in_month)
+    body = {"version": own["version"], "media_ids": [media["id"]]}
+    stolen = call(rival, "PUT", f"/contents/{own['id']}/media", body)
+    assert stolen["status"] == 404, stolen
+    assert read(rival, f"/contents/{own['id']}")["media_ids"] == []
+    assert by_platform() == everything
+    assert read(admin, x_url) == content
+
+    # 11. The Super Admin has no access to content at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage7.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage7.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    for change in (("GET", in_month), *reads, *changes):
+        assert call(owner, *change)["status"] == 403, change
+
+    # 12. A file that nobody uses any more is removed, also from the disk.
+    social.reload()
+    instagram.get_by_label("sweets.jpg").uncheck()
+    expect(instagram).to_contain_text("A picture or video is missing.")
+    files.get_by_role("button", name="Remove sweets.jpg").click()
+    files.get_by_role("button", name="Yes").click()
+    expect(files.get_by_role("listitem")).to_have_count(0)
+    stored = [p for p in site_storage.rglob("*") if p.is_file()]
+    assert picture not in [p.read_bytes() for p in stored]
+
+    # 13. The audit log says who did what, without the texts.
+    admin.goto("/audit-log")
+    for action, person, details in (
+        ("Asked for content", "Test Social Media Manager", "Pinterest"),
+        ("Changed content", "Test Marketing Manager", "Diwali sweets, X"),
+        ("Asked the AI to write content again", "Test Social Media Manager", "X"),
+        ("Took away a platform", "Test Social Media Manager", "Pinterest"),
+        ("Uploaded a picture or video", "Test Social Media Manager", "sweets.jpg"),
+        ("Removed a picture or video", "Test Social Media Manager", "sweets.jpg"),
+    ):
+        row = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(row.filter(has_text=person).first).to_be_visible()
+    log = call(admin, "GET", "/audit-log")["text"]
+    assert "cardamom" not in log and "our own oven" not in log
+    assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
