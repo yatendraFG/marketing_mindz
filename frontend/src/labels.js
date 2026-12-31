@@ -90,6 +90,9 @@ const ACTIONS = {
   competitors_added: 'Added a competitor',
   competitors_changed: 'Changed a competitor',
   competitors_removed: 'Removed a competitor',
+  market_research_requested: 'Asked for market research',
+  finding_switched_off: 'Switched off a finding',
+  finding_switched_on: 'Switched on a finding',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action

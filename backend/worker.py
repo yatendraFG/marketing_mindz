@@ -1,9 +1,9 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting.
+waiting, and does the research that was asked for.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
-When it is not running, documents simply stay "waiting". Stop it with Ctrl+C.
+When it is not running, all of this simply stays "waiting". Stop it with Ctrl+C.
 """
 
 import json
@@ -22,12 +22,21 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import storage
 from app.database import engine
 from app.embeddings import ModelUnavailable, embed_in_separate_program
-from app.models import Document, DocumentKind, DocumentSection, DocumentStatus
+from app.models import (
+    Document,
+    DocumentKind,
+    DocumentSection,
+    DocumentStatus,
+    ResearchRun,
+    ResearchStatus,
+    utc_now,
+)
 from app.tenancy import ALL_COMPANIES, CompanySession
 
 SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
+SECONDS_PER_RESEARCH = 300
 SECONDS_WITHOUT_MODEL = 60
 
 logger = logging.getLogger("worker")
@@ -68,6 +77,16 @@ def read_website(url: str) -> dict:
     )
 
 
+def run_research(run_id: int, company_id: int) -> dict:
+    """Runs research_flow.py, which saves the findings itself."""
+    return _run(
+        ["app.research_flow", str(run_id), str(company_id)],
+        SECONDS_PER_RESEARCH,
+        too_slow="The research took too long. Please start it again.",
+        crashed="The research stopped unexpectedly. Please start it again.",
+    )
+
+
 def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dict:
     try:
         result = subprocess.run(
@@ -81,20 +100,20 @@ def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dic
     except subprocess.TimeoutExpired:
         return {"error": too_slow}
     except ValueError:  # it ended without an answer
-        logger.warning("Extraction ended with code %s", result.returncode)
+        logger.warning("%s ended with code %s", command[0], result.returncode)
         return {"error": crashed}
     if result.stderr:
-        logger.info("Extraction: %s", result.stderr.decode(errors="replace")[-200:])
+        logger.info("%s: %s", command[0], result.stderr.decode(errors="replace")[-200:])
     return answer
 
 
-def _next_document() -> tuple[int, int] | None:
-    """Looks across all companies, and returns only a document and its company."""
+def _next(model: type[Document] | type[ResearchRun]) -> tuple[int, int] | None:
+    """Looks across all companies, and returns only an ID and its company."""
     with CompanySession(engine) as db:
         return db.execute(
-            select(Document.id, Document.company_id)
-            .where(Document.status == DocumentStatus.WAITING)
-            .order_by(Document.id)
+            select(model.id, model.company_id)
+            .where(model.status == "waiting")
+            .order_by(model.id)
             .limit(1),
             execution_options=ALL_COMPANIES,
         ).one_or_none()
@@ -170,30 +189,68 @@ def _replace_sections(db, document_id, sections, vectors, old) -> None:
     )
 
 
-def read_waiting_documents() -> None:
+def do_research(run_id: int, company_id: int) -> None:
+    """From here on, the session can only reach this company's data."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        run = db.get(ResearchRun, run_id)
+        if run is None:
+            return
+        run.status = ResearchStatus.RUNNING
+        db.commit()
+    error = run_research(run_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            run = db.scalar(
+                select(ResearchRun).where(ResearchRun.id == run_id).with_for_update()
+            )
+            # It may have been removed, or saved just before the program stopped.
+            if run is not None and run.status is ResearchStatus.RUNNING:
+                run.status = ResearchStatus.FAILED
+                run.error = error
+                run.finished_at = utc_now()
+                db.commit()
+    logger.info("Research %s: %s", run_id, "failed" if error else "ready")
+
+
+def _pick_up_leftovers() -> None:
+    """Only one worker works at a time, so these were left behind by a crash."""
+    with CompanySession(engine) as db:
+        for model, busy in (
+            (Document, DocumentStatus.READING),
+            (ResearchRun, ResearchStatus.RUNNING),
+        ):
+            db.execute(
+                update(model).where(model.status == busy).values(status="waiting"),
+                execution_options=ALL_COMPANIES | {"synchronize_session": False},
+            )
+        db.commit()
+
+
+def do_waiting_work() -> None:
+    pause = 0
     try:
         with only_worker() as allowed:
             if not allowed:
                 logger.info("Another worker is busy")
                 return
-            # Only we may read now, so these were left behind by a crash.
-            with CompanySession(engine) as db:
-                db.execute(
-                    update(Document)
-                    .where(Document.status == DocumentStatus.READING)
-                    .values(status=DocumentStatus.WAITING),
-                    execution_options=ALL_COMPANIES | {"synchronize_session": False},
-                )
-                db.commit()
-            while found := _next_document():
-                read_document(*found)
-    except ModelUnavailable as error:
-        # Nothing is wrong with the document, so it waits for the next try.
-        logger.warning("No search model (%s). Is the internet on?", error)
-        time.sleep(SECONDS_WITHOUT_MODEL)
+            _pick_up_leftovers()
+            # Documents first, because the research uses them.
+            try:
+                while found := _next(Document):
+                    read_document(*found)
+            except ModelUnavailable as error:
+                # Nothing is wrong with the document, so it waits for the next try.
+                logger.warning("No search model (%s). Is the internet on?", error)
+                pause = SECONDS_WITHOUT_MODEL
+            while found := _next(ResearchRun):
+                do_research(*found)
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)
+    if pause:
+        time.sleep(pause)
 
 
 def main() -> None:
@@ -203,14 +260,14 @@ def main() -> None:
     logging.getLogger("apscheduler").setLevel(logging.ERROR)
     scheduler = BlockingScheduler()
     scheduler.add_job(
-        read_waiting_documents,
+        do_waiting_work,
         "interval",
         seconds=SECONDS_BETWEEN_CHECKS,
         coalesce=True,
     )
     logger.info("Worker started. Stop it with Ctrl+C.")
     try:
-        read_waiting_documents()
+        do_waiting_work()
         scheduler.start()
     except KeyboardInterrupt:
         logger.info("Worker stopped.")

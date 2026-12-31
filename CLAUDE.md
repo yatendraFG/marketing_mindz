@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 4, step 4A)
+Last updated: 2026-12-31 (Stage 4, step 4B)
 
 ## Product
 
@@ -39,7 +39,7 @@ publish or schedule -> analytics -> dashboard.
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
 | Testing | pytest; Playwright for key screens |
 
-LangChain and LangGraph are installed for Stage 4. Loading both takes about 60 MB, so only the worker should do it.
+LangChain and LangGraph are installed for Stage 4. Loading both takes about 60 MB, so only the separate research program does it.
 LangSmith tracing stays off: `ai.py` switches it off for every program that uses the AI.
 
 The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no Docker or local AI models.
@@ -89,7 +89,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
-| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A done, 4B next |
+| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A and 4B done, 4C next |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
@@ -134,8 +134,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `POST /api/knowledge/website` (in `knowledge.py`): asks the worker to read the website of the business profile, or read it again.
   A website is a row in `documents` with kind `website`, a `url` and no file; each company has one. On reading again,
   switched-off sections with the same text stay off, and old text stays if the website has a problem (status `ready` with an `error`).
-- `backend/worker.py`: the background program. Every 5 seconds it reads the documents that are waiting. A MySQL lock allows only
-  one worker at a time, and documents left in `reading` by a crash are done again.
+- `backend/worker.py`: the background program. Every 5 seconds it reads the documents that are waiting, and then does the research
+  that is waiting. A MySQL lock allows only one worker at a time, and work left behind by a crash is done again.
 - `backend/app/extraction.py`: turns one file into sections of at most 1,000 characters with their source. It runs as a separate
   program for each file (limit 120 seconds) and must not import other parts of the app.
 - `backend/app/embeddings.py`: the search model, in `models/` (65 MB, ignored by Git, downloaded at first use). The backend loads
@@ -147,6 +147,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
 - `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`
   and `research_findings`; `is_sample` on a run says that nothing in it is real.
+- `backend/app/research.py`: `/api/research/market` (start, and list of all runs), `/api/research/runs/<id>` (with findings) and
+  `/api/research/findings/<id>` (switch on or off). One market research at a time per company; asking again returns the busy one.
+- `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
+  (limit 300 seconds; review it for the real AI). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -172,7 +176,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 cd frontend
 npm.cmd run dev
 
-# Worker, in a third terminal: reads uploaded documents
+# Worker, in a third terminal: reads documents and does research
 .\venv\Scripts\python.exe backend\worker.py
 
 # Apply database changes

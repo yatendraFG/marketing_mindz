@@ -761,7 +761,7 @@ def test_documents_website_and_search(
     expect(row).to_contain_text("Waiting to be read")
 
     # 2. The page follows the worker by itself.
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     expect(row).to_contain_text("Ready")
     blank = admin.get_by_role("row", name="blank.txt")
     expect(blank).to_contain_text("No text was found")
@@ -784,7 +784,7 @@ def test_documents_website_and_search(
     website.get_by_role("button", name="Read website").click()
     expect(website).to_contain_text("Waiting to be read")
     expect(website.get_by_role("button", name="Read again")).to_be_disabled()
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     expect(website).to_contain_text("Ready")
     expect(website.get_by_role("button", name="Read again")).to_be_enabled()
 

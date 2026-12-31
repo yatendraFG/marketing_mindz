@@ -272,7 +272,7 @@ def everything(test_engine):
 
 def test_the_worker_reads_what_is_waiting(test_engine, waiting):
     first, second = waiting
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     documents, sections = everything(test_engine)
     assert documents == [(DocumentStatus.READY, None)] * 2
     # Each text belongs to the company of its document.
@@ -280,14 +280,14 @@ def test_the_worker_reads_what_is_waiting(test_engine, waiting):
         (first.company_id, first.id, "Text of First"),
         (second.company_id, second.id, "Text of Second"),
     ]
-    worker.read_waiting_documents()  # nothing is read twice
+    worker.do_waiting_work()  # nothing is read twice
     assert everything(test_engine)[1] == sections
 
 
 def test_a_failed_document_does_not_hold_up_the_next_one(test_engine, waiting):
     first, _ = waiting
     storage.path_of(first.company_id, first.storage_key).unlink()
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     documents, sections = everything(test_engine)
     assert documents[0] == (
         DocumentStatus.FAILED,
@@ -305,11 +305,11 @@ def test_documents_wait_while_the_model_is_missing(test_engine, waiting, monkeyp
     monkeypatch.setattr(worker.time, "sleep", pauses.append)
     with monkeypatch.context() as offline:
         offline.setattr(worker, "embed_in_separate_program", missing)
-        worker.read_waiting_documents()
+        worker.do_waiting_work()
     documents, sections = everything(test_engine)
     assert DocumentStatus.FAILED not in [document.status for document in documents]
     assert (sections, len(pauses)) == ([], 1)
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     assert everything(test_engine)[0] == [(DocumentStatus.READY, None)] * 2
 
 
@@ -318,16 +318,16 @@ def test_work_left_behind_by_a_crash_is_done_again(test_engine, waiting):
         connection.execute(
             Document.__table__.update().values(status=DocumentStatus.READING)
         )
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     assert everything(test_engine)[0] == [(DocumentStatus.READY, None)] * 2
 
 
 def test_two_workers_do_not_read_at_the_same_time(test_engine, waiting):
     with worker.only_worker() as allowed:
         assert allowed
-        worker.read_waiting_documents()  # a second worker leaves it alone
+        worker.do_waiting_work()  # a second worker leaves it alone
         assert everything(test_engine)[0][0].status is DocumentStatus.WAITING
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     assert everything(test_engine)[0][0].status is DocumentStatus.READY
 
 
@@ -351,7 +351,7 @@ def test_a_document_removed_while_it_is_read(test_engine, waiting, monkeypatch):
         return answer
 
     monkeypatch.setattr(worker, "read_file", remove_then_read)
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     assert [section.document_id for section in everything(test_engine)[1]] == [
         second.id
     ]
@@ -360,7 +360,7 @@ def test_a_document_removed_while_it_is_read(test_engine, waiting, monkeypatch):
 def test_mysql_being_off_does_not_stop_the_worker(monkeypatch, caplog):
     off = create_engine("mysql+pymysql://user:secret-word@127.0.0.1:1/none")
     monkeypatch.setattr(worker, "engine", off)
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     assert "MySQL problem" in caplog.text
     assert "secret-word" not in caplog.text
 

@@ -1,6 +1,6 @@
 """Shapes of the data that the API accepts and returns."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, ClassVar, Self
 from zoneinfo import available_timezones
 
@@ -21,7 +21,9 @@ from app.models import (
     CompanyStatus,
     DocumentKind,
     DocumentStatus,
+    FindingCategory,
     ProductKind,
+    ResearchStatus,
     Role,
 )
 
@@ -372,6 +374,51 @@ class CompetitorInfo(CompetitorUpdate):
     id: int
     is_confirmed: bool
     is_sample: bool
+
+
+class ResearchInfo(BaseModel):
+    COLUMNS: ClassVar = (
+        "id",
+        "status",
+        "error",
+        "gaps",
+        "model",
+        "is_sample",
+        "created_at",
+        "finished_at",
+    )
+
+    id: int
+    status: ResearchStatus
+    error: str | None
+    gaps: list[str]  # recommended information that was missing
+    model: str | None
+    is_sample: bool | None  # True: nothing in it is real
+    created_at: datetime
+    finished_at: datetime | None
+    requested_by: str
+
+
+class FindingInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    category: FindingCategory
+    title: str
+    summary: str
+    relevance: str
+    source_name: str | None
+    source_url: str | None
+    published_on: date | None
+    is_used: bool
+
+
+class FindingChange(BaseModel):
+    is_used: bool
+
+
+class ResearchDetails(ResearchInfo):
+    findings: list[FindingInfo]
 
 
 # Company settings

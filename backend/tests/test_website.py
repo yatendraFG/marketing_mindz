@@ -575,7 +575,7 @@ def read_here(url):
 def read_again(test_engine):
     with test_engine.begin() as connection:
         connection.execute(Document.__table__.update().values(status="waiting"))
-    worker.read_waiting_documents()
+    worker.do_waiting_work()
     with test_engine.connect() as connection:
         document = connection.execute(select(Document.status, Document.error)).one()
         sections = connection.execute(
