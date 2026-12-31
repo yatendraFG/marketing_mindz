@@ -33,6 +33,8 @@ import Status from './pages/Status.jsx'
 import Strategies from './pages/Strategies.jsx'
 import StrategyPage from './pages/StrategyPage.jsx'
 import Team from './pages/Team.jsx'
+import Contents from './pages/Contents.jsx'
+import TopicContent from './pages/TopicContent.jsx'
 import TopicPage from './pages/TopicPage.jsx'
 import Topics from './pages/Topics.jsx'
 import { Card, ErrorMessage } from './ui.jsx'
@@ -142,6 +144,8 @@ const router = createBrowserRouter(
             <Route path="/strategies/:id" element={<StrategyPage />} />
             <Route path="/topics" element={<Topics />} />
             <Route path="/topics/:id" element={<TopicPage />} />
+            <Route path="/content/:id" element={<TopicContent />} />
+            <Route path="/content" element={<Contents />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

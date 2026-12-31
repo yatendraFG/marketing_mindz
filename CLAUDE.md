@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 7, step 7C)
+Last updated: 2027-01-01 (Stage 7, step 7D)
 
 ## Product
 
@@ -112,7 +112,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
-| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A to 7C done |
+| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A to 7D done |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
@@ -184,6 +184,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `frontend/src/pages/Topics.jsx` (`/topics`: ask the AI, month or week calendar, add a topic, approve several) and `TopicPage.jsx`
   (`/topics/<id>`: decide, edit, history). The address keeps the view and the day. `Topic.jsx`: status and form of a topic.
   `Review.jsx`: the history that strategies and topics share. `dates.js`: all work with days; days are text such as `2027-01-31`.
+- `frontend/src/pages/Contents.jsx` (`/content`: the approved topics of a month, with the status of each platform) and
+  `TopicContent.jsx` (`/content/<topic id>`: choose platforms, upload files, and the content of every platform). `Content.jsx`: the
+  box of one platform (text, problems, files, edit, write again, take away, older texts). `Upload.jsx`: the upload box that
+  documents and media share. `canEditContent` in `hooks.js` says who may work with content.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI; up to 300 MB while it runs). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/strategies.py`: the rules for approving a strategy. Every decision goes through `decide()`, every edit

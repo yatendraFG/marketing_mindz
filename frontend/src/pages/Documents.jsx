@@ -1,5 +1,4 @@
-import { Download, Eye, Globe, Trash2, Upload as UploadIcon } from 'lucide-react'
-import { useState } from 'react'
+import { Download, Eye, Globe, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
 import {
@@ -8,7 +7,6 @@ import {
   useAction,
   useLoad,
   usePolling,
-  useUnsaved,
 } from '../hooks.js'
 import {
   DOCUMENT_STATUS,
@@ -17,72 +15,12 @@ import {
   formatTime,
 } from '../labels.js'
 import { Badge, ConfirmButton, ErrorMessage, Page } from '../ui.jsx'
+import Upload from '../Upload.jsx'
 
-const MB = 1024 * 1024
 const isBusy = ({ status }) => status === 'waiting' || status === 'reading'
 
-// The backend checks this again. Here, the answer comes before the upload.
-function problemWith(file) {
-  const ending = file.name.split('.').pop().toLowerCase()
-  if (!FILE_KINDS.includes(ending)) return 'This type of file cannot be used.'
-  if (file.size > 20 * MB) return 'This file is too large. The limit is 20 MB.'
-  return null
-}
-
-function Upload({ onUploaded }) {
-  const [current, setCurrent] = useState(null) // the name of the file
-  const [problems, setProblems] = useState([])
-  const markUnsaved = useUnsaved() // warns when the page is left too early
-
-  async function upload(input) {
-    const files = [...input.files]
-    setProblems([])
-    markUnsaved(true)
-    for (const file of files) {
-      setCurrent(file.name)
-      try {
-        const problem = problemWith(file)
-        if (problem) throw new Error(problem)
-        await api.post(`/documents?name=${encodeURIComponent(file.name)}`, file)
-        onUploaded()
-      } catch (error) {
-        const text = `${file.name}: ${error.message}`
-        setProblems((others) => [...others, text])
-      }
-    }
-    markUnsaved(false)
-    setCurrent(null)
-    input.value = '' // so that the same file can be chosen again
-  }
-
-  return (
-    <div>
-      {/* The invisible input covers all of it, so files can be dropped here. */}
-      <label className="drop">
-        <UploadIcon />
-        <span className="grow">
-          <strong>Add documents</strong>
-          <small>
-            PDF, Word, Excel, PowerPoint, CSV, JSON, Markdown or text, up to 20 MB
-            each. Scanned pages cannot be read.
-          </small>
-        </span>
-        <span className="button primary">Choose files</span>
-        <input
-          type="file"
-          multiple
-          accept={FILE_KINDS.map((kind) => `.${kind}`).join(',')}
-          disabled={current !== null}
-          onChange={(event) => upload(event.target)}
-        />
-      </label>
-      {current && <p role="status">Uploading {current}…</p>}
-      {problems.map((problem, index) => (
-        <ErrorMessage key={index}>{problem}</ErrorMessage>
-      ))}
-    </div>
-  )
-}
+// Up to 20 MB for each kind.
+const LIMITS = Object.fromEntries(FILE_KINDS.map((kind) => [kind, 20]))
 
 const BADGES = { waiting: 'busy', reading: 'busy', ready: 'good', failed: 'bad' }
 
@@ -267,7 +205,15 @@ export default function Documents() {
       </p>
       <ErrorMessage>{actionError || error || profile.error}</ErrorMessage>
       {/* Outside of the loaded part, so that a problem does not hide it. */}
-      {canEdit && <Upload onUploaded={reload} />}
+      {canEdit && (
+        <Upload
+          title="Add documents"
+          hint="PDF, Word, Excel, PowerPoint, CSV, JSON, Markdown or text, up to 20 MB each. Scanned pages cannot be read."
+          limits={LIMITS}
+          path="/documents"
+          onUploaded={reload}
+        />
+      )}
       {data && (
         <>
           <section aria-label="Files">

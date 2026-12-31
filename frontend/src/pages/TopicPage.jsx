@@ -123,6 +123,13 @@ function Topic({ id }) {
               {topic.added_by && `, added by ${topic.added_by}`}
             </span>
           </p>
+          {topic.status === 'approved' && (
+            <p>
+              <Link className="button" to={`/content/${id}`}>
+                Platforms and content
+              </Link>
+            </p>
+          )}
           {topic.error && (
             <ErrorMessage>
               The AI could not write it again. {topic.error}

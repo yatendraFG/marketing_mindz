@@ -8,6 +8,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  PenLine,
   ScrollText,
   Search,
   Settings,
@@ -51,6 +52,7 @@ function menuFor({ company, role, user }) {
       pages: [
         ['/strategies', 'Strategy', Target],
         ['/topics', 'Topics', CalendarDays],
+        ['/content', 'Content', PenLine],
       ],
     },
     role === 'company_admin' && {

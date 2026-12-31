@@ -50,6 +50,11 @@ export const FIELDS = {
   comment: 'Comment',
   planned_on: 'Day',
   kind: 'Kind',
+  caption: 'Caption',
+  hashtags: 'Hashtags',
+  call_to_action: 'Call to action',
+  image_prompt: 'Image prompt',
+  video_prompt: 'Video prompt',
 }
 
 // What GET /api/profile/missing can report.
@@ -135,6 +140,16 @@ export const PLATFORMS = {
   youtube: 'YouTube',
   pinterest: 'Pinterest',
 }
+
+export const CONTENT_STATUS = {
+  waiting: 'Waiting to be written',
+  writing: 'Being written…',
+  draft: 'Draft',
+  failed: 'Did not work',
+}
+
+const CONTENT_COLOURS = { waiting: 'busy', writing: 'busy', failed: 'bad' }
+export const contentColour = (status) => CONTENT_COLOURS[status] || 'neutral'
 
 export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }
 

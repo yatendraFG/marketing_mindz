@@ -526,7 +526,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
-        pages += ["Market research", "Competitors", "Strategy", "Topics"]
+        pages += ["Market research", "Competitors", "Strategy", "Topics", "Content"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -1643,6 +1643,162 @@ def test_topic_pages(new_page, work):
     expect(row).to_contain_text("2 a week")
 
 
+def approve_topic(page, **values):
+    """Adds a topic for the first day that can be planned, and approves it."""
+    body = {"planned_on": next_month_of(page), "kind": "event", "title": "Diwali"}
+    body |= {"text": "T", "reasoning": "R"} | values
+    topic = json.loads(call(page, "POST", "/topics", body)["text"])
+    chosen = [{"id": topic["id"], "version": topic["version"]}]
+    decision = {"topics": chosen, "action": "approved"}
+    assert call(page, "POST", "/topics/decision", decision)["status"] == 200
+    return topic
+
+
+def test_content_pages(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Content Bakery", "admin@content.example")
+    invite(admin, viewer, "viewer@content.example", "viewer")
+    fill_in_profile(admin)
+    approve_strategy(admin, work)
+    brand = {"version": 0, "banned_words": ["cheap"]}
+    assert call(admin, "PUT", "/brand", brand)["status"] == 200
+
+    # 1. The overview shows approved topics, also those without content.
+    open_from_menu(admin, "Content")
+    expect(admin.get_by_text("No approved topics in this month")).to_be_visible()
+    topic = approve_topic(admin)
+    admin.goto(f"/content?day={topic['planned_on']}")
+    row = admin.get_by_role("list", name="Topics").get_by_role("listitem")
+    expect(row).to_contain_text("No platforms yet")
+    admin.goto(f"/topics/{topic['id']}")
+    admin.get_by_role("link", name="Platforms and content").click()
+
+    # 2. Platforms are chosen, and the page follows the worker by itself.
+    menu = admin.get_by_role("navigation").get_by_role("link", name="Content")
+    expect(menu).to_have_attribute("aria-current", "page")
+    platforms = admin.get_by_role("region", name="Platforms")
+    write = platforms.get_by_role("button", name="Write content")
+    expect(write).to_be_disabled()
+    for name in ("Instagram", "X", "YouTube"):
+        platforms.get_by_label(name, exact=True).check()
+    write.click()
+    x = admin.get_by_role("region", name="X", exact=True)
+    instagram = admin.get_by_role("region", name="Instagram", exact=True)
+    youtube = admin.get_by_role("region", name="YouTube", exact=True)
+    expect(x.get_by_role("status")).to_contain_text("Waiting")
+    expect(x.get_by_role("button")).to_have_count(0)
+    expect(platforms.get_by_role("checkbox")).to_have_count(3)
+    work()
+    expect(x.get_by_role("status")).to_contain_text("Draft")
+    expect(x.get_by_role("status")).to_contain_text("Sample")
+    expect(x).to_contain_text("This is sample text for X")
+    expect(youtube).to_contain_text("Description")
+    expect(youtube).not_to_contain_text("Caption")
+    expect(youtube).to_contain_text("A video is missing.")
+
+    # 3. Too long text is saved, with a clear warning. So are banned words.
+    x.get_by_role("button", name="Edit").click()
+    expect(x.get_by_text("At most 280 characters")).to_be_visible()
+    x.get_by_label("Caption").fill("Cheap " + "a" * 280)
+    x.get_by_label("Hashtags").fill("#Bread, fresh")
+    x.get_by_role("button", name="Save").click()
+    expect(x).to_contain_text("Cannot be posted like this")
+    expect(x).to_contain_text("The text is too long")
+    expect(x).to_contain_text("“cheap” is a banned word")
+    expect(x).to_contain_text("#Bread #fresh")
+    admin.reload()
+    x.get_by_role("button", name="Edit").click()
+    x.get_by_label("Caption").fill("Fresh bread")
+    x.get_by_role("button", name="Save").click()
+    expect(x).to_contain_text("Fresh bread")
+    expect(x).not_to_contain_text("Cannot be posted")
+
+    # 4. The AI writes one platform again. The old text stays readable.
+    again = x.get_by_role("button", name="Let the AI write it again")
+    again.click()
+    expect(x.get_by_role("alert")).to_contain_text("what should change")
+    x.get_by_label("What should change?").fill("Say more about Diwali")
+    again.click()
+    expect(x.get_by_role("status")).to_contain_text("Waiting")
+    work()
+    expect(x).to_contain_text("written again")
+    x.get_by_text("Older texts").click()
+    expect(x).to_contain_text("Say more about Diwali")
+    expect(x).to_contain_text("Fresh bread")
+
+    # 5. Pictures belong to the topic, and are chosen for each platform.
+    files = admin.get_by_role("region", name="Files")
+    picture = admin.screenshot(type="jpeg")
+    add = files.get_by_label("Add pictures and videos")
+    add.set_input_files(
+        [
+            {"name": "oven.jpg", "mimeType": "", "buffer": picture},
+            {"name": "notes.txt", "mimeType": "", "buffer": b"Text"},
+            {"name": "fake.png", "mimeType": "", "buffer": picture},
+        ]
+    )
+    expect(files.get_by_role("alert").nth(0)).to_contain_text("notes.txt: This type")
+    expect(files.get_by_role("alert").nth(1)).to_contain_text("fake.png: This is not")
+    expect(files.get_by_role("listitem")).to_have_count(1)
+    shown = "image => image.decode().then(() => image.naturalWidth)"
+    assert files.locator("img").evaluate(shown) > 0  # it really is shown
+    expect(instagram).to_contain_text("A picture or video is missing.")
+    instagram.get_by_label("oven.jpg").check()
+    expect(instagram).not_to_contain_text("Cannot be posted")
+    expect(youtube.get_by_label("oven.jpg")).not_to_be_checked()
+    files.get_by_role("button", name="Remove oven.jpg").click()
+    files.get_by_role("button", name="Yes").click()
+    expect(files.get_by_role("alert").last).to_contain_text("used by the content")
+
+    # 6. Somebody else changed the text while it was being edited.
+    x.get_by_role("button", name="Edit").click()
+    x.get_by_label("Caption").fill("My version")
+    contents = json.loads(
+        call(admin, "GET", f"/topics/{topic['id']}/contents")["text"]
+    )
+    theirs = next(c for c in contents if c["platform"] == "x")
+    body = {"version": theirs["version"], "caption": "Their version"}
+    assert call(admin, "PUT", f"/contents/{theirs['id']}", body)["status"] == 200
+    instagram.get_by_label("oven.jpg").uncheck()  # loads everything again
+    expect(instagram).to_contain_text("Cannot be posted")
+    x.get_by_role("button", name="Save").click()
+    expect(x.get_by_role("alert")).to_contain_text("Someone else changed this")
+    expect(x.get_by_label("Caption")).to_have_value("My version")  # nothing is lost
+    x.get_by_role("button", name="Cancel").click()
+    expect(x).to_contain_text("Their version")
+
+    # 7. A platform is taken away after a confirmation, and can come back.
+    youtube.get_by_role("button", name="Take away").click()
+    youtube.get_by_role("button", name="Yes").click()
+    expect(youtube).to_have_count(0)
+    expect(platforms.get_by_label("YouTube")).to_be_visible()
+
+    # 8. When the topic changes, the content stays and says so.
+    path = f"/topics/{topic['id']}"
+    now = json.loads(call(admin, "GET", path)["text"])
+    names = ("version", "planned_on", "kind", "title", "text", "reasoning")
+    changed = {name: now[name] for name in names} | {"title": "Holi"}
+    assert call(admin, "PUT", path, changed)["status"] == 200
+    admin.reload()
+    expect(x).to_contain_text("The topic was changed after this was written.")
+    expect(admin.get_by_text("Approve this topic first.")).to_be_visible()
+    expect(platforms).to_have_count(0)
+    admin.get_by_role("link", name="Back to all content").click()
+    expect(row).to_contain_text("Holi")
+    expect(row).to_contain_text("Instagram: Has problems")
+    expect(row).to_contain_text("X: Draft")
+
+    # 9. A Viewer reads everything and changes nothing.
+    viewer.goto(f"/content/{topic['id']}")
+    expect(viewer.get_by_role("region", name="X", exact=True)).to_contain_text("Their")
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    expect(viewer.get_by_role("main").get_by_role("checkbox")).to_have_count(0)
+    expect(viewer.locator("input[type=file]")).to_have_count(0)
+    admin.goto("/audit-log")
+    log = admin.get_by_role("row", name="Took away a platform")
+    expect(log).to_contain_text("Diwali, YouTube")
+
+
 def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
     # 1. Two companies. The first has one person for every role.
     admin, rival, owner = new_page(), new_page(), new_page()
@@ -2038,13 +2194,20 @@ def test_every_page_fits_on_a_phone(new_page, work):
     assert call(page, "POST", "/topics/plans", body)["status"] == 202
     long = {"title": "A_long_name" * 15, "text": "T", "reasoning": "R"}
     long |= {"planned_on": month, "kind": "event"}
-    topic = json.loads(call(page, "POST", "/topics", long)["text"])
+    topic = approve_topic(page, **long)
+    chosen = {"version": topic["version"] + 1, "platforms": ["x", "youtube"]}
+    contents = f"/topics/{topic['id']}/contents"
+    made = json.loads(call(page, "POST", contents, chosen)["text"])
     work()
+    body = {"version": 3, "caption": "long_word" * 50, "hashtags": ["a" * 90]}
+    assert call(page, "PUT", f"/contents/{made[0]['id']}", body)["status"] == 200
 
     for path in (
         f"/topics?day={month}",
         f"/topics?view=week&day={month}",
         f"/topics/{topic['id']}",
+        f"/content/{topic['id']}",
+        f"/content?day={month}",
         "/strategies",
         f"/strategies/{strategy['id']}",
         "/market",
