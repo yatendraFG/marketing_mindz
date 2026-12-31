@@ -199,11 +199,12 @@ def write_plan(engine: Engine, plan_id: int, company_id: int) -> None:
         plan = db.get(TopicPlan, plan_id)
         if plan is None:
             raise ResearchFailed("This plan was removed.")
-        weeks[:] = planning.weeks_of(
-            plan.month, planning.company_today(db), plan.per_week
-        )
-        if not weeks:
+        today = planning.company_today(db)
+        if not planning.weeks_of(plan.month, today, plan.per_week):
             raise ResearchFailed("This month has no days left. Choose the next month.")
+        weeks[:] = planning.open_weeks(db, plan.month, today, plan.per_week)
+        if not weeks:
+            raise ResearchFailed(planning.MONTH_IS_FULL)
         known = _collect(db, plan.strategy_id)
         known.facts["weeks"] = [
             {"days": [day.isoformat() for day in week.days], "topics": week.topics}

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 6, step 6B)
+Last updated: 2026-12-31 (Stage 6, step 6C)
 
 ## Product
 
@@ -111,7 +111,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
-| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A and 6B done |
+| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A to 6C done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
@@ -199,10 +199,14 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   It uses the newest finished market research of each period, and the newest research of each confirmed competitor.
   With `based_on_id`, the AI also gets the old strategy and the last request for changes.
   Stage 12: check how long the facts can get, because every finding is sent in full.
-- `backend/app/topics.py`: the rules for approving topics; no API yet. Every decision goes through `decide()` (one or several
+- `backend/app/topics.py`: the rules for approving topics. Every decision goes through `decide()` (one or several
   topics: all or none), every edit through `open_for_editing()`, and Stage 7 must get its topics from `approved_topics()`.
   What the worker runs must never import this file. Tables: `topic_plans` (one request to the AI, for one month), `topics`
   (each with its day and the strategy it was made from) and `topic_reviews`.
+- `backend/app/topics_api.py`: `/api/topics` (`start` and `end`, at most 62 days; `POST` adds one by a person), `/planning` (today, the
+  months that can be planned, the approved strategy), `/plans` (ask the AI for a month, and list), `/decision` (one topic, or
+  several to approve together), `/<id>` and `/<id>/rewrite`. The weekly calendar is the same list with other dates.
+  A plan only fills up a month: topics that are not rejected count, so asking twice does not double them.
 - `backend/app/topic_flow.py`: writes the topics of a month (`plan`), or one topic again after a request for changes (`topic`), as
   a separate program like `strategy_flow.py`. `topic_tasks.py`: the questions and samples. `planning.py`: which days can be
   planned, with today in the company's time zone. An incomplete week gets fewer topics. The AI chooses the days; topics

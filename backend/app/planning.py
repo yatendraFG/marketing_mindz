@@ -6,8 +6,14 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from app.models import Company
+from app.models import Company, Topic, TopicStatus
 from app.tenancy import CompanySession
+
+
+MONTH_IS_FULL = (
+    "This month already has enough topics. Reject some first, or choose more topics"
+    " for each week."
+)
 
 
 class Week(NamedTuple):
@@ -38,3 +44,22 @@ def weeks_of(month: date, today: date, per_week: int) -> list[Week]:
         days.setdefault(day.isocalendar()[:2], []).append(day)
         day += timedelta(days=1)
     return [Week(week, -(-per_week * len(week) // 7)) for week in days.values()]
+
+
+def open_weeks(
+    db: CompanySession, month: date, today: date, per_week: int
+) -> list[Week]:
+    """The same, but only for the topics that a week still needs."""
+    taken = db.scalars(
+        select(Topic.planned_on).where(
+            Topic.planned_on > today,
+            Topic.planned_on >= month,
+            Topic.planned_on < next_month(month),
+            Topic.status != TopicStatus.REJECTED,
+        )
+    ).all()
+    weeks = [
+        Week(week.days, week.topics - sum(day in week.days for day in taken))
+        for week in weeks_of(month, today, per_week)
+    ]
+    return [week for week in weeks if week.topics > 0]

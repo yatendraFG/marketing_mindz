@@ -24,12 +24,12 @@ from app.models import (
 from app.permissions import Permission, require
 from app.profile import missing_info
 from app.schemas import (
+    ReviewInfo,
     StrategyDecision,
     StrategyDetails,
     StrategyInfo,
     StrategyItemInfo,
     StrategyRequest,
-    StrategyReviewInfo,
     StrategySubmission,
     StrategyUpdate,
     StrategyVersion,
@@ -75,7 +75,7 @@ def _details(db: CompanySession, strategy_id: int) -> StrategyDetails:
         summary=strategy.summary,
         items=[StrategyItemInfo.model_validate(i) for i in _items(db, strategy_id)],
         reviews=[
-            StrategyReviewInfo(
+            ReviewInfo(
                 action=review.action,
                 comment=review.comment,
                 version=review.strategy_version,

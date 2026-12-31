@@ -292,6 +292,31 @@ def test_what_the_ai_is_told(test_engine, waiting, saved, same_program, monkeypa
     assert "Rival" not in str(first) and "Gamma" not in str(second)
 
 
+def test_a_month_is_only_filled_up(
+    test_engine, waiting, saved, same_program, monkeypatch
+):
+    told = answers(monkeypatch, full(), full(), full(title="Extra"))
+    worker.do_waiting_work()
+    plan = waiting[0]
+    with test_engine.begin() as connection:
+        mine = Topic.company_id == plan.company_id
+        connection.execute(
+            update(Topic).where(mine, Topic.title == "Topic 11").values(status="rejected")
+        )
+        connection.execute(update(TopicPlan).values(status=P.WAITING))
+    worker.do_waiting_work()
+    plans, topics = saved()
+    # Only the week of the rejected topic has room, and the others are not touched.
+    assert told[2]["weeks"] == [
+        {"days": [f"2027-02-{day:02}" for day in range(8, 15)], "topics": 1}
+    ]
+    assert [t.planned_on.day for t in topics if t.title == "Extra"] == [8]
+    assert len(topics) == 17
+    # The other company's month is full, so its AI is not even asked.
+    assert plans[1].error == planning.MONTH_IS_FULL
+    assert len(told) == 3
+
+
 def test_only_usable_topics_are_kept(waiting, saved, same_program, monkeypatch):
     mixed = [
         topic(2, "No evidence", ["finding-999999"]),

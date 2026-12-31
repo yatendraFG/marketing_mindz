@@ -29,6 +29,8 @@ from app.models import (
     Role,
     StrategySection,
     StrategyStatus,
+    TopicKind,
+    TopicStatus,
 )
 
 Name = Annotated[
@@ -532,7 +534,7 @@ class StrategyItemInfo(BaseModel):
     evidence: list[Evidence]  # empty when a person has added the item
 
 
-class StrategyReviewInfo(BaseModel):
+class ReviewInfo(BaseModel):
     action: ReviewAction
     comment: str | None
     version: int
@@ -543,7 +545,126 @@ class StrategyReviewInfo(BaseModel):
 class StrategyDetails(StrategyInfo):
     summary: str | None
     items: list[StrategyItemInfo]
-    reviews: list[StrategyReviewInfo]  # oldest first
+    reviews: list[ReviewInfo]  # oldest first
+
+
+# Topics
+
+
+def _first_day(month: date) -> date:
+    if month.day != 1:
+        raise ValueError("Use the first day of the month")
+    return month
+
+
+class TopicPlanRequest(BaseModel):
+    month: Annotated[date, AfterValidator(_first_day)]
+    per_week: Literal[2, 3, 5]
+
+
+class TopicPlanInfo(BaseModel):
+    COLUMNS: ClassVar = (
+        "id",
+        "month",
+        "per_week",
+        "status",
+        "error",
+        "gaps",
+        "model",
+        "is_sample",
+        "created_at",
+        "finished_at",
+    )
+
+    id: int
+    month: date
+    per_week: int
+    status: ResearchStatus
+    error: str | None  # when it is ready: what to know about it
+    gaps: list[str]
+    model: str | None
+    is_sample: bool | None
+    created_at: datetime
+    finished_at: datetime | None
+    requested_by: str
+
+
+class PlanningInfo(BaseModel):
+    today: date
+    months: list[date]  # the ones that topics can be asked for
+    strategy_id: int | None  # the approved one
+    strategy_title: str | None
+
+
+class TopicData(BaseModel):
+    planned_on: date
+    kind: TopicKind
+    title: Name
+    text: LongText
+    reasoning: LongText
+
+
+class TopicUpdate(TopicData):
+    version: int
+
+
+class TopicVersion(BaseModel):
+    version: int
+
+
+class ChosenTopic(TopicVersion):
+    id: int
+
+
+class TopicDecision(BaseModel):
+    topics: Annotated[list[ChosenTopic], Field(min_length=1, max_length=100)]
+    action: Literal["approved", "rejected", "revision_requested"]
+    comment: Comment | None = None
+
+    @model_validator(mode="after")
+    def only_approve_together(self) -> Self:
+        if len({topic.id for topic in self.topics}) != len(self.topics):
+            raise ValueError("A topic is in the list twice")
+        if len(self.topics) > 1 and self.action != "approved":
+            raise ValueError("Several topics can only be approved together")
+        return self
+
+
+class TopicInfo(TopicData):
+    COLUMNS: ClassVar = (
+        "id",
+        "version",
+        "planned_on",
+        "kind",
+        "title",
+        "text",
+        "reasoning",
+        "evidence",
+        "status",
+        "error",
+        "is_sample",
+        "created_at",
+        "changed_at",
+    )
+
+    # What is saved is not checked again.
+    title: str
+    text: str
+    reasoning: str
+    id: int
+    version: int
+    evidence: list[Evidence]
+    status: TopicStatus
+    error: str | None  # why the AI could not write it again
+    is_sample: bool
+    created_at: datetime
+    changed_at: datetime
+    added_by: str | None  # empty when it came from the AI
+    from_current_strategy: bool
+
+
+class TopicDetails(TopicInfo):
+    reviews: list[ReviewInfo]  # oldest first
 
 
 # Company settings
