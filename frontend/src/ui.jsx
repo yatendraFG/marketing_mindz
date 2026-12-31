@@ -1,12 +1,16 @@
-import { useId, useState } from 'react'
-import { formatTime } from './labels.js'
+import { Fragment, useId, useState } from 'react'
+import { useAction } from './hooks.js'
+import { FIELDS, formatTime } from './labels.js'
 
-export function Field({ label, hint, ...input }) {
+// A label with an input. Use multiline for long text, and options for a
+// list to choose from, with the <option>s as children.
+export function Field({ label, hint, multiline, options, ...input }) {
   const id = useId()
+  const Input = multiline ? 'textarea' : options ? 'select' : 'input'
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input
+      <Input
         id={id}
         required
         aria-describedby={hint && `${id}-hint`}
@@ -36,8 +40,8 @@ export function NewPasswordField({ label = 'Password', ...input }) {
   )
 }
 
-export function RoleOptions({ roles }) {
-  return Object.entries(roles).map(([value, label]) => (
+export function Options({ labels }) {
+  return Object.entries(labels).map(([value, label]) => (
     <option key={value} value={value}>
       {label}
     </option>
@@ -58,6 +62,70 @@ export function SuccessMessage({ children }) {
       {children}
     </p>
   ) : null
+}
+
+// A form that shows whether saving worked. onSave gets the typed values.
+export function SaveForm({ children, onSave, onCancel }) {
+  const { busy, error, run } = useAction()
+  const [saves, setSaves] = useState(0)
+  const [justSaved, setJustSaved] = useState(false)
+
+  function submit(event) {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.target))
+    setJustSaved(false)
+    run(async () => {
+      await onSave(values)
+      setSaves((number) => number + 1)
+      setJustSaved(true)
+    })
+  }
+
+  return (
+    <form
+      className="medium"
+      onSubmit={submit}
+      onChange={() => setJustSaved(false)}
+    >
+      {/* The new key shows the values as they were saved. Other forms on the
+          page keep what was typed there. */}
+      <fieldset key={saves} disabled={busy}>
+        {children}
+      </fieldset>
+      <ErrorMessage>{error}</ErrorMessage>
+      <div className="row">
+        <button className="primary" disabled={busy}>
+          Save
+        </button>
+        {onCancel && (
+          <button type="button" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        {justSaved && (
+          <span className="saved" role="status">
+            Saved
+          </span>
+        )}
+      </div>
+    </form>
+  )
+}
+
+// Saved values, for people who may only read them.
+export function Facts({ values, fields }) {
+  return (
+    <dl className="facts">
+      {fields.map((field) => (
+        <Fragment key={field}>
+          <dt>{FIELDS[field]}</dt>
+          <dd>
+            {values[field] || <span className="muted">Not filled in yet</span>}
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
 }
 
 // A small centred page for people who are not signed in.

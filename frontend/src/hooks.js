@@ -6,6 +6,10 @@ export const AccountContext = createContext(null)
 // { account, setAccount }: account is null when nobody is signed in.
 export const useAccount = () => useContext(AccountContext)
 
+// Only hides what a role cannot use. The backend checks every request by itself.
+export const canEditProfile = ({ role }) =>
+  role === 'company_admin' || role === 'marketing_manager'
+
 // Loads data for a page. Call reload() after changing something.
 export function useLoad(path) {
   const [state, setState] = useState({ data: null, error: null })

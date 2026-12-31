@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 2, step 2B)
+Last updated: 2026-12-31 (Stage 2, step 2C)
 
 ## Product
 
@@ -86,7 +86,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
-| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A and 2B done, 2C next |
+| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A to 2C done, 2D next |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
@@ -104,7 +104,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/tests`: health tests. One of them needs the local MySQL service to be running.
 - `frontend/src/App.jsx`: all page addresses, and who may open them. Hiding a page is only for convenience; the backend checks access.
 - `frontend/src/api.js`: every backend call goes through `api`. `hooks.js`: `useAccount`, `useLoad` (read) and `useAction` (change).
-  `ui.jsx`: shared fields, messages and buttons. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
+  `ui.jsx`: shared fields, messages and buttons; use `SaveForm` for forms that save. `labels.js`: every name for a role, field or
+  audit log action. Add a label there for each new action. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
 - `backend/tests/test_browser.py`: page tests and the full Stage 1 workflow. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.

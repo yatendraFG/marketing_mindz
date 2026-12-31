@@ -6,8 +6,8 @@ import {
   ConfirmButton,
   ErrorMessage,
   Field,
+  Options,
   Page,
-  RoleOptions,
   SecretLink,
 } from '../ui.jsx'
 
@@ -46,7 +46,7 @@ function Members({ members, busy, change }) {
                         change.role(member, event.target.value)
                       }
                     >
-                      <RoleOptions roles={ROLES} />
+                      <Options labels={ROLES} />
                     </select>
                   )}
                 </td>
@@ -132,12 +132,9 @@ export default function Team() {
         }}
       >
         <Field label="Email" name="email" type="email" autoComplete="off" />
-        <div className="field">
-          <label htmlFor="invite-role">Role</label>
-          <select id="invite-role" name="role" defaultValue="viewer">
-            <RoleOptions roles={ROLES} />
-          </select>
-        </div>
+        <Field label="Role" name="role" options defaultValue="viewer">
+          <Options labels={ROLES} />
+        </Field>
         <button className="primary" disabled={busy}>
           Create link
         </button>

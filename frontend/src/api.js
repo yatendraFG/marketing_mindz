@@ -1,12 +1,5 @@
 // Every call to the backend goes through here.
-
-const FIELD_NAMES = {
-  company_name: 'Company name',
-  full_name: 'Full name',
-  email: 'Email',
-  password: 'Password',
-  new_password: 'New password',
-}
+import { FIELDS } from './labels.js'
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -19,7 +12,7 @@ function errorMessage(detail) {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail) && detail.length > 0) {
     const { field, message } = detail[0]
-    return FIELD_NAMES[field] ? `${FIELD_NAMES[field]}: ${message}` : message
+    return FIELDS[field] ? `${FIELDS[field]}: ${message}` : message
   }
   return 'The server is not answering. Please try again in a moment.'
 }
@@ -49,6 +42,7 @@ async function send(method, path, body) {
 export const api = {
   get: (path) => send('GET', path),
   post: (path, body) => send('POST', path, body),
+  put: (path, body) => send('PUT', path, body),
   patch: (path, body) => send('PATCH', path, body),
   delete: (path) => send('DELETE', path),
 }

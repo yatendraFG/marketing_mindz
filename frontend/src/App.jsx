@@ -12,7 +12,10 @@ import { AccountContext, useAccount } from './hooks.js'
 import Layout from './Layout.jsx'
 import AcceptInvitation from './pages/AcceptInvitation.jsx'
 import AuditLog from './pages/AuditLog.jsx'
+import BrandGuidelines from './pages/BrandGuidelines.jsx'
+import BusinessProfile from './pages/BusinessProfile.jsx'
 import Companies from './pages/Companies.jsx'
+import CompanySettings from './pages/CompanySettings.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
@@ -115,9 +118,14 @@ export default function App() {
           <Route element={<SignedInOnly />}>
             <Route index element={<Home />} />
             <Route path="/account" element={<MyAccount />} />
+            <Route element={<Only allowed={(a) => a.company} />}>
+              <Route path="/profile" element={<BusinessProfile />} />
+              <Route path="/brand" element={<BrandGuidelines />} />
+            </Route>
             <Route
               element={<Only allowed={(a) => a.role === 'company_admin'} />}
             >
+              <Route path="/settings" element={<CompanySettings />} />
               <Route path="/team" element={<Team />} />
               <Route path="/audit-log" element={<AuditLog />} />
             </Route>

@@ -186,8 +186,11 @@ def _check_website(text: str | None) -> str | None:
 
 
 def _unique_words(words: list[str]) -> list[str]:
-    """Removes repeats. Capital letters make no difference."""
-    return list({word.casefold(): word for word in reversed(words)}.values())[::-1]
+    """Keeps the first of each word. Capital letters make no difference."""
+    unique = {}
+    for word in words:
+        unique.setdefault(word.casefold(), word)
+    return list(unique.values())
 
 
 ShortText = _optional_text(200)

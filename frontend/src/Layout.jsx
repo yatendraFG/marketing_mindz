@@ -20,10 +20,17 @@ export default function Layout() {
           <NavLink to="/" end>
             Home
           </NavLink>
+          {account.company && (
+            <>
+              <NavLink to="/profile">Business profile</NavLink>
+              <NavLink to="/brand">Brand guidelines</NavLink>
+            </>
+          )}
           {account.role === 'company_admin' && (
             <>
               <NavLink to="/team">Team</NavLink>
               <NavLink to="/audit-log">Audit log</NavLink>
+              <NavLink to="/settings">Company settings</NavLink>
             </>
           )}
           {account.user.is_super_admin && (

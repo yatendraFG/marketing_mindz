@@ -290,7 +290,7 @@ def test_the_longest_text_fits_in_the_database(editor):
 
 
 def test_word_lists(editor):
-    words = {"preferred_words": [" Fresh ", "fresh", "Local"], "version": 0}
+    words = {"preferred_words": [" Fresh ", "Local", "fresh"], "version": 0}
     saved = editor.put("/api/brand", json=words).json()
     assert saved["preferred_words"] == ["Fresh", "Local"]
 

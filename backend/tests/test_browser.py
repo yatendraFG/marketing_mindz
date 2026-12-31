@@ -241,6 +241,85 @@ def test_change_password(new_page):
     expect(page.get_by_role("heading", name="My account")).to_be_visible()
 
 
+def test_filling_in_the_business_profile(new_page):
+    page, colleague = new_page(), new_page()
+    register(page, "Profile Company", "profile@example.com")
+    todo = page.get_by_role("region", name="Your company's information")
+    expect(todo.get_by_role("listitem")).to_have_count(11)
+    todo.get_by_role("link", name="Industry").click()
+
+    identity = page.get_by_role("region", name="Identity")
+    business = page.get_by_role("region", name="Business", exact=True)
+    business.get_by_label("Industry").fill("Bakery")  # typed, but not saved yet
+    identity.get_by_label("Website").fill("https://a:b@bakery.example")
+    identity.get_by_role("button", name="Save").click()
+    expect(identity.get_by_role("alert")).to_contain_text("Website: Please enter")
+    identity.get_by_label("Website").fill("bakery.example")
+    identity.get_by_label("About the company").fill("We bake.\nEvery day.")
+    identity.get_by_role("button", name="Save").click()
+    expect(identity.get_by_text("Saved")).to_be_visible()
+    website = identity.get_by_label("Website")
+    expect(website).to_have_value("https://bakery.example/")
+
+    # Saving one part keeps what was typed in the other, and can follow it.
+    expect(business.get_by_label("Industry")).to_have_value("Bakery")
+    colleague.goto("/login")
+    sign_in(colleague, "profile@example.com")
+    colleague.get_by_role("link", name="Business profile").click()
+    late = colleague.get_by_role("region", name="Business", exact=True)
+    late.get_by_label("Industry").fill("Late change")
+    business.get_by_role("button", name="Save").click()
+    expect(business.get_by_text("Saved")).to_be_visible()
+    late.get_by_role("button", name="Save").click()
+    expect(late.get_by_role("alert")).to_contain_text("Someone else changed this")
+
+    products = page.get_by_role("region", name="Products and services")
+    products.get_by_role("button", name="Add product or service").click()
+    products.get_by_label("Type").select_option("Service")
+    products.get_by_label("Name").fill("Catering")
+    products.get_by_role("button", name="Save").click()
+    item = products.get_by_role("listitem")
+    expect(item).to_contain_text("Catering (Service)")
+    item.get_by_role("button", name="Edit").click()
+    item.get_by_label("Name").fill("Nothing")
+    item.get_by_role("button", name="Cancel").click()
+    expect(item).to_contain_text("Catering (Service)")
+    item.get_by_role("button", name="Edit").click()
+    item.get_by_label("Description").fill("For offices")
+    item.get_by_role("button", name="Save").click()
+    expect(item.get_by_text("For offices")).to_be_visible()
+    item.get_by_role("button", name="Remove").click()
+    item.get_by_role("button", name="Yes").click()
+    expect(products.get_by_text("Not filled in yet")).to_be_visible()
+
+    page.get_by_role("link", name="Brand guidelines").click()
+    page.get_by_label("Brand voice").fill("Warm")
+    page.get_by_label("Preferred words").fill("fresh, local\nताज़ा, Fresh")
+    page.get_by_label("Banned words").fill("LOCAL")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("alert")).to_contain_text("both preferred and banned")
+    page.get_by_label("Banned words").fill("cheap")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved")).to_be_visible()
+    expect(page.get_by_label("Preferred words")).to_have_value("fresh, local, ताज़ा")
+
+    page.get_by_role("link", name="Company settings").click()
+    page.get_by_label("Company name").fill("Better Bakery")
+    page.get_by_label("Time zone").select_option("Asia/Dubai")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved")).to_be_visible()
+    page.get_by_role("link", name="Home").click()
+    expect(page.get_by_text("Better Bakery")).to_be_visible()
+    # Still open: target market, the three lists, location, do and don't.
+    expect(todo.get_by_role("listitem")).to_have_count(7)
+
+    page.get_by_role("link", name="Audit log").click()
+    log = page.get_by_role("row", name="Changed the business profile")
+    expect(log.first).to_contain_text("Industry")
+    expect(page.get_by_role("row", name="Changed the company settings")).to_be_visible()
+    expect(page.get_by_role("row", name="Removed a product")).to_be_visible()
+
+
 def test_super_admin_suspends_and_reopens(new_page, test_engine):
     with CompanySession(test_engine) as db:
         manage.create_super_admin(db, "owner@example.com", "Omar Owner", PASSWORD)
@@ -375,8 +454,10 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         people[role] = new_page()
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
-        admin_pages = ["Team", "Audit log"] if role == "company_admin" else []
-        assert menu(people[role]) == ["Home", *admin_pages, "My account"]
+        pages = ["Home", "Business profile", "Brand guidelines"]
+        if role == "company_admin":
+            pages += ["Team", "Audit log", "Company settings"]
+        assert menu(people[role]) == [*pages, "My account"]
 
     # 4. The server refuses each role, not only the menu.
     for role, page in people.items():
