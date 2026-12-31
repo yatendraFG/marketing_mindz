@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 2, step 2C)
+Last updated: 2026-12-31 (Stage 2 finished)
 
 ## Product
 
@@ -86,7 +86,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
-| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A to 2C done, 2D next |
+| 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
@@ -105,8 +105,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `frontend/src/App.jsx`: all page addresses, and who may open them. Hiding a page is only for convenience; the backend checks access.
 - `frontend/src/api.js`: every backend call goes through `api`. `hooks.js`: `useAccount`, `useLoad` (read) and `useAction` (change).
   `ui.jsx`: shared fields, messages and buttons; use `SaveForm` for forms that save. `labels.js`: every name for a role, field or
-  audit log action. Add a label there for each new action. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 workflow. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+  audit log action. Add a label there for each new action. `SaveForm` also makes `Layout.jsx` warn before unsaved text is lost. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 and Stage 2 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
@@ -175,9 +175,7 @@ cd frontend; npm.cmd run lint
 - React calls the backend through the Vite proxy (`/api` and `/health`) so that the login cookie works.
   Going live needs the same setup: pages and API on one address.
 
-## Stage 2 plan (approved)
-
-2A tables, 2B API with permissions and the "what is missing" check, 2C React pages, 2D full workflow test.
+## Stage 2 rules (approved and built)
 
 - Needed before the AI starts: about, industry, target market, and at least one product or service, one audience and one
   objective. A missing brand voice does not stop the AI, but is listed as a gap.

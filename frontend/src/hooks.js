@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+} from 'react'
 import { api } from './api.js'
 
 export const AccountContext = createContext(null)
@@ -27,6 +34,21 @@ export function useLoad(path) {
   }, [path, version])
 
   return { ...state, reload: () => setVersion((number) => number + 1) }
+}
+
+// The forms on this page with changes that are not saved yet.
+const unsavedForms = new Set()
+export const hasUnsavedChanges = () => unsavedForms.size > 0
+
+// Returns a function that marks this form as unsaved (true) or saved (false).
+export function useUnsaved() {
+  const id = useId()
+  useEffect(() => () => void unsavedForms.delete(id), [id])
+  return useCallback(
+    (unsaved) =>
+      unsaved ? unsavedForms.add(id) : unsavedForms.delete(id),
+    [id],
+  )
 }
 
 // Runs a change, and keeps track of whether it is busy or failed.

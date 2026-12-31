@@ -270,6 +270,27 @@ button:disabled {
   color: var(--ok);
 }
 
+dialog {
+  max-width: 26rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+dialog h2 {
+  margin-top: 0;
+}
+
+dialog .row {
+  flex-wrap: wrap;
+}
+
 /* Lists and tables */
 
 .table {

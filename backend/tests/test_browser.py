@@ -4,6 +4,7 @@ Starts its own backend and frontend on other ports, with the test database.
 """
 
 import getpass
+import json
 import os
 import re
 import shutil
@@ -377,6 +378,54 @@ def test_message_when_the_backend_is_off(new_page):
     on_login_page(page)
 
 
+def test_warning_before_unsaved_text_is_lost(new_page):
+    page = new_page()
+    register(page, "Unsaved Company", "unsaved@example.com")
+    page.get_by_role("link", name="Brand guidelines").click()
+    voice = page.get_by_label("Brand voice")
+    voice.fill("A long text")
+    dialog = page.get_by_role("dialog")
+    stay = dialog.get_by_role("button", name="Stay on this page")
+    leave = dialog.get_by_role("button", name="Leave without saving")
+
+    # Another page, the back button, the Escape key and signing out.
+    page.get_by_role("link", name="Team", exact=True).click()
+    stay.click()
+    page.evaluate("history.back()")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    page.get_by_role("button", name="Sign out").click()
+    stay.click()
+    expect(voice).to_have_value("A long text")
+
+    # Closing or reloading the tab shows the browser's own question.
+    questions = []
+    page.once("dialog", lambda box: (questions.append(box.type), box.accept()))
+    page.reload()
+    assert questions == ["beforeunload"]
+    expect(voice).to_have_value("")
+
+    # After saving there is nothing to warn about.
+    voice.fill("Saved text")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Team", exact=True).click()
+    expect(page.get_by_role("heading", name="Team")).to_be_visible()
+
+    page.get_by_role("link", name="Brand guidelines").click()
+    voice.fill("Not wanted")
+    page.get_by_role("link", name="Team", exact=True).click()
+    leave.click()
+    expect(page.get_by_role("heading", name="Team")).to_be_visible()
+    page.get_by_role("link", name="Brand guidelines").click()
+    expect(voice).to_have_value("Saved text")
+    voice.fill("Not wanted")
+    page.get_by_role("button", name="Sign out").click()
+    leave.click()
+    on_login_page(page)
+
+
 # The whole of Stage 1 in one story.
 
 TEAM_ROLES = {
@@ -428,7 +477,7 @@ def invite(admin, person, email, role):
     admin.get_by_label("Role", exact=True).select_option(role)
     admin.get_by_role("button", name="Create link").click()
     person.goto(admin.get_by_label(f"Invitation link for {email}").input_value())
-    person.get_by_label("Your full name").fill(f"Alpha {TEAM_ROLES[role]}")
+    person.get_by_label("Your full name").fill(f"Test {TEAM_ROLES[role]}")
     person.get_by_label("Choose a password").fill(PASSWORD)
     person.get_by_role("button", name="Join").click()
     expect(person.get_by_role("heading", name="Welcome")).to_be_visible()
@@ -547,3 +596,107 @@ def test_stage_1_from_start_to_end(new_page, run_command):
     log = call(alpha, "GET", "/audit-log")["text"]
     for secret in (PASSWORD, NEW_PASSWORD, "token"):
         assert secret not in log
+
+
+def fill_and_save(page, part, values):
+    """Fills in one part of a page, by label, and saves it."""
+    for label, value in values.items():
+        part.get_by_label(label, exact=True).fill(value)
+    part.get_by_role("button", name="Save").click()
+
+
+def test_stage_2_from_start_to_end(new_page):
+    # 1. Two companies. Nobody is forced to fill in the profile.
+    admin, rival = new_page(), new_page()
+    register(admin, "Gamma Bakery", "admin@gamma.example")
+    register(rival, "Delta Motors", "admin@delta.example")
+    todo = admin.get_by_role("region", name="Your company's information")
+    expect(todo.get_by_text("Needed before the AI can start")).to_be_visible()
+
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@gamma.example", role)
+
+    # 2. The Marketing Manager fills in everything.
+    manager = people["marketing_manager"]
+    manager.get_by_role("link", name="Business profile").click()
+    identity = manager.get_by_role("region", name="Identity")
+    about = {
+        "About the company": "Gamma bakes bread.",
+        "Website": "gamma.example",
+        "Location": "Gamma Street, Pune",
+    }
+    fill_and_save(manager, identity, about)
+    expect(identity.get_by_text("Saved")).to_be_visible()
+    business = manager.get_by_role("region", name="Business", exact=True)
+    values = {"Industry": "Gamma baking", "Target market": "Gamma families"}
+    fill_and_save(manager, business, values)
+    expect(business.get_by_text("Saved")).to_be_visible()
+    for title, button, values in (
+        ("Products and services", "Add product", {"Name": "Gamma bread"}),
+        ("Audiences", "Add audience", {"Who are they?": "Gamma parents"}),
+        ("Objectives", "Add objective", {"Business goal": "Gamma growth"}),
+    ):
+        part = manager.get_by_role("region", name=title)
+        part.get_by_role("button", name=button).click()
+        fill_and_save(manager, part, values)
+        expect(part.get_by_role("listitem")).to_contain_text("Gamma")
+
+    # 3. The AI could start now, but the brand is still listed as a gap.
+    manager.get_by_role("link", name="Home").click()
+    expect(manager.get_by_text("Makes the results better")).to_be_visible()
+    expect(manager.get_by_text("Needed before the AI can start")).to_have_count(0)
+    manager.get_by_role("link", name="Brand voice").click()
+    brand = {
+        "Brand voice": "Gamma warmth",
+        "Do": "Say Gamma",
+        "Don't": "Never shout",
+        "Banned words": "cheap",
+    }
+    fill_and_save(manager, manager, brand)
+    expect(manager.get_by_text("Saved", exact=True)).to_be_visible()
+
+    # 4. The whole team sees that it is complete. Others can read, not change.
+    for page in (admin, *people.values()):
+        page.goto("/")
+        expect(page.get_by_text("Everything is filled in.")).to_be_visible()
+    for role in ("social_media_manager", "viewer"):
+        page = people[role]
+        for path, text in (("/profile", "Gamma parents"), ("/brand", "Gamma warmth")):
+            page.goto(path)
+            expect(page.get_by_text(text)).to_be_visible()
+            main = page.get_by_role("main")
+            expect(main.get_by_role("button")).to_have_count(0)
+            expect(main.get_by_role("textbox")).to_have_count(0)
+        change = {"about": "Changed", "version": 1}
+        assert call(page, "PUT", "/profile", change)["status"] == 403
+    for page in people.values():
+        page.goto("/settings")  # only for the Company Admin
+        expect(page.get_by_role("heading", name="Welcome")).to_be_visible()
+
+    # 5. The other company sees nothing of it, and cannot change it.
+    for path in ("/", "/profile", "/brand", "/settings", "/audit-log"):
+        rival.goto(path)
+        rival.wait_for_load_state("networkidle")
+        assert "gamma" not in rival.locator("body").inner_text().lower(), path
+        for box in rival.get_by_role("textbox").all():
+            assert "gamma" not in box.input_value().lower(), path
+    lists = [f"/profile/{name}" for name in ("products", "audiences", "objectives")]
+    for path in ("/profile", "/brand", "/company", "/profile/missing", *lists):
+        assert "gamma" not in call(rival, "GET", path)["text"].lower()
+    for path in lists:
+        item = json.loads(call(admin, "GET", path)["text"])[0]
+        url = f"{path}/{item['id']}"
+        assert call(rival, "PUT", url, item)["status"] == 404
+        assert call(rival, "DELETE", f"{url}?version=1")["status"] == 404
+        assert json.loads(call(admin, "GET", path)["text"]) == [item]
+
+    # 6. The audit log says who changed which part, without the text itself.
+    admin.goto("/audit-log")
+    row = admin.get_by_role("row", name="Changed the business profile").first
+    expect(row).to_contain_text("Test Marketing Manager")
+    expect(row).to_contain_text("Industry, Target market")
+    log = call(admin, "GET", "/audit-log")["text"]
+    for text in ("Gamma warmth", "Gamma parents", "Gamma bakes"):
+        assert text not in log

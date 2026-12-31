@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
-  BrowserRouter,
+  createBrowserRouter,
+  createRoutesFromElements,
   Navigate,
   Outlet,
   Route,
-  Routes,
+  RouterProvider,
   useLocation,
 } from 'react-router'
 import { api } from './api.js'
@@ -96,46 +97,49 @@ function NotFound() {
   )
 }
 
-export default function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/status" element={<Status />} />
-        <Route
-          element={
-            <AccountProvider>
-              <Outlet />
-            </AccountProvider>
-          }
-        >
-          <Route element={<SignedOutOnly />}>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-          </Route>
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/accept-invitation" element={<AcceptInvitation />} />
-          <Route element={<SignedInOnly />}>
-            <Route index element={<Home />} />
-            <Route path="/account" element={<MyAccount />} />
-            <Route element={<Only allowed={(a) => a.company} />}>
-              <Route path="/profile" element={<BusinessProfile />} />
-              <Route path="/brand" element={<BrandGuidelines />} />
-            </Route>
-            <Route
-              element={<Only allowed={(a) => a.role === 'company_admin'} />}
-            >
-              <Route path="/settings" element={<CompanySettings />} />
-              <Route path="/team" element={<Team />} />
-              <Route path="/audit-log" element={<AuditLog />} />
-            </Route>
-            <Route element={<Only allowed={(a) => a.user.is_super_admin} />}>
-              <Route path="/companies" element={<Companies />} />
-            </Route>
-          </Route>
-          <Route path="*" element={<NotFound />} />
+// This kind of router can hold back a page change: see Layout.jsx.
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <>
+      <Route path="/status" element={<Status />} />
+      <Route
+        element={
+          <AccountProvider>
+            <Outlet />
+          </AccountProvider>
+        }
+      >
+        <Route element={<SignedOutOnly />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
         </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/accept-invitation" element={<AcceptInvitation />} />
+        <Route element={<SignedInOnly />}>
+          <Route index element={<Home />} />
+          <Route path="/account" element={<MyAccount />} />
+          <Route element={<Only allowed={(a) => a.company} />}>
+            <Route path="/profile" element={<BusinessProfile />} />
+            <Route path="/brand" element={<BrandGuidelines />} />
+          </Route>
+          <Route
+            element={<Only allowed={(a) => a.role === 'company_admin'} />}
+          >
+            <Route path="/settings" element={<CompanySettings />} />
+            <Route path="/team" element={<Team />} />
+            <Route path="/audit-log" element={<AuditLog />} />
+          </Route>
+          <Route element={<Only allowed={(a) => a.user.is_super_admin} />}>
+            <Route path="/companies" element={<Companies />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </>,
+  ),
+)
+
+export default function App() {
+  return <RouterProvider router={router} />
 }

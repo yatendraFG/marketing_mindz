@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from 'react'
-import { useAction } from './hooks.js'
+import { useAction, useUnsaved } from './hooks.js'
 import { FIELDS, formatTime } from './labels.js'
 
 // A label with an input. Use multiline for long text, and options for a
@@ -69,6 +69,7 @@ export function SaveForm({ children, onSave, onCancel }) {
   const { busy, error, run } = useAction()
   const [saves, setSaves] = useState(0)
   const [justSaved, setJustSaved] = useState(false)
+  const markUnsaved = useUnsaved()
 
   function submit(event) {
     event.preventDefault()
@@ -76,6 +77,7 @@ export function SaveForm({ children, onSave, onCancel }) {
     setJustSaved(false)
     run(async () => {
       await onSave(values)
+      markUnsaved(false)
       setSaves((number) => number + 1)
       setJustSaved(true)
     })
@@ -85,7 +87,10 @@ export function SaveForm({ children, onSave, onCancel }) {
     <form
       className="medium"
       onSubmit={submit}
-      onChange={() => setJustSaved(false)}
+      onChange={() => {
+        setJustSaved(false)
+        markUnsaved(true)
+      }}
     >
       {/* The new key shows the values as they were saved. Other forms on the
           page keep what was typed there. */}

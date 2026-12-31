@@ -219,7 +219,7 @@ function ItemList({ list, canEdit }) {
                   <span className="actions">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || open !== null}
                       onClick={() => setOpen(item.id)}
                     >
                       Edit
@@ -245,7 +245,7 @@ function ItemList({ list, canEdit }) {
           </li>
         )}
       </ul>
-      {canEdit && data && open !== 'new' && (
+      {canEdit && data && open === null && (
         <button type="button" onClick={() => setOpen('new')}>
           Add {list.one}
         </button>
