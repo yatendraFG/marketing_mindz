@@ -12,6 +12,8 @@
 - An approval counts for one version of the topic. When the topic changes, both
   need a new approval.
 - Rejected content is closed.
+- As long as a post is planned, the content cannot change. Published content is
+  closed. See publishing.py.
 - A platform can be taken away again, except while the AI is writing, and not
   once somebody has decided about it: that history stays.
 """
@@ -20,7 +22,6 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import delete, select
 
 from app import audit
-from app.config import settings
 from app.models import (
     Content,
     ContentMedia,
@@ -30,9 +31,10 @@ from app.models import (
     ContentText,
     Media,
     Platform,
+    Post,
+    PostStatus,
     ReviewAction,
     Topic,
-    TopicStatus,
     utc_now,
 )
 from app.platforms import NAMES as PLATFORM_NAMES
@@ -61,25 +63,6 @@ NAMES = {
     S.REJECTED: "rejected, and therefore closed",
     S.APPROVED: "already approved",
 }
-
-
-def approved_contents():
-    """The query for content that may be posted. Its topic must be approved too,
-    and may not have changed since. Once the real AI is connected, samples do not
-    count any more, even when they were approved.
-    """
-    query = (
-        select(Content)
-        .join(Topic, Topic.id == Content.topic_id)
-        .where(
-            Content.status == S.APPROVED,
-            Topic.status == TopicStatus.APPROVED,
-            Content.topic_version == Topic.version,
-        )
-    )
-    if settings.ai_mode != "mock":
-        query = query.where(Content.is_sample.is_(False), Topic.is_sample.is_(False))
-    return query.order_by(Topic.planned_on, Topic.id, Content.id)
 
 
 def _approved_topic(db: CompanySession, topic_id: int) -> Topic:
@@ -122,6 +105,16 @@ def _lock_all(db: CompanySession, versions: dict[int, int]) -> list[Content]:
 def _lock(db: CompanySession, content_id: int, version: int, allowed=OPEN) -> Content:
     [content] = _lock_all(db, {content_id: version})
     _require(content, allowed)
+    # Locked too, because otherwise MySQL could show an older state.
+    post = db.scalar(
+        select(Post.status)
+        .where(Post.content_id == content_id, Post.is_active)
+        .with_for_update(read=True)
+    )
+    if post is PostStatus.PUBLISHED:
+        raise _impossible(content, "published, and therefore closed")
+    if post is not None:
+        raise _impossible(content, "planned for posting. Cancel that first")
     return content
 
 

@@ -305,9 +305,10 @@ def test_only_the_agreed_lengths(add, months):
 def test_the_ai_programs_cannot_decide():
     """What the worker runs must not use the approval rules at all."""
     programs = [APP / "worker.py", APP / "app/ai.py", APP / "app/planning.py"]
-    programs += [APP / "app/platforms.py"]
+    names = ("platforms", "publisher", "social", "approved")
+    programs += [APP / f"app/{name}.py" for name in names]
     programs += [*APP.glob("app/*_flow.py"), *APP.glob("app/*_tasks.py")]
-    assert len(programs) == 12
+    assert len(programs) == 15
     for name in programs:
         tree = ast.parse(name.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -317,7 +318,8 @@ def test_the_ai_programs_cannot_decide():
                 names = {alias.name for alias in node.names}
             else:
                 continue
-            assert not {"app.strategies", "app.topics", "app.contents"} & names, name
+            rules = {"strategies", "topics", "contents", "publishing"}
+            assert not {f"app.{rule}" for rule in rules} & names, name
 
 
 def test_two_approvals_at_the_same_moment(test_engine):

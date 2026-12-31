@@ -44,6 +44,7 @@ from app.platforms import (
     posted_text,
     text_problems,
 )
+from app.posts_api import active_posts
 from app.schemas import (
     ContentDecision,
     ContentDetails,
@@ -55,6 +56,7 @@ from app.schemas import (
     ContentVersion,
     PlatformChoice,
     PlatformInfo,
+    PostInfo,
     ReviewInfo,
 )
 from app.tenancy import CompanySession
@@ -90,9 +92,15 @@ def _infos(db: CompanySession, query: Select) -> list[ContentInfo]:
         .order_by(ContentReview.id)
     ):
         decisions[review.content_id] = review
+    posts = active_posts(db, ids)
     return [
         _info(
-            content, topic, files.get(content.id, []), banned, decisions.get(content.id)
+            content,
+            topic,
+            files.get(content.id, []),
+            banned,
+            decisions.get(content.id),
+            posts.get(content.id),
         )
         for content, topic in rows
     ]
@@ -104,6 +112,7 @@ def _info(
     files: list[Media],
     banned: list[str],
     decision: ContentReview | None,
+    post: PostInfo | None,
 ) -> ContentInfo:
     platform = content.platform
     has_text = content.status in WITH_TEXT
@@ -119,6 +128,7 @@ def _info(
         from_older_topic=content.topic_version != topic.version,
         is_decided=decision is not None,
         requested_changes=decision.comment if asked else None,
+        post=post,
         length=RULES[platform].count(posted_text(platform, content)),
         media_ids=[media.id for media in files],
         problems=problems,

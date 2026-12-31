@@ -7,11 +7,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
 
+from app.approved import approved_contents
 from app.config import settings
 from app.contents import (
     DECISIONS,
     TEXT_FIELDS,
-    approved_contents,
     ask_ai_to_write_again,
     choose_media,
     choose_platforms,

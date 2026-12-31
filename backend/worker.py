@@ -1,10 +1,11 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting, does the research that was asked for, and writes strategies, topics and
-content.
+waiting, does the research that was asked for, writes strategies, topics and
+content, and publishes the posts that are due.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
-When it is not running, all of this simply stays "waiting". Stop it with Ctrl+C.
+When it is not running, all of this simply stays "waiting", but posts miss their
+time. Stop it with Ctrl+C.
 """
 
 import json
@@ -14,13 +15,14 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import storage
+from app import publisher, storage
 from app.database import engine
 from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import (
@@ -58,9 +60,9 @@ logger = logging.getLogger("worker")
 
 
 @contextmanager
-def only_worker():
+def only_worker(job: str = "worker"):
     """True for one worker at a time. MySQL frees the lock if we crash."""
-    name = f"worker:{engine.url.database}"[:64]
+    name = f"{job}:{engine.url.database}"[:64]
     with engine.connect() as connection:
         locked = connection.scalar(select(func.get_lock(name, 0))) == 1
         try:
@@ -459,6 +461,14 @@ def do_waiting_work() -> None:
         time.sleep(pause)
 
 
+def publish_waiting_posts() -> None:
+    """Runs beside the other work, because a post cannot wait for it."""
+    try:
+        publisher.publish_due(engine, only_worker("publisher"))
+    except SQLAlchemyError as error:
+        logger.warning("MySQL problem: %s", type(error).__name__)
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
@@ -468,12 +478,19 @@ def main() -> None:
     scheduler.add_job(
         do_waiting_work,
         "interval",
+        next_run_time=datetime.now(),
         seconds=SECONDS_BETWEEN_CHECKS,
         coalesce=True,
     )
+    scheduler.add_job(
+        publish_waiting_posts,
+        "interval",
+        seconds=SECONDS_BETWEEN_CHECKS,
+        coalesce=True,
+        next_run_time=datetime.now(),
+    )
     logger.info("Worker started. Stop it with Ctrl+C.")
     try:
-        do_waiting_work()
         scheduler.start()
     except KeyboardInterrupt:
         logger.info("Worker stopped.")

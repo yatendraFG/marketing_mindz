@@ -63,7 +63,7 @@ def test_every_other_api_needs_a_login(browser):
         if path in PUBLIC:
             continue
         for method in operations:
-            url = re.sub(r"\{\w+_id\}", "1", path)
+            url = re.sub(r"\{\w+_id\}", "1", path).replace("{platform}", "x")
             assert "{" not in url, f"Add a value for the parameter in {path}"
             assert client.request(method, url).status_code == 401, (method, path)
             checked += 1

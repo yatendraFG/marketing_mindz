@@ -10,6 +10,7 @@ import {
   formatTime,
   PLATFORMS,
 } from './labels.js'
+import { PostActions, PostStatus, PostText } from './Post.jsx'
 import { ReviewHistory } from './Review.jsx'
 import { Badge, ConfirmButton, ErrorMessage, Field, SaveForm } from './ui.jsx'
 
@@ -260,7 +261,10 @@ export default function Content({ content, rules, files, canEdit, onChanged }) {
   const [pending, setPending] = useState(null)
   const isPending = pending?.version === version
   const name = PLATFORMS[content.platform]
-  const open = canEdit && !isBusy(content) && status !== 'rejected'
+  // Content cannot change as long as it has a post.
+  const { post } = content
+  const open = canEdit && !isBusy(content) && status !== 'rejected' && !post
+  const isReady = status === 'approved' && !content.from_older_topic
 
   const change = (action) =>
     run(async () => {
@@ -299,6 +303,7 @@ export default function Content({ content, rules, files, canEdit, onChanged }) {
         <p className="notice">
           The topic was changed after this was written.
           {status === 'approved' &&
+            post?.status !== 'published' &&
             ' The approval does not count any more. Check the text, and send it to review again.'}
         </p>
       )}
@@ -348,6 +353,25 @@ export default function Content({ content, rules, files, canEdit, onChanged }) {
               busy={busy || isPending}
               onChoose={chooseFiles}
             />
+          )}
+          {(post || (isReady && canEdit)) && (
+            <section className="post" aria-label="Publishing">
+              <h3>Publishing</h3>
+              {post && (
+                <>
+                  <p role="status">
+                    <PostStatus post={post} />
+                  </p>
+                  <PostText post={post} />
+                </>
+              )}
+              <PostActions
+                content={content}
+                post={post}
+                day={content.planned_on}
+                onChanged={onChanged}
+              />
+            </section>
           )}
           {open && (
             <Actions

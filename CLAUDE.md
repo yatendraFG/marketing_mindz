@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 8, step 8D)
+Last updated: 2027-01-01 (Stage 9 complete)
 
 ## Product
 
@@ -116,7 +116,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 6 | Topic planner and topic approval | 6, 7 | Done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Done |
 | 8 | Content approval | 11 | Done |
-| 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
+| 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Done |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
 | 11 | Remaining settings, full security and workflow testing | 16 | Not started |
 | 12 | Real AI, then YouTube as the first real platform | 3, 4, 5, 6, 10, 13, 14 | Not started |
@@ -134,7 +134,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 8 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 9 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time on the same database (see "Tests" below).
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -225,8 +225,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   say in words why something cannot be posted. The limit is for the text with call to action and hashtags together.
 - Approving content is in `backend/app/contents.py` too: `submit()` sends a draft to review, and only without `problems`. Every
   decision goes through `decide()` (one or several: all or none; it needs the version of the content and of its topic).
-  Another text or other files make it a draft again. Stage 9 must get its content from `approved_contents()`: an approval counts
-  for one version of the topic only. API: `POST /api/contents/<id>/submit` and `/api/contents/decision` (one, or several to
+  Another text or other files make it a draft again. Publishing must get its content from `approved_contents()` in `approved.py`: an
+  approval counts for one version of the topic only. API: `POST /api/contents/<id>/submit` and `/api/contents/decision` (one, or several to
   approve together). `ToReview` in `Review.jsx` is the list that topics and content share. Table `content_reviews`: who decided what about which version; rows are only added.
 - `backend/app/contents.py`: the rules for making content. `choose_platforms()` only adds platforms without content yet, edits go
   through `open_for_editing()`, and `ask_ai_to_write_again()` first saves the old text with the comment in `content_rewrites`.
@@ -243,6 +243,19 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   cannot be posted (over a limit, missing or wrong files); `warnings` are banned words of the brand guidelines.
 - `backend/app/media.py`: `/api/topics/<id>/media` (upload and list) and `/api/media/<id>/file`. A file that a platform uses cannot be
   removed, so content never changes unnoticed. `uploads.py`: receiving a file, shared with `documents.py`.
+- `backend/app/publishing.py`: what people decide about posts: `schedule()` (now or later), `reschedule()` and `cancel()`. Tables:
+  `social_accounts` (one for each platform) and `posts`. A content has one active post at most (`is_active`, checked by MySQL), and cannot
+  change while it has one. Lock order everywhere: topic, content, post. What the worker runs must never import this file.
+- `backend/app/publisher.py`: posts what is due, every 5 seconds in the worker, beside the other work and with its own MySQL lock.
+  It checks approval, account and files once more. The state `publishing` is saved before the platform is asked, so a crash never causes a
+  second post: `is_uncertain` then asks a person to look. Only `social.NotPosted` with `temporary` is tried again.
+- `backend/app/social.py`: the only place that talks to platforms. `SOCIAL_MODE_DEFAULT=mock` posts nothing; `real` is refused until Stage 12.
+- `backend/app/accounts.py`: `/api/accounts` (all platforms), `/<platform>/connect` and `/disconnect`. `posts_api.py`: `/api/posts` with
+  `group` (attention, upcoming, history), `/api/contents/<id>/post`, `/api/posts/<id>` (`PUT` moves it), `/<id>/cancel`, and
+  `/api/calendar`. Times in requests and answers are in the company's time zone; MySQL has UTC.
+- `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `Calendar.jsx`: month and week,
+  shared by `/topics` and `/calendar` (`usePeriod` in `hooks.js` keeps the view in the address). `/accounts`: social accounts.
+- `docs/PLATFORM_CAPABILITIES.md`: what each platform allows, costs and asks for, with sources. Read it before Stage 12.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -268,7 +281,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 cd frontend
 npm.cmd run dev
 
-# Worker, in a third terminal: reads documents and does research
+# Worker, in a third terminal: reads documents, does the AI work and publishes
 .\venv\Scripts\python.exe backend\worker.py
 
 # Apply database changes
@@ -413,6 +426,21 @@ history; 5D React pages; 5E full workflow test.
 - C7: when the topic changes, the approval does not count for publishing. First the topic is approved again, then the content.
   Its text may go to review again without a change.
 - C8: decide about one, or approve several together.
+
+## Stage 9 rules (built)
+
+The user asked on 2027-01-01 to go on without approval of every step, so these were decided while building and reported.
+
+- A1: one account for each platform. Company Admin and Social Media Manager connect accounts; the Marketing Manager only sees them.
+- A2: only mock accounts for now. Every account and post shows "Mock", and a published mock says that nothing was really posted.
+- A3: Company Admin, Marketing Manager and Social Media Manager schedule, publish and cancel; Viewer only reads.
+- A4: only approved content can be scheduled, at most one year ahead. Content with a post is closed until the post is cancelled.
+- A5: a post that is more than 10 minutes late is never sent, but "Missed"; a person decides (another time, now, or cancel).
+- A6: content is posted once. After that it is closed.
+- A7: after a certain and temporary failure the worker tries up to 3 times. When nobody knows whether it was posted, a person must look.
+- A8: a disconnected account, or an approval that ended (such as a changed topic), makes the post fail with the reason.
+- A9: suspended companies post nothing.
+- The calendar shows posts on their own day, and everything else on the day of its topic, with filters for platform and status.
 
 ## Before going live
 

@@ -6,7 +6,9 @@ import {
   useId,
   useState,
 } from 'react'
+import { useSearchParams } from 'react-router'
 import { api } from './api.js'
+import { addDays, addMonths, isDay, monthStart, weekStart } from './dates.js'
 
 export const AccountContext = createContext(null)
 
@@ -30,9 +32,20 @@ export const canEditTopics = ({ role }) =>
 // EDIT_CONTENT and REVIEW_CONTENT: platforms, content, files and approvals.
 export const canEditContent = canEditTopics
 
+// PUBLISH: schedule, publish and cancel.
+export const canPublish = canEditTopics
+
+// CONNECT_ACCOUNTS: not the Marketing Manager.
+export const canConnectAccounts = ({ role }) =>
+  role === 'company_admin' || role === 'social_media_manager'
+
 // Is the worker still busy with this research, strategy, topic or content?
 export const isBusy = (row) =>
   ['waiting', 'running', 'writing'].includes(row?.status)
+
+// A post that the worker can finish at any moment.
+export const isBusyPost = (post) =>
+  ['scheduled', 'publishing'].includes(post?.status)
 
 // Loads data for a page. Call reload() after changing something.
 export function useLoad(path) {
@@ -93,4 +106,17 @@ export function useAction() {
   }
 
   return { ...state, run }
+}
+
+// The address keeps the view and the day. show(day, isWeek) opens another one.
+export function usePeriod(today) {
+  const [parameters, setParameters] = useSearchParams()
+  const isWeek = parameters.get('view') === 'week'
+  const wanted = parameters.get('day')
+  const day = wanted && isDay(wanted) ? wanted : today
+  const start = isWeek ? weekStart(day) : monthStart(day)
+  const end = isWeek ? addDays(start, 6) : addDays(addMonths(start, 1), -1)
+  const show = (nextDay, week = isWeek) =>
+    setParameters({ view: week ? 'week' : 'month', day: nextDay })
+  return { day, start, end, isWeek, show }
 }

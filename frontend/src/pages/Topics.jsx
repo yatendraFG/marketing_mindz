@@ -1,26 +1,15 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '../api.js'
-import {
-  addDays,
-  addMonths,
-  daysFrom,
-  formatDate,
-  formatLongDay,
-  formatMonth,
-  formatWeekday,
-  isDay,
-  monthStart,
-  weekday,
-  weekStart,
-} from '../dates.js'
+import { Calendar, CalendarBar } from '../Calendar.jsx'
+import { formatDate, formatMonth } from '../dates.js'
 import {
   canEditTopics,
   isBusy,
   useAccount,
   useAction,
   useLoad,
+  usePeriod,
   usePolling,
 } from '../hooks.js'
 import {
@@ -106,51 +95,11 @@ function LastPlan({ plan }) {
   )
 }
 
-// A month or a week. On a phone, days without topics are left out.
-function Calendar({ days, topics, today }) {
-  return (
-    <ol className="calendar" aria-label="Calendar">
-      {days.map((day, index) => {
-        const own = topics.filter((topic) => topic.planned_on === day)
-        const classes = [own.length === 0 && 'empty', day === today && 'today']
-        return (
-          <li
-            key={day}
-            className={classes.filter(Boolean).join(' ')}
-            style={index === 0 ? { gridColumnStart: weekday(day) } : undefined}
-          >
-            <time dateTime={day} aria-label={formatLongDay(day)}>
-              <span className="muted">{formatWeekday(day)}</span>{' '}
-              {Number(day.slice(8))}
-            </time>
-            {own.map((topic) => (
-              <Link
-                key={topic.id}
-                className={`topic ${topicColour(topic.status)}`}
-                to={`/topics/${topic.id}`}
-              >
-                {topic.title}
-                <small>
-                  {TOPIC_KINDS[topic.kind]}, {TOPIC_STATUS[topic.status]}
-                </small>
-              </Link>
-            ))}
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 function Planner({ planning, canEdit, required }) {
   const { today, months, strategy_id } = planning
-  const [parameters, setParameters] = useSearchParams()
   const [adding, setAdding] = useState(false)
-  const isWeek = parameters.get('view') === 'week'
-  const wanted = parameters.get('day')
-  const day = wanted && isDay(wanted) ? wanted : today
-  const start = isWeek ? weekStart(day) : monthStart(day)
-  const end = isWeek ? addDays(start, 6) : addDays(addMonths(start, 1), -1)
+  const period = usePeriod(today)
+  const { start, end, show } = period
 
   const plans = useLoad('/topics/plans?limit=1')
   const topics = useLoad(`/topics?start=${start}&end=${end}`)
@@ -159,11 +108,6 @@ function Planner({ planning, canEdit, required }) {
   usePolling(Boolean(plans.error) || isBusy(plan), plans.reload)
   usePolling(Boolean(topics.error) || topics.data?.some(isBusy), reload)
   useEffect(() => reload(), [plan?.status, reload]) // when the AI has finished
-
-  const show = (nextDay, week = isWeek) =>
-    setParameters({ view: week ? 'week' : 'month', day: nextDay })
-  const move = (count) =>
-    show(isWeek ? addDays(start, 7 * count) : addMonths(start, count))
 
   const shown = (topics.data || []).filter(
     ({ planned_on }) => planned_on >= start && planned_on <= end,
@@ -187,45 +131,7 @@ function Planner({ planning, canEdit, required }) {
         />
       )}
       <LastPlan plan={plan} />
-      <div className="bar calendar-bar">
-        <h2>
-          {isWeek
-            ? `${formatDate(start)} to ${formatDate(end)}`
-            : formatMonth(start)}
-        </h2>
-        <div className="row">
-          <button
-            type="button"
-            className="icon"
-            aria-label={isWeek ? 'Previous week' : 'Previous month'}
-            onClick={() => move(-1)}
-          >
-            <ChevronLeft />
-          </button>
-          <button
-            type="button"
-            className="icon"
-            aria-label={isWeek ? 'Next week' : 'Next month'}
-            onClick={() => move(1)}
-          >
-            <ChevronRight />
-          </button>
-          <button
-            type="button"
-            aria-pressed={!isWeek}
-            onClick={() => show(day, false)}
-          >
-            Month
-          </button>
-          <button
-            type="button"
-            aria-pressed={isWeek}
-            onClick={() => show(day, true)}
-          >
-            Week
-          </button>
-        </div>
-      </div>
+      <CalendarBar period={period} />
       {shown.some((topic) => topic.is_sample) && (
         <p className="notice">
           <Badge kind="sample">Sample</Badge>
@@ -238,7 +144,18 @@ function Planner({ planning, canEdit, required }) {
           Some of these topics were made from an older strategy.
         </p>
       )}
-      <Calendar days={daysFrom(start, end)} topics={shown} today={today} />
+      <Calendar
+        period={period}
+        today={today}
+        entries={shown.map((topic) => ({
+          key: topic.id,
+          day: topic.planned_on,
+          to: `/topics/${topic.id}`,
+          colour: topicColour(topic.status),
+          title: topic.title,
+          note: `${TOPIC_KINDS[topic.kind]}, ${TOPIC_STATUS[topic.status]}`,
+        }))}
+      />
       {topics.data && shown.length === 0 && (
         <p className="muted">No topics here yet.</p>
       )}

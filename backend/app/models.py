@@ -180,6 +180,21 @@ class MediaKind(enum.StrEnum):
     MP4 = "mp4"
 
 
+class AccountStatus(enum.StrEnum):
+    CONNECTED = "connected"
+    DISCONNECTED = "disconnected"
+
+
+class PostStatus(enum.StrEnum):
+    # publishing.py and publisher.py decide what may follow what.
+    SCHEDULED = "scheduled"
+    PUBLISHING = "publishing"  # the platform is being asked right now
+    PUBLISHED = "published"
+    FAILED = "failed"
+    MISSED = "missed"  # the worker was not running in time
+    CANCELLED = "cancelled"
+
+
 class UtcDateTime(TypeDecorator):
     """Stores times in UTC. MySQL keeps no time zone, so it is added back on reading."""
 
@@ -824,3 +839,57 @@ class ContentMedia(CompanyOwned, Base):
     media_id: Mapped[int] = mapped_column(
         ForeignKey("media.id", ondelete="CASCADE"), index=True
     )
+
+
+class SocialAccount(Versioned, CompanyOwned, Base):
+    """The company's account on one platform. Stays when it is disconnected."""
+
+    __tablename__ = "social_accounts"
+    __table_args__ = (UniqueConstraint("company_id", "platform"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    platform: Mapped[Platform] = mapped_column(_enum(Platform, "platform"))
+    name: Mapped[str] = mapped_column(String(200))
+    is_mock: Mapped[bool] = mapped_column()  # True: this account does not exist
+    status: Mapped[AccountStatus] = mapped_column(_enum(AccountStatus, "status"))
+    connected_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Post(Versioned, CompanyOwned, Base):
+    """Content that a person wants to post at one moment, and what became of it."""
+
+    __tablename__ = "posts"
+    __table_args__ = (
+        # Only one that was not cancelled, because MySQL allows several NULLs.
+        # So the same content is never posted twice.
+        UniqueConstraint("content_id", "is_active"),
+        CheckConstraint("(status = 'cancelled') = (is_active IS NULL)", "active"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content_id: Mapped[int] = mapped_column(ForeignKey("contents.id"))
+    content_version: Mapped[int] = mapped_column()  # only this one was approved
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("social_accounts.id"), index=True
+    )
+    is_mock: Mapped[bool] = mapped_column()  # True: nothing is really posted
+    is_active: Mapped[bool | None] = mapped_column(default=True)
+    status: Mapped[PostStatus] = mapped_column(
+        _enum(PostStatus, "status"), default=PostStatus.SCHEDULED, index=True
+    )
+    scheduled_at: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
+    tries: Mapped[int] = mapped_column(default=0)
+    next_try_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # Why it did not work, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    # True: nobody knows whether it was posted.
+    is_uncertain: Mapped[bool] = mapped_column(default=False)
+    # What was posted. Empty before the first try.
+    title: Mapped[str | None] = mapped_column(String(500))
+    text: Mapped[str | None] = mapped_column(Text)
+    files: Mapped[list[str]] = mapped_column(JSON, default=list)  # their names
+    url: Mapped[str | None] = mapped_column(String(500))  # empty for a mock
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

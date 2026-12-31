@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm.exc import StaleDataError
 
 from app import (
+    accounts,
     audit_api,
     auth,
     companies,
@@ -18,6 +19,7 @@ from app import (
     knowledge,
     media,
     passwords,
+    posts_api,
     profile,
     research,
     strategies_api,
@@ -74,6 +76,8 @@ for module in (
     topics_api,
     contents_api,
     media,
+    accounts,
+    posts_api,
 ):
     api.include_router(module.router)
 app.include_router(api)

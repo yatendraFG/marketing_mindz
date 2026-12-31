@@ -11,6 +11,7 @@ import {
   useAccount,
   useAction,
   useLoad,
+  isBusyPost,
   usePolling,
 } from '../hooks.js'
 import { formatSize, PLATFORMS } from '../labels.js'
@@ -134,7 +135,7 @@ function TopicContentOf({ id }) {
   const media = useLoad(`/topics/${id}/media`)
   const platforms = useLoad('/platforms')
   usePolling(
-    Boolean(contents.error) || Boolean(contents.data?.some(isBusy)),
+    Boolean(contents.error) || Boolean(contents.data?.some((c) => isBusy(c) || isBusyPost(c.post))),
     contents.reload,
   )
   const loads = [topic, contents, media, platforms]

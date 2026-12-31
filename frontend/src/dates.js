@@ -39,3 +39,11 @@ export const formatDate = format({ dateStyle: 'medium' })
 export const formatMonth = format({ month: 'long', year: 'numeric' })
 export const formatWeekday = format({ weekday: 'short' })
 export const formatLongDay = format({ dateStyle: 'full' })
+
+// A moment in the company's time zone, such as "2027-02-01T10:00:00".
+export const formatLocalTime = (text) =>
+  new Date(`${text}Z`).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  })

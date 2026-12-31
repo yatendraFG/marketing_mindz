@@ -1,6 +1,8 @@
 """Shapes of the data that the API accepts and returns."""
 
+import enum
 from datetime import date, datetime
+from datetime import time as Clock
 from typing import Annotated, ClassVar, Literal, Self
 from zoneinfo import available_timezones
 
@@ -11,6 +13,7 @@ from pydantic import (
     EmailStr,
     Field,
     HttpUrl,
+    NaiveDatetime,
     StringConstraints,
     TypeAdapter,
     ValidationError,
@@ -25,6 +28,7 @@ from app.models import (
     FindingCategory,
     MediaKind,
     Platform,
+    PostStatus,
     ProductKind,
     ResearchPeriod,
     ResearchStatus,
@@ -72,6 +76,7 @@ class CompanyInfo(BaseModel):
 
     id: int
     name: str
+    time_zone: str
 
 
 class AccountInfo(BaseModel):
@@ -709,6 +714,41 @@ class PlatformInfo(BaseModel):
     needs_media: bool
 
 
+class PostInfo(BaseModel):
+    COLUMNS: ClassVar = (
+        "id",
+        "version",
+        "content_id",
+        "status",
+        "is_mock",
+        "error",
+        "is_uncertain",
+        "title",
+        "text",
+        "files",
+        "url",
+    )
+
+    id: int
+    version: int
+    content_id: int
+    topic_id: int
+    topic_title: str
+    platform: Platform
+    account_name: str
+    status: PostStatus
+    is_mock: bool  # nothing is really posted
+    local_time: datetime  # in the company's time zone, without naming it
+    published_local: datetime | None
+    error: str | None
+    is_uncertain: bool  # nobody knows whether it was posted
+    title: str | None  # what was posted
+    text: str | None
+    files: list[str]
+    url: str | None
+    requested_by: str
+
+
 class PlatformChoice(BaseModel):
     version: int  # of the topic
     platforms: Annotated[list[Platform], Field(min_length=1, max_length=6)]
@@ -716,6 +756,11 @@ class PlatformChoice(BaseModel):
 
 class ContentVersion(BaseModel):
     version: int
+
+
+class PostRequest(ContentVersion):
+    # In the company's time zone, such as 2027-02-01T10:00. Empty means now.
+    at: NaiveDatetime | None = None
 
 
 class ContentUpdate(ContentTexts, ContentVersion):
@@ -782,6 +827,7 @@ class ContentInfo(ContentTexts):
     from_older_topic: bool
     is_decided: bool  # it cannot be taken away any more
     requested_changes: str | None  # as long as they are still open
+    post: PostInfo | None  # unless it was cancelled
     length: int  # as the platform counts it
     media_ids: list[int]
     problems: list[str]  # why it cannot be posted as it is
@@ -821,6 +867,47 @@ class MediaInfo(BaseModel):
     size: int
     uploaded_by: str
     created_at: datetime
+
+
+# Social accounts and the calendar
+
+
+class SocialAccountConnect(BaseModel):
+    name: Name
+
+
+class SocialAccountInfo(BaseModel):
+    """Everything is empty for a platform that never had an account."""
+
+    platform: Platform
+    version: int = 0
+    name: str | None = None
+    is_mock: bool = False
+    is_connected: bool = False
+    connected_by: str | None = None
+    connected_at: datetime | None = None
+    scheduled_posts: int = 0
+
+
+class CalendarState(enum.StrEnum):
+    PLANNED = "planned"  # a topic, or content that is not in review yet
+    IN_REVIEW = "in_review"
+    APPROVED = "approved"
+    SCHEDULED = "scheduled"
+    PUBLISHED = "published"
+    ATTENTION = "attention"  # posting failed, or its time was missed
+    REJECTED = "rejected"
+
+
+class CalendarItem(BaseModel):
+    day: date
+    time: Clock | None  # only once it has a post
+    topic_id: int
+    title: str
+    platform: Platform | None  # empty: no platform was chosen yet
+    state: CalendarState
+    is_sample: bool
+    is_mock: bool
 
 
 # Company settings

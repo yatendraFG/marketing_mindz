@@ -17,13 +17,20 @@ import {
   useLoad,
   usePolling,
 } from '../hooks.js'
-import { CONTENT_STATUS, contentColour, PLATFORMS } from '../labels.js'
+import {
+  CONTENT_STATUS,
+  contentColour,
+  PLATFORMS,
+  POST_STATUS,
+  postColour,
+} from '../labels.js'
 import { ToReview } from '../Review.jsx'
 import { TopicStatus } from '../Topic.jsx'
 import { Badge, ErrorMessage, Page } from '../ui.jsx'
 
 function state(content) {
-  const { status, from_older_topic: isOld } = content
+  const { status, from_older_topic: isOld, post } = content
+  if (post) return [postColour(post.status), POST_STATUS[post.status]]
   if (status === 'approved' && isOld) return ['bad', 'Needs a new approval']
   if (content.problems.length > 0 && status !== 'rejected') {
     return ['bad', 'Has problems']

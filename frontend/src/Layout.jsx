@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Briefcase,
   Building2,
+  CalendarClock,
   CalendarDays,
   FileText,
   House,
@@ -11,7 +12,9 @@ import {
   PenLine,
   ScrollText,
   Search,
+  Send,
   Settings,
+  Share2,
   Swords,
   Target,
   TrendingUp,
@@ -53,6 +56,14 @@ function menuFor({ company, role, user }) {
         ['/strategies', 'Strategy', Target],
         ['/topics', 'Topics', CalendarDays],
         ['/content', 'Content', PenLine],
+      ],
+    },
+    company && {
+      title: 'Publishing',
+      pages: [
+        ['/calendar', 'Calendar', CalendarClock],
+        ['/publishing', 'Publishing', Send],
+        ['/accounts', 'Social accounts', Share2],
       ],
     },
     role === 'company_admin' && {

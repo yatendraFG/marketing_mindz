@@ -11,6 +11,7 @@ import {
 import { api } from './api.js'
 import { AccountContext, useAccount } from './hooks.js'
 import Layout from './Layout.jsx'
+import Accounts from './pages/Accounts.jsx'
 import AcceptInvitation from './pages/AcceptInvitation.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import BrandGuidelines from './pages/BrandGuidelines.jsx'
@@ -26,9 +27,11 @@ import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import MarketResearch from './pages/MarketResearch.jsx'
 import MyAccount from './pages/MyAccount.jsx'
+import Publishing from './pages/Publishing.jsx'
 import Register from './pages/Register.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Search from './pages/Search.jsx'
+import SocialCalendar from './pages/SocialCalendar.jsx'
 import Status from './pages/Status.jsx'
 import Strategies from './pages/Strategies.jsx'
 import StrategyPage from './pages/StrategyPage.jsx'
@@ -146,6 +149,9 @@ const router = createBrowserRouter(
             <Route path="/topics/:id" element={<TopicPage />} />
             <Route path="/content/:id" element={<TopicContent />} />
             <Route path="/content" element={<Contents />} />
+            <Route path="/calendar" element={<SocialCalendar />} />
+            <Route path="/publishing" element={<Publishing />} />
+            <Route path="/accounts" element={<Accounts />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

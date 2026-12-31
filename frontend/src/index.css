@@ -832,6 +832,38 @@ tbody tr {
   margin-top: 1rem;
 }
 
+/* Publishing */
+
+.post {
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.post h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.list li > .text > .bar {
+  flex-wrap: wrap;
+}
+
+.list li > .text:has(> .bar) {
+  flex: 1;
+}
+
+.list li > .text > .bar ~ :is(.row, .message, .notice, details) {
+  margin-top: 0.6rem;
+}
+
+.list li .text p,
+.list li .text details {
+  overflow-wrap: anywhere;
+}
+
 .choices li {
   justify-content: flex-start;
 }

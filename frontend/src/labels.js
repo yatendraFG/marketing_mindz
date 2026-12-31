@@ -161,6 +161,43 @@ const CONTENT_COLOURS = {
 }
 export const contentColour = (status) => CONTENT_COLOURS[status] || 'neutral'
 
+export const POST_STATUS = {
+  scheduled: 'Scheduled',
+  publishing: 'Being published…',
+  published: 'Published',
+  failed: 'Did not work',
+  missed: 'Missed',
+  cancelled: 'Cancelled',
+}
+
+const POST_COLOURS = {
+  scheduled: 'busy',
+  publishing: 'busy',
+  published: 'good',
+  failed: 'bad',
+  missed: 'bad',
+}
+export const postColour = (status) => POST_COLOURS[status] || 'neutral'
+
+export const CALENDAR_STATES = {
+  planned: 'Planned',
+  in_review: 'In review',
+  approved: 'Approved',
+  scheduled: 'Scheduled',
+  published: 'Published',
+  attention: 'Needs a decision',
+  rejected: 'Rejected',
+}
+
+const CALENDAR_COLOURS = {
+  approved: 'good',
+  scheduled: 'busy',
+  published: 'good',
+  attention: 'bad',
+  rejected: 'bad',
+}
+export const calendarColour = (state) => CALENDAR_COLOURS[state] || 'neutral'
+
 export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }
 
 export const TOPIC_KINDS = {
@@ -286,6 +323,15 @@ const ACTIONS = {
   content_edited: 'Changed content',
   content_removed: 'Took away a platform',
   content_submitted: 'Sent content to review',
+  account_connected: 'Connected a social account',
+  account_disconnected: 'Disconnected a social account',
+  post_requested: 'Asked to publish now',
+  post_scheduled: 'Scheduled a post',
+  post_rescheduled: 'Scheduled a post again',
+  post_cancelled: 'Cancelled a post',
+  post_published: 'Published',
+  post_failed: 'Publishing did not work',
+  post_missed: 'Missed the time of a post',
   content_approved: 'Approved content',
   content_rejected: 'Rejected content',
   content_revision_requested: 'Asked for changes to content',

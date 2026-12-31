@@ -23,10 +23,14 @@ class Week(NamedTuple):
     topics: int  # how many are wanted
 
 
+def company_zone(db: CompanySession) -> ZoneInfo:
+    name = db.scalar(select(Company.time_zone).where(Company.id == db.company_id))
+    return ZoneInfo(name)
+
+
 def company_today(db: CompanySession) -> date:
     """Today, where the company is."""
-    zone = db.scalar(select(Company.time_zone).where(Company.id == db.company_id))
-    return datetime.now(ZoneInfo(zone)).date()
+    return datetime.now(company_zone(db)).date()
 
 
 def next_month(month: date) -> date:

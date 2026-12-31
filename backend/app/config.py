@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # "mock" is free and gives sample answers. See ai.py.
     ai_mode: Literal["mock", "anthropic"] = "mock"
 
+    # "mock" posts nothing anywhere. See social.py.
+    social_mode_default: Literal["mock", "real"] = "mock"
+
     db_host: str = "localhost"
     db_port: int = 3306
     db_name: str

@@ -12,20 +12,22 @@ import subprocess
 import sys
 import time
 import urllib.request
-from datetime import date, timedelta
+from contextlib import nullcontext
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
 from playwright.sync_api import expect, sync_playwright
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 import manage
 import worker
-from app import content_flow, research_flow, strategy_flow, topic_flow
+from app import content_flow, publisher, research_flow, strategy_flow, topic_flow
+from app.approved import approved_contents
 from app.config import settings
-from app.contents import approved_contents
-from app.models import Company
+from app.models import Company, Post, utc_now
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
@@ -530,6 +532,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
         pages += ["Market research", "Competitors", "Strategy", "Topics", "Content"]
+        pages += ["Calendar", "Publishing", "Social accounts"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -1913,6 +1916,153 @@ def test_content_approval_pages(new_page, work):
     expect(linkedin.get_by_role("button")).to_have_count(0)
 
 
+def approve_content(page, work, topic, platforms):
+    """Lets the AI write content for a topic, and approves all of it."""
+    url = f"/topics/{topic['id']}/contents"
+    body = {"version": topic["version"] + 1, "platforms": platforms}
+    assert call(page, "POST", url, body)["status"] == 202
+    work()
+    for content in json.loads(call(page, "GET", url)["text"]):
+        body = {"version": content["version"]}
+        sent = call(page, "POST", f"/contents/{content['id']}/submit", body)
+        assert sent["status"] == 200, sent
+    written = json.loads(call(page, "GET", url)["text"])
+    keys = ("id", "version", "topic_version")
+    chosen = [{key: content[key] for key in keys} for content in written]
+    body = {"contents": chosen, "action": "approved"}
+    done = call(page, "POST", "/contents/decision", body)
+    assert done["status"] == 200, done
+    now = json.loads(call(page, "GET", url)["text"])
+    return {content["platform"]: content for content in now}
+
+
+def make_late(test_engine, content_id):
+    """As if the worker had not been running for the last 20 minutes."""
+    time_before = utc_now() - timedelta(minutes=20)
+    with test_engine.begin() as connection:
+        late = update(Post).where(Post.content_id == content_id, Post.is_active)
+        assert connection.execute(late.values(scheduled_at=time_before)).rowcount == 1
+
+
+def test_publishing_pages(new_page, work, test_engine):
+    admin, manager, viewer = new_page(), new_page(), new_page()
+    register(admin, "Posting Bakery", "admin@posting.example")
+    invite(admin, manager, "manager@posting.example", "marketing_manager")
+    invite(admin, viewer, "viewer@posting.example", "viewer")
+    fill_in_profile(admin)
+    approve_strategy(admin, work)
+    topic = approve_topic(admin)
+    made = approve_content(admin, work, topic, ["linkedin", "facebook", "x"])
+
+    def publish():
+        publisher.publish_due(test_engine, nullcontext(True))
+
+    # 1. Accounts. The Marketing Manager sees them, but cannot connect one.
+    open_from_menu(admin, "Social accounts")
+    platforms = admin.get_by_role("list", name="Platforms").get_by_role("listitem")
+    expect(platforms).to_have_count(6)
+    for name in ("LinkedIn", "Facebook"):
+        row = platforms.filter(has_text=name)
+        expect(row.get_by_role("status")).to_contain_text("Not connected")
+        row.get_by_role("button", name="Connect").click()
+        row.get_by_label("Name of the mock account").fill("Bakery Page")
+        row.get_by_role("button", name="Save").click()
+        expect(row.get_by_role("status")).to_contain_text("Mock Connected")
+    manager.goto("/accounts")
+    expect(manager.get_by_text("Bakery Page")).to_have_count(2)
+    expect(manager.get_by_role("main").get_by_role("button")).to_have_count(0)
+
+    # 2. Without an account nothing can be planned.
+    page_url = f"/content/{topic['id']}"
+    manager.goto(page_url)
+    linkedin, facebook, x = (
+        manager.get_by_role("region", name=name, exact=True)
+        for name in ("LinkedIn", "Facebook", "X")
+    )
+    x.get_by_role("button", name="Publish now").click()
+    x.get_by_role("button", name="Yes").click()
+    expect(x.get_by_role("alert")).to_contain_text("Connect an account for X")
+
+    # 3. Planned content is closed for editing, until the post is cancelled.
+    linkedin.get_by_role("button", name="Schedule").click()
+    at = linkedin.get_by_label("Day and time")
+    expect(at).to_have_value(f"{topic['planned_on']}T10:00")
+    at.fill(f"{topic['planned_on']}T18:30")
+    linkedin.get_by_role("button", name="Schedule").click()
+    post = linkedin.get_by_role("region", name="Publishing")
+    expect(post.get_by_role("status")).to_contain_text("Scheduled")
+    expect(linkedin.get_by_role("button", name="Edit")).to_have_count(0)
+
+    # 4. The list of posts: another time, and cancel.
+    open_from_menu(manager, "Publishing")
+    planned = manager.get_by_role("region", name="Planned")
+    expect(planned.get_by_role("listitem")).to_have_count(1)
+    planned.get_by_role("button", name="Another time").click()
+    planned.get_by_label("Day and time").fill(f"{topic['planned_on']}T09:15")
+    planned.get_by_role("button", name="Schedule").click()
+    expect(planned.get_by_role("button", name="Another time")).to_be_visible()
+    calendar = manager.get_by_role("list", name="Calendar")
+    manager.goto(f"/calendar?day={topic['planned_on']}")
+    expect(calendar.get_by_role("link")).to_have_count(3)
+    expect(calendar).to_contain_text("09:15, LinkedIn, Scheduled (mock)")
+    manager.get_by_label("Status").select_option("approved")
+    expect(calendar.get_by_role("link")).to_have_count(2)
+    manager.get_by_label("Platform").select_option("linkedin")
+    expect(calendar.get_by_role("link")).to_have_count(0)
+    expect(manager.get_by_text("Nothing with this filter.")).to_be_visible()
+    manager.get_by_label("Status").select_option("")
+    manager.get_by_role("button", name="Week").click()
+    expect(calendar.get_by_role("link")).to_have_count(1)
+    manager.goto("/publishing")
+    planned.get_by_role("button", name="Cancel post").click()
+    planned.get_by_role("button", name="Yes").click()
+    history = manager.get_by_role("region", name="History")
+    expect(history.get_by_role("listitem")).to_contain_text("Cancelled")
+    expect(planned.get_by_role("listitem")).to_have_count(0)
+
+    # 5. Publish now. The page says clearly that it was only a mock.
+    manager.goto(page_url)
+    expect(linkedin.get_by_role("button", name="Edit")).to_be_visible()
+    linkedin.get_by_role("button", name="Publish now").click()
+    linkedin.get_by_role("button", name="Yes").click()
+    expect(post.get_by_role("status")).to_contain_text("Scheduled")
+    publish()
+    expect(post.get_by_role("status")).to_contain_text("Mock Published")
+    expect(post).to_contain_text("nothing was really posted")
+    expect(linkedin.get_by_role("button")).to_have_count(0)
+
+    # 6. A post that is too late is not sent. A person decides about it.
+    content = made["facebook"]
+    body = {"version": content["version"], "at": f"{topic['planned_on']}T10:00"}
+    sent = call(manager, "POST", f"/contents/{content['id']}/post", body)
+    assert sent["status"] == 201, sent
+    make_late(test_engine, content["id"])
+    publish()
+    manager.goto("/publishing")
+    attention = manager.get_by_role("region", name="Needs your decision")
+    expect(attention.get_by_role("status")).to_contain_text("Missed")
+    expect(attention).to_contain_text("The worker was not running")
+    viewer.goto("/publishing")
+    expect(viewer.get_by_text("The worker was not running")).to_be_visible()
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    attention.get_by_role("button", name="Try again now").click()
+    attention.get_by_role("button", name="Yes").click()
+    expect(attention).to_have_count(0)
+    publish()
+    expect(history.get_by_role("listitem")).to_have_count(3)
+    expect(facebook).to_have_count(0)
+    manager.goto(f"/content?day={topic['planned_on']}")
+    expect(manager.get_by_text("Facebook: Published")).to_be_visible()
+
+    # 7. Disconnecting asks first.
+    admin.reload()
+    row = platforms.filter(has_text="LinkedIn")
+    row.get_by_role("button", name="Disconnect").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(row.get_by_role("status")).to_contain_text("Not connected")
+    expect(row.get_by_role("button", name="Connect again")).to_be_visible()
+
+
 def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
     # 1. Two companies. The first has one person for every role.
     admin, rival, owner = new_page(), new_page(), new_page()
@@ -2723,6 +2873,202 @@ def test_stage_8_from_start_to_end(new_page, test_engine, start_worker):
     assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
 
 
+def test_stage_9_from_start_to_end(new_page, test_engine, start_worker):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Kappa Bakery", "admin@stage9-bakery.example")
+    register(rival, "Sigma Motors", "admin@stage9-motors.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@stage9-bakery.example", role)
+    manager, social = people["marketing_manager"], people["social_media_manager"]
+    viewer = people["viewer"]
+
+    def read(page, path):
+        answer = call(page, "GET", path)
+        assert answer["status"] == 200, answer
+        return json.loads(answer["text"])
+
+    def wait_for(check):
+        """Waits until the real worker has done something."""
+        for _ in range(180):
+            if done := check():
+                return done
+            time.sleep(1)
+        raise AssertionError("The worker did not finish.")
+
+    def work():
+        def is_finished():
+            month = next_month_of(manager)
+            paths = ("/research/market", "/strategies")
+            paths += (f"/contents?start={month}&end={month}",)
+            states = {row["status"] for path in paths for row in read(manager, path)}
+            assert "failed" not in states
+            return not {"waiting", "running", "writing"} & states
+
+        wait_for(is_finished)
+
+    def post_of(content, *states):
+        """Its post, as soon as it has one of these states."""
+
+        def find():
+            post = read(viewer, f"/contents/{content['id']}")["post"]
+            return post if post and post["status"] in states else None
+
+        return wait_for(find)
+
+    # 2. The Social Media Manager connects accounts. The Marketing Manager cannot.
+    start_worker()
+    name = {"name": "Kappa Page"}
+    platforms = ["linkedin", "facebook", "x"]
+    for platform in platforms:
+        path = f"/accounts/{platform}/connect"
+        assert call(manager, "POST", path, name)["status"] == 403
+        assert call(social, "POST", path, name)["status"] == 200
+
+    # 3. Only approved content can be posted.
+    fill_in_profile(manager)
+    approve_strategy(manager, work)
+    draft_topic = approve_topic(manager, title="Only a draft")
+    body = {"version": draft_topic["version"] + 1, "platforms": ["x"]}
+    path = f"/topics/{draft_topic['id']}/contents"
+    assert call(social, "POST", path, body)["status"] == 202
+    work()
+    [draft] = read(social, path)
+    refused = call(
+        social, "POST", f"/contents/{draft['id']}/post", {"version": draft["version"]}
+    )
+    assert refused["status"] == 409 and "Approve it first" in refused["text"]
+    topic = approve_topic(manager, title="Diwali sweets")
+    made = approve_content(manager, work, topic, platforms)
+    linkedin, facebook, x = (made[platform] for platform in platforms)
+
+    def schedule(page, content, at=None):
+        body = {"version": content["version"], "at": at}
+        return call(page, "POST", f"/contents/{content['id']}/post", body)
+
+    # 4. The real worker posts at the right time, not before, and only once.
+    zone = ZoneInfo("Asia/Kolkata")  # the time zone of a new company
+    at = (datetime.now(zone) + timedelta(seconds=12)).replace(microsecond=0)
+    answer = schedule(social, linkedin, at.replace(tzinfo=None).isoformat())
+    assert answer["status"] == 201, answer
+    assert schedule(manager, linkedin)["status"] == 409  # planned already
+    done = post_of(linkedin, "published")
+    assert (done["is_mock"], done["url"]) == (True, None)
+    published = datetime.fromisoformat(done["published_local"])
+    assert at.replace(tzinfo=None) <= published
+    assert published < at.replace(tzinfo=None) + timedelta(seconds=60)
+    assert linkedin["caption"] in done["text"]
+    # Published content is closed.
+    for change in (
+        ("PUT", f"/contents/{linkedin['id']}", {"version": linkedin["version"]}),
+        ("POST", f"/contents/{linkedin['id']}/post", {"version": linkedin["version"]}),
+        ("POST", f"/posts/{done['id']}/cancel", {"version": done["version"]}),
+    ):
+        assert call(manager, *change)["status"] == 409, change
+
+    # 5. Without its account a post fails, and says why. Then a person tries again.
+    [account] = [a for a in read(social, "/accounts") if a["platform"] == "facebook"]
+    assert schedule(social, facebook, f"{topic['planned_on']}T10:00")["status"] == 201
+    body = {"version": account["version"]}
+    assert call(social, "POST", "/accounts/facebook/disconnect", body)["status"] == 200
+    planned = post_of(facebook, "scheduled")
+    social.goto("/publishing")
+    row = social.get_by_role("listitem", name="Diwali sweets, Facebook")
+    row.get_by_role("button", name="Publish now").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(row.get_by_role("alert")).to_contain_text("Connect an account")
+    with test_engine.begin() as connection:  # its time has come
+        due = update(Post).where(Post.id == planned["id"])
+        connection.execute(due.values(scheduled_at=utc_now()))
+    post_of(facebook, "failed")
+    attention = social.get_by_role("region", name="Needs your decision")
+    expect(attention).to_contain_text("The account is not connected any more")
+    assert call(admin, "POST", "/accounts/facebook/connect", name)["status"] == 200
+    row.get_by_role("button", name="Try again now").click()
+    row.get_by_role("button", name="Yes").click()
+    history = social.get_by_role("region", name="History")
+    expect(history).to_contain_text("Diwali sweets, Facebook", timeout=60_000)
+
+    # 6. Missed: the worker did not run in time, so nothing is sent.
+    assert schedule(manager, x, f"{topic['planned_on']}T10:00")["status"] == 201
+    make_late(test_engine, x["id"])
+    missed = post_of(x, "missed")
+    assert missed["text"] is None and missed["published_local"] is None
+
+    # 7. A changed topic ends the approval, also for what is planned already.
+    later = {"version": missed["version"], "at": f"{topic['planned_on']}T11:00"}
+    moved = call(manager, "PUT", f"/posts/{missed['id']}", later)
+    assert moved["status"] == 200, moved
+    topic_url = f"/topics/{topic['id']}"
+    now = read(manager, topic_url)
+    fields = ("version", "planned_on", "kind", "title", "text", "reasoning")
+    text = {name: now[name] for name in fields} | {"text": "Only sugar-free sweets"}
+    assert call(manager, "PUT", topic_url, text)["status"] == 200
+    with test_engine.begin() as connection:
+        due = update(Post).where(Post.id == missed["id"])
+        connection.execute(due.values(scheduled_at=utc_now()))
+    failed = post_of(x, "failed")
+    assert "approval does not count" in failed["error"]
+    again = {"version": failed["version"], "at": None}
+    assert call(manager, "PUT", f"/posts/{failed['id']}", again)["status"] == 409
+
+    # 8. The Viewer only reads. The other company sees and changes nothing.
+    month = topic["planned_on"]
+    calendar = f"/calendar?start={month}&end={month}"
+    before = read(viewer, "/posts?group=history"), read(viewer, "/posts?group=attention")
+    changes = [
+        ("POST", f"/contents/{x['id']}/post", {"version": x["version"]}),
+        ("PUT", f"/posts/{failed['id']}", again),
+        ("POST", f"/posts/{failed['id']}/cancel", {"version": failed["version"]}),
+    ]
+    for change in changes:
+        assert call(viewer, *change)["status"] == 403, change
+        assert call(rival, *change)["status"] == 404, change
+    account = ("POST", "/accounts/x/disconnect", {"version": 1})
+    assert call(viewer, *account)["status"] == 403
+    assert call(rival, *account)["status"] == 404
+    for group in ("attention", "upcoming", "history"):
+        assert read(rival, f"/posts?group={group}") == []
+    assert read(rival, calendar) == []
+    assert not any(row["is_connected"] for row in read(rival, "/accounts"))
+    assert "Kappa" not in call(rival, "GET", "/accounts")["text"]
+
+    # 9. The Super Admin has no access at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage9.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage9.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    reads = ("/accounts", "/posts?group=history", calendar)
+    for change in (*changes, account, *(("GET", path) for path in reads)):
+        assert call(owner, *change)["status"] == 403, change
+    after = read(viewer, "/posts?group=history"), read(viewer, "/posts?group=attention")
+    assert after == before
+
+    # 10. A person closes the last one, and the audit log tells the story.
+    social.goto("/publishing")
+    row = attention.get_by_role("listitem", name="Diwali sweets, X")
+    row.get_by_role("button", name="Cancel post").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(attention).to_have_count(0)
+    assert len(read(viewer, "/posts?group=history")) == 3
+    admin.goto("/audit-log")
+    for action, details in (
+        ("Connected a social account", "Kappa Page"),
+        ("Disconnected a social account", "Kappa Page, Facebook"),
+        ("Scheduled a post", "Diwali sweets, LinkedIn"),
+        ("Published", "Diwali sweets, LinkedIn"),
+        ("Publishing did not work", "Diwali sweets, Facebook"),
+        ("Missed the time of a post", "Diwali sweets, X"),
+        ("Cancelled a post", "Diwali sweets, X"),
+    ):
+        row = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(row.first).to_be_visible()
+    assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
@@ -2775,6 +3121,14 @@ def test_every_page_fits_on_a_phone(new_page, work):
     work()
     body = {"version": 3, "caption": "long_word" * 50, "hashtags": ["a" * 90]}
     assert call(page, "PUT", f"/contents/{made[0]['id']}", body)["status"] == 200
+    account = {"name": "A_long_name" * 15}
+    path = "/accounts/linkedin/connect"
+    assert call(page, "POST", path, account)["status"] == 200
+    planned = approve_topic(page, **long)
+    content = approve_content(page, work, planned, ["linkedin"])["linkedin"]
+    body = {"version": content["version"], "at": f"{month}T10:00"}
+    path = f"/contents/{content['id']}/post"
+    assert call(page, "POST", path, body)["status"] == 201
 
     for path in (
         f"/topics?day={month}",
@@ -2782,6 +3136,11 @@ def test_every_page_fits_on_a_phone(new_page, work):
         f"/topics/{topic['id']}",
         f"/content/{topic['id']}",
         f"/content?day={month}",
+        f"/content/{planned['id']}",
+        f"/calendar?day={month}",
+        f"/calendar?view=week&day={month}",
+        "/publishing",
+        "/accounts",
         "/strategies",
         f"/strategies/{strategy['id']}",
         "/market",
