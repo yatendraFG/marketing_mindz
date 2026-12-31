@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-30 (Stage 0)
+Last updated: 2026-12-31 (Stage 1, step 1A)
 
 ## Product
 
@@ -84,8 +84,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
-| 0 | Setup: backend, frontend, MySQL connected | None | Built, waiting for user approval |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Not started |
+| 0 | Setup: backend, frontend, MySQL connected | None | Done |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A done, 1B next |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -103,7 +103,9 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app`: `main.py` (`GET /health`), `config.py` (reads the root `.env`), `database.py` (MySQL connection).
 - `backend/tests`: health tests. One of them needs the local MySQL service to be running.
 - `frontend/src/App.jsx`: status page that shows whether the backend and MySQL are connected.
-- `database/`: empty. The `marketmind` database exists and has no tables.
+- `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
+- `backend/migrations`: Alembic database changes. Change `models.py` and add a migration together; a test fails if they differ.
+- `database/setup.sql`: creates `marketmind` (real data) and `marketmind_test` (wiped by every test run).
 - MySQL runs as the Windows service `MySQL81` on port 3306. `MySQL80` points to the same server and data
   folder, so never run both; it is set to manual start.
 
@@ -117,10 +119,28 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 cd frontend
 npm.cmd run dev
 
+# Apply database changes
+.\venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+
 # Tests and checks
 .\venv\Scripts\python.exe -m pytest backend
 cd frontend; npm.cmd run lint
 ```
+
+## Stage 1 plan (approved)
+
+1A tables, 1B registration/login/logout/audit log, 1C roles and company isolation, 1D team/invites/Super Admin,
+1E React pages, 1F full workflow test.
+
+- Team members join by a single-use invite link (48 hours) that the admin copies; there is no email service.
+- Company Admins create reset links for their team. A Company Admin's own reset is a command on this PC;
+  Super Admin cannot reset it, because that would open private data.
+- Login uses a secure server-side session cookie, valid 7 days. Passwords: 10+ characters, Argon2.
+  Five wrong passwords cause a 15-minute wait.
+- Company identity always comes from the login, never from the request.
+- The last Company Admin cannot be removed or downgraded.
+- Only the Company Admin sees the audit log, for their own company. Super Admin is created by a command on this PC.
+- React calls the backend through the Vite proxy (`/api`) so that the login cookie works.
 
 ## Before going live
 
