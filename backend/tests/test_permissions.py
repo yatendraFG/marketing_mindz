@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from sqlalchemy import update
 
@@ -36,6 +38,8 @@ PUBLIC = {
     "/api/auth/login",
     "/api/auth/logout",
     "/api/auth/reset-password",
+    "/api/auth/invitation",
+    "/api/auth/accept-invitation",
 }
 
 
@@ -58,7 +62,7 @@ def test_every_other_api_needs_a_login(browser):
         if path in PUBLIC:
             continue
         for method in operations:
-            url = path.replace("{user_id}", "1")
+            url = re.sub(r"\{\w+_id\}", "1", path)
             assert "{" not in url, f"Add a value for the parameter in {path}"
             assert client.request(method, url).status_code == 401, (method, path)
             checked += 1

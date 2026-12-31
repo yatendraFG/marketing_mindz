@@ -5,7 +5,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import audit_api, auth, database, passwords, team
+from app import (
+    audit_api,
+    auth,
+    companies,
+    database,
+    invitations,
+    passwords,
+    team,
+)
 from app.config import settings
 
 app = FastAPI(title="MarketMind API")
@@ -39,7 +47,7 @@ def invalid_input(request: Request, error: RequestValidationError) -> JSONRespon
 
 
 api = APIRouter(prefix="/api", dependencies=[Depends(refuse_other_websites)])
-for module in (auth, passwords, team, audit_api):
+for module in (auth, passwords, invitations, team, audit_api, companies):
     api.include_router(module.router)
 app.include_router(api)
 

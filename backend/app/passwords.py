@@ -1,6 +1,6 @@
-"""Forgotten passwords.
+"""Changing and resetting passwords.
 
-There is no email service, so a link is created by a person who knows the user:
+There is no email service, so a reset link is created by a person who knows the user:
 the Company Admin for their team, or a command on this PC for a Company Admin.
 """
 
@@ -10,10 +10,16 @@ from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import delete, select
 
 from app import audit, security
-from app.auth import Db, enter_company_of
+from app.auth import (
+    SESSION_COOKIE,
+    CurrentAccount,
+    Db,
+    check_password_with_limit,
+    enter_company_of,
+)
 from app.config import settings
 from app.models import LoginAttempt, LoginSession, PasswordReset, User, utc_now
-from app.schemas import ResetPasswordRequest
+from app.schemas import ChangePasswordRequest, ResetPasswordRequest
 from app.tenancy import CompanySession
 
 RESET_LIFETIME = timedelta(hours=24)
@@ -64,4 +70,27 @@ def reset_password(data: ResetPasswordRequest, request: Request, db: Db) -> None
     db.execute(delete(LoginAttempt).where(LoginAttempt.email == user.email))
     enter_company_of(db, user.id)
     audit.record(db, "password_reset", request, user_id=user.id)
+    db.commit()
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    data: ChangePasswordRequest, account: CurrentAccount, request: Request, db: Db
+) -> None:
+    """Changes your own password, and signs out your other browsers."""
+    user = account.user
+    if not check_password_with_limit(
+        db, request, user.email, data.current_password, user
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "The current password is not correct."
+        )
+    user.password_hash = security.hash_password(data.new_password)
+    this_browser = security.hash_token(request.cookies[SESSION_COOKIE])
+    db.execute(
+        delete(LoginSession).where(
+            LoginSession.user_id == user.id, LoginSession.token_hash != this_browser
+        )
+    )
+    audit.record(db, "password_changed", request, user_id=user.id)
     db.commit()

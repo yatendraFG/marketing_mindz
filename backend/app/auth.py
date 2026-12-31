@@ -110,7 +110,7 @@ def _end_session(db: CompanySession, request: Request) -> int | None:
     return session.user_id
 
 
-def _start_session(
+def start_session(
     db: CompanySession, request: Request, response: Response, user: User
 ) -> None:
     _end_session(db, request)
@@ -171,6 +171,18 @@ def _reserve_attempt(db: CompanySession, request: Request, email: str) -> None:
         )
 
 
+def check_password_with_limit(
+    db: CompanySession, request: Request, email: str, password: str, user: User | None
+) -> bool:
+    """Checks a password, and makes people wait after too many wrong ones."""
+    _reserve_attempt(db, request, email)
+    if not security.password_matches(password, user and user.password_hash):
+        return False
+    db.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
+    db.commit()
+    return True
+
+
 @router.post(
     "/register", status_code=status.HTTP_201_CREATED, response_model=AccountInfo
 )
@@ -195,17 +207,15 @@ def register(data: RegisterRequest, request: Request, response: Response, db: Db
     db.enter_company(company.id)
     db.add(Membership(company_id=company.id, user_id=user.id, role=Role.COMPANY_ADMIN))
     audit.record(db, "company_registered", request, user_id=user.id)
-    _start_session(db, request, response, user)
+    start_session(db, request, response, user)
     db.commit()
     return Account(user, company, Role.COMPANY_ADMIN)
 
 
 @router.post("/login", response_model=AccountInfo)
 def login(data: LoginRequest, request: Request, response: Response, db: Db):
-    _reserve_attempt(db, request, data.email)
-
     user = db.scalar(select(User).where(User.email == data.email))
-    if not security.password_matches(data.password, user and user.password_hash):
+    if not check_password_with_limit(db, request, data.email, data.password, user):
         # Unknown emails are not written down: people sometimes type their
         # password into the email box by mistake.
         if user:
@@ -221,10 +231,8 @@ def login(data: LoginRequest, request: Request, response: Response, db: Db):
             status.HTTP_401_UNAUTHORIZED, "The email or password is not correct."
         )
 
-    db.execute(delete(LoginAttempt).where(LoginAttempt.email == data.email))
-    db.commit()
     account = load_account(db, user)
-    _start_session(db, request, response, user)
+    start_session(db, request, response, user)
     audit.record(db, "login", request, user_id=user.id)
     db.commit()
     return account

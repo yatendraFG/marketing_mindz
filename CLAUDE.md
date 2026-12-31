@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1, step 1C)
+Last updated: 2026-12-31 (Stage 1, step 1D)
 
 ## Product
 
@@ -85,7 +85,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1C done, 1D next |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1D done, 1E next |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -109,8 +109,12 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/tenancy.py`: company isolation. Every table with a `company_id` must use `CompanyOwned`. The API session then
   filters it automatically, refuses raw SQL, and stops when no company is known. Only code that finds out which company
   a user belongs to may use `ALL_COMPANIES`.
-- `backend/app/passwords.py`: single-use reset links, valid 24 hours. `team.py` creates them for team members,
-  `backend/manage.py` for Company Admins.
+- `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
+  them for team members, `backend/manage.py` for Company Admins.
+- `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's
+  account stays, and they return with their old password. An email can be in only one company.
+- `backend/app/companies.py`: Super Admin lists, suspends and reopens companies.
+- Links that the React app must handle: `/reset-password#token=...` and `/accept-invitation#token=...`.
 - `backend/app/audit_api.py`: `GET /api/audit-log`, for Company Admins only.
 - `backend/app/audit.py`: call `record()` in the same transaction as the change it describes.
 - Changes sent by other websites are refused (`Origin` check in `main.py`). Error messages never repeat what was typed.
@@ -132,6 +136,9 @@ npm.cmd run dev
 # Apply database changes
 .\venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
 
+# Create the Super Admin (asks for a name and password)
+.\venv\Scripts\python.exe backend\manage.py create-super-admin you@example.com
+
 # Reset link for a Company Admin who forgot their password
 .\venv\Scripts\python.exe backend\manage.py reset-link someone@example.com
 
@@ -145,7 +152,8 @@ cd frontend; npm.cmd run lint
 1A tables, 1B registration/login/logout/audit log, 1C roles and company isolation, 1D team/invites/Super Admin,
 1E React pages, 1F full workflow test.
 
-- Team members join by a single-use invite link (48 hours) that the admin copies; there is no email service.
+- Team members join by a single-use invite link (48 hours) that the admin copies; there is no email service
+  yet. Before going live, invite and reset links will be sent by email (user's decision, 2026-12-31).
 - Company Admins create reset links for their team. A Company Admin's own reset is a command on this PC;
   Super Admin cannot reset it, because that would open private data.
 - Login uses a secure server-side session cookie, valid 7 days. Passwords: 10+ characters, Argon2.
@@ -160,4 +168,6 @@ cd frontend; npm.cmd run lint
 - The local `.env` uses the MySQL `root` account by the user's choice. Switch to a limited account
   (`marketmind_user` already exists) and set strong passwords.
 - Upgrade MySQL to 8.4 LTS.
+- Send invite and password reset links by email.
+- Review the login wait: anyone who knows an email can cause the 15-minute wait for it.
 - `TOKEN_ENCRYPTION_KEY` must not change once social accounts are connected, or they must be reconnected.

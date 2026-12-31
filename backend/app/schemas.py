@@ -11,7 +11,7 @@ from pydantic import (
     StringConstraints,
 )
 
-from app.models import Role
+from app.models import CompanyStatus, Role
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -19,6 +19,7 @@ Name = Annotated[
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 # The upper limit stops very long inputs from wasting processor time.
 NewPassword = Annotated[str, StringConstraints(min_length=10, max_length=128)]
+Token = Annotated[str, StringConstraints(max_length=128)]
 
 
 class RegisterRequest(BaseModel):
@@ -60,11 +61,11 @@ class AccountInfo(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: Annotated[str, StringConstraints(max_length=128)]
+    token: Token
     password: NewPassword
 
 
-class ResetLink(BaseModel):
+class SingleUseLink(BaseModel):
     url: str
     expires_at: datetime
 
@@ -78,3 +79,65 @@ class AuditEntry(BaseModel):
     details: dict | None
     ip_address: str | None
     created_at: datetime
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: Annotated[str, StringConstraints(max_length=128)]
+    new_password: NewPassword
+
+
+class TeamMember(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    email: str
+    role: Role
+
+
+class RoleChange(BaseModel):
+    role: Role
+
+
+class InviteRequest(BaseModel):
+    email: Email
+    role: Role
+
+
+class InvitationInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    role: Role
+    expires_at: datetime
+
+
+class InvitationToken(BaseModel):
+    token: Token
+
+
+class InvitationDetails(BaseModel):
+    company_name: str
+    email: str
+    role: Role
+    has_account: bool
+
+
+class AcceptInvitation(BaseModel):
+    token: Token
+    full_name: Name | None = None  # needed only for a new account
+    password: NewPassword
+
+
+class CompanyListing(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    status: CompanyStatus
+    created_at: datetime
+
+
+class CompanyStatusChange(BaseModel):
+    status: CompanyStatus
