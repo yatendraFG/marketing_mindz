@@ -5,10 +5,13 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import engine as app_engine
+from app.database import get_db
+from app.main import app
 
 TEST_DATABASE = "marketmind_test"
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -42,3 +45,11 @@ def db(test_engine):
         with Session(connection, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+@pytest.fixture
+def browser(db):
+    """Returns a function that opens a new browser with its own cookies."""
+    app.dependency_overrides[get_db] = lambda: db
+    yield lambda: TestClient(app)
+    app.dependency_overrides.clear()

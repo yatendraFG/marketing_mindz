@@ -14,6 +14,7 @@ class Settings(BaseSettings):
         env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
+    app_env: str = "development"
     frontend_url: str = "http://localhost:5173"
 
     db_host: str = "localhost"

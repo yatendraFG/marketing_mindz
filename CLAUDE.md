@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1, step 1A)
+Last updated: 2026-12-31 (Stage 1, step 1B)
 
 ## Product
 
@@ -85,7 +85,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A done, 1B next |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A and 1B done, 1C next |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -100,10 +100,13 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 
 ## Current state
 
-- `backend/app`: `main.py` (`GET /health`), `config.py` (reads the root `.env`), `database.py` (MySQL connection).
+- `backend/app`: `main.py` (`GET /health`, API under `/api`), `config.py` (reads the root `.env`), `database.py` (MySQL connection).
 - `backend/tests`: health tests. One of them needs the local MySQL service to be running.
 - `frontend/src/App.jsx`: status page that shows whether the backend and MySQL are connected.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
+- `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
+- `backend/app/audit.py`: call `record()` in the same transaction as the change it describes.
+- Changes sent by other websites are refused (`Origin` check in `main.py`). Error messages never repeat what was typed.
 - `backend/migrations`: Alembic database changes. Change `models.py` and add a migration together; a test fails if they differ.
 - `database/setup.sql`: creates `marketmind` (real data) and `marketmind_test` (wiped by every test run).
 - MySQL runs as the Windows service `MySQL81` on port 3306. `MySQL80` points to the same server and data

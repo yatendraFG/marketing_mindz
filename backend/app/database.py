@@ -1,9 +1,11 @@
 """MySQL connection."""
 
 import logging
+from collections.abc import Iterator
 
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.config import settings
 
@@ -21,7 +23,14 @@ engine = create_engine(
     ),
     pool_pre_ping=True,  # replaces connections that MySQL has closed
     connect_args={"connect_timeout": 5},
+    hide_parameters=True,  # keeps personal data out of error messages
 )
+
+
+def get_db() -> Iterator[Session]:
+    """Gives each request its own session. Unsaved changes are undone."""
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
 
 
 def database_is_connected() -> bool:
