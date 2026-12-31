@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 10 complete)
+Last updated: 2027-01-01 (Stage 11 complete)
 
 ## Product
 
@@ -118,7 +118,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 8 | Content approval | 11 | Done |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Done |
 | 10 | Analytics and main dashboard | 14, 15 | Done |
-| 11 | Remaining settings, full security and workflow testing | 16 | Not started |
+| 11 | Remaining settings, full security and workflow testing | 16 | Done |
 | 12 | Real AI, then YouTube as the first real platform | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
@@ -134,7 +134,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 10 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the workflows of all stages, with `test_the_whole_workflow` from registration to dashboard. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time on the same database (see "Tests" below).
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -259,8 +259,12 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Table `post_metrics` has the newest number of each kind for real posts. Nothing fills it yet: Stage 12 lets the worker ask the platforms.
 - `backend/app/dashboard.py`: `/api/dashboard`, the overview on Home (`frontend/src/Dashboard.jsx`). `to_decide` has only what this role
   may decide about; add a name and page for each new kind to `TO_DECIDE` in `labels.js`.
+- `backend/tests/test_security.py`: goes through every API: roles, other websites and safe headers. A new API that changes something
+  must be added to its lists; the test says so.
+- `docs/PROJECT_STATUS.md`: status of the modules, how to start, checklist, limitations and open decisions. Keep it up to date.
 - `docs/PLATFORM_CAPABILITIES.md`: what each platform allows, costs and asks for, with sources. Read it before Stage 12.
-- `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
+- `backend/app/company_settings.py`: `/api/company`, the company name and time zone, and `/connections`: what is mock and what is real.
+- `frontend/src/theme.js`: light, dark or the same as the device, saved in the browser. Colours use `light-dark()` in `index.css`.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
 - `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's
@@ -454,6 +458,14 @@ The user asked on 2027-01-01 to go on without approval of every step, so these w
 - D4: everyone in the company sees the dashboard and analytics. "Waiting for you" shows only what the role may decide about.
 - D5: real and mock posts are always counted apart.
 
+## Stage 11 rules (built)
+
+- E1: everyone can change their own name. The email stays, because it is the login.
+- E2: the only preference is the appearance (device, light or dark), saved in the browser.
+- E3: Company settings shows whether the AI and social media are mock or real. It is chosen in `.env`, not on a page.
+- E4: the Team page shows what each role may do. The roles are fixed; there are no roles of your own.
+- E5: every answer of the API has safe headers, and the list of all APIs (`/docs`) exists only in development.
+
 ## Before going live
 
 - The local `.env` uses the MySQL `root` account by the user's choice. Switch to a limited account
@@ -461,4 +473,6 @@ The user asked on 2027-01-01 to go on without approval of every step, so these w
 - Upgrade MySQL to 8.4 LTS.
 - Send invite and password reset links by email.
 - Review the login wait: anyone who knows an email can cause the 15-minute wait for it.
+- Set `APP_ENV` to something else than `development`: the login cookie then needs HTTPS, and `/docs` is off.
+- The server that sends the pages must add a `Content-Security-Policy` and `X-Frame-Options`; the backend only does it for the API.
 - `TOKEN_ENCRYPTION_KEY` must not change once social accounts are connected, or they must be reconnected.

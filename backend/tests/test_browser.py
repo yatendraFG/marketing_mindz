@@ -889,6 +889,7 @@ def start_worker(site_env):
         workers.append(
             subprocess.Popen([sys.executable, "worker.py"], cwd=BACKEND, env=site_env)
         )
+        return workers[-1]
 
     yield start
     for program in workers:
@@ -3176,6 +3177,162 @@ def test_stage_10_from_start_to_end(new_page, work, test_engine):
     expect(owner.get_by_role("region", name="Overview")).to_have_count(0)
     for path in ("/dashboard", "/analytics"):
         assert call(owner, "GET", path)["status"] == 403
+
+
+def test_settings_pages(new_page):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Settings Bakery", "admin@settings.example")
+    invite(admin, viewer, "viewer@settings.example", "viewer")
+
+    # 1. Everybody can change their own name.
+    viewer.goto("/account")
+    viewer.get_by_label("Your full name").fill("Vera Viewer")
+    viewer.get_by_role("button", name="Save").click()
+    expect(viewer.get_by_text("Saved")).to_be_visible()
+    expect(viewer.get_by_role("link", name="Vera Viewer")).to_be_visible()
+
+    # 2. Light or dark stays after loading the page again.
+    def background(page):
+        return page.evaluate("getComputedStyle(document.documentElement).backgroundColor")
+
+    viewer.emulate_media(color_scheme="light")
+    light = background(viewer)
+    viewer.get_by_label("Appearance").select_option("dark")
+    dark = background(viewer)
+    assert dark != light
+    viewer.reload()
+    expect(viewer.get_by_label("Appearance")).to_have_value("dark")
+    assert background(viewer) == dark
+    viewer.get_by_label("Appearance").select_option("auto")
+    assert background(viewer) == light
+    viewer.emulate_media(color_scheme="dark")
+    assert background(viewer) == dark
+
+    # 3. The admin sees what is real, and what each role may do.
+    open_from_menu(admin, "Company settings")
+    connections = admin.get_by_role("region", name="Connections")
+    expect(connections.get_by_text("Mock", exact=True)).to_have_count(2)
+    open_from_menu(admin, "Team")
+    admin.get_by_text("What each role may do").click()
+    row = admin.get_by_role("row").filter(has_text="Connect social accounts")
+    expect(row.get_by_role("cell")).to_have_text(["Yes", "No", "Yes", "No"])
+
+
+def test_the_whole_workflow(new_page, test_engine, start_worker, tmp_path):
+    """One company from its registration to its dashboard, with the real worker."""
+    admin = new_page()
+    register(admin, "Whole Sweets", "admin@whole.example")
+
+    def read(path):
+        answer = call(admin, "GET", path)
+        assert answer["status"] == 200, answer
+        return json.loads(answer["text"])
+
+    def send(method, path, body, status=200):
+        answer = call(admin, method, path, body)
+        assert answer["status"] == status, answer
+        return json.loads(answer["text"])
+
+    def wait_for(path, *states):
+        """Asks again until everything at this address has one of the states."""
+        for _ in range(240):
+            rows = read(path)
+            rows = rows if isinstance(rows, list) else [rows]
+            found = {row["status"] for row in rows}
+            assert "failed" not in found, rows
+            if rows and found <= set(states):
+                return rows
+            time.sleep(1)
+        raise AssertionError(f"{path} was not finished")
+
+    # Profile and knowledge
+    fill_in_profile(admin)
+    prices = tmp_path / "omega.txt"
+    prices.write_text("Omega sells a box of laddoos for 500 rupees.")
+    open_from_menu(admin, "Documents")
+    admin.get_by_label("Add documents").set_input_files(prices)
+    expect(admin.locator("tbody tr")).to_contain_text("Waiting to be read")
+    worker_program = start_worker()
+    wait_for("/documents", "ready")
+    found = ask(admin, "How much are laddoos?")
+    expect(found.get_by_text("500 rupees")).to_be_visible()
+
+    # Market and competitors
+    send("POST", "/research/market", {"period": "month"}, 202)
+    send("POST", "/research/suggestions", None, 202)
+    wait_for("/research/market", "ready")
+    wait_for("/research/suggestions", "ready")
+    suggestion = read("/competitors")[0]
+    body = {"version": suggestion["version"]}
+    send("POST", f"/competitors/{suggestion['id']}/confirm", body)
+    path = f"/research/competitors/{suggestion['id']}"
+    send("POST", path, None, 202)
+    wait_for(path, "ready")
+
+    # Strategy, and its approval
+    path = f"/strategies/{send('POST', '/strategies', {'months': 3}, 202)['id']}"
+    [strategy] = wait_for(path, "draft")
+    assert {item["section"] for item in strategy["items"]} >= {"growth", "campaign"}
+    month = next_month_of(admin)
+    plan = {"month": month, "per_week": 2}
+    refused = call(admin, "POST", "/topics/plans", plan)
+    assert refused["status"] == 409  # no topics before the approval
+    strategy = send("POST", f"{path}/submit", {"version": strategy["version"]})
+    body = {"version": strategy["version"], "action": "approved"}
+    send("POST", f"{path}/decision", body)
+
+    # Topics, and their approval
+    send("POST", "/topics/plans", plan, 202)
+    wait_for("/topics/plans", "ready")
+    end = (date.fromisoformat(month) + timedelta(days=27)).isoformat()
+    topics = read(f"/topics?start={month}&end={end}")
+    assert len(topics) >= 6 and {t["status"] for t in topics} == {"in_review"}
+    body = {"platforms": ["linkedin", "x"], "version": topics[0]["version"]}
+    contents = f"/topics/{topics[0]['id']}/contents"
+    assert call(admin, "POST", contents, body)["status"] == 409  # not approved
+    chosen = [{"id": t["id"], "version": t["version"]} for t in topics[:3]]
+    send("POST", "/topics/decision", {"topics": chosen, "action": "approved"})
+
+    # Content, and its approval
+    approved = approve_content(
+        admin, lambda: wait_for(contents, "draft"), topics[0], ["linkedin", "x"]
+    )
+
+    # Publishing. The worker stops, and the plan is still there when it returns.
+    for platform in approved:
+        send("POST", f"/accounts/{platform}/connect", {"name": "Omega"})
+    worker_program.terminate()
+    worker_program.wait(10)
+    linkedin, x = approved["linkedin"], approved["x"]
+    for content in (linkedin, x):
+        body = {"version": content["version"]}
+        send("POST", f"/contents/{content['id']}/post", body, 201)
+    with test_engine.begin() as connection:
+        # The program stopped while the platform was being asked.
+        stopped = update(Post).where(Post.content_id == x["id"])
+        connection.execute(stopped.values(status="publishing"))
+    time.sleep(2)
+    assert len(read("/posts?group=upcoming")) == 2
+    start_worker()
+    for _ in range(60):
+        if not read("/posts?group=upcoming"):
+            break
+        time.sleep(1)
+    [published] = read("/posts?group=history")
+    assert (published["platform"], published["status"]) == ("linkedin", "published")
+    # Nobody knows whether this one was posted, so it is not posted again.
+    [uncertain] = read("/posts?group=attention")
+    assert uncertain["platform"] == "x" and uncertain["is_uncertain"]
+
+    # Dashboard and analytics
+    admin.goto("/")
+    overview = admin.get_by_role("region", name="Overview")
+    expect(overview).to_contain_text("0 real, 1 mock")
+    expect(overview).to_contain_text("1 confirmed")
+    todo = admin.get_by_role("region", name="Waiting for you")
+    expect(todo).to_contain_text("Posts that did not work: 1")
+    admin.goto("/analytics")
+    expect(admin.get_by_text("There are no performance numbers yet")).to_be_visible()
 
 
 def test_every_page_fits_on_a_phone(new_page, work):

@@ -1,19 +1,20 @@
-/* Colours are named after their use. Change the look of all pages here. */
+/* Colours are named after their use: light-dark(in light mode, in dark mode).
+   Change the look of all pages here. */
 :root {
-  --text: #2a1a35;
-  --muted: #6f6179;
-  --bg: #f7f5fa;
-  --surface: #ffffff;
-  --border: #e0d9e8;
-  --soft: #efe9f5;
-  --accent: #6d28a8;
-  --on-accent: #ffffff;
-  --good: #1a7044;
-  --good-bg: #dff3e7;
-  --bad: #b32032;
-  --bad-bg: #fde5e8;
-  --busy: #7a5000;
-  --busy-bg: #fff0cc;
+  --text: light-dark(#2a1a35, #ece5f1);
+  --muted: light-dark(#6f6179, #b3a5bf);
+  --bg: light-dark(#f7f5fa, #17101d);
+  --surface: light-dark(#ffffff, #221829);
+  --border: light-dark(#e0d9e8, #45354f);
+  --soft: light-dark(#efe9f5, #33253d);
+  --accent: light-dark(#6d28a8, #cfa0f5);
+  --on-accent: light-dark(#ffffff, #26103a);
+  --good: light-dark(#1a7044, #7fdba6);
+  --good-bg: light-dark(#dff3e7, #17392a);
+  --bad: light-dark(#b32032, #ff9ba6);
+  --bad-bg: light-dark(#fde5e8, #4a1c25);
+  --busy: light-dark(#7a5000, #ffd06b);
+  --busy-bg: light-dark(#fff0cc, #42310c);
 
   /* The same in light and dark mode. */
   --plum: #2c1639;
@@ -30,23 +31,13 @@
   background: var(--bg);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #ece5f1;
-    --muted: #b3a5bf;
-    --bg: #17101d;
-    --surface: #221829;
-    --border: #45354f;
-    --soft: #33253d;
-    --accent: #cfa0f5;
-    --on-accent: #26103a;
-    --good: #7fdba6;
-    --good-bg: #17392a;
-    --bad: #ff9ba6;
-    --bad-bg: #4a1c25;
-    --busy: #ffd06b;
-    --busy-bg: #42310c;
-  }
+/* What a person chose on "My account". Otherwise the device decides. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 * {

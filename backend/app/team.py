@@ -11,7 +11,7 @@ from app.auth import Account, Db
 from app.config import settings
 from app.models import Invitation, LoginSession, Membership, Role, User, utc_now
 from app.passwords import create_reset_link
-from app.permissions import Permission, require
+from app.permissions import ROLE_PERMISSIONS, Permission, require
 from app.schemas import (
     InvitationInfo,
     InviteRequest,
@@ -38,6 +38,12 @@ def list_members(account: Admin, db: Db):
         .join(Membership, Membership.user_id == User.id)
         .order_by(User.full_name, User.id)
     ).all()
+
+
+@router.get("/roles", response_model=dict[Role, list[Permission]])
+def list_roles(account: Admin):
+    """What each role may do. The roles themselves are fixed."""
+    return ROLE_PERMISSIONS
 
 
 @router.get("/invitations", response_model=list[InvitationInfo])

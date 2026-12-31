@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { useAccount, useAction, useLoad } from '../hooks.js'
-import { formatTime, ROLES } from '../labels.js'
+import { formatTime, PERMISSIONS, ROLES } from '../labels.js'
 import {
   ConfirmButton,
   ErrorMessage,
@@ -76,6 +76,46 @@ function Members({ members, busy, change }) {
         </tbody>
       </table>
     </div>
+  )
+}
+
+function RoleOverview() {
+  const { data, error } = useLoad('/team/roles')
+  return (
+    <details className="panel">
+      <summary>What each role may do</summary>
+      <ErrorMessage>{error}</ErrorMessage>
+      {data && (
+        <div className="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Work</th>
+                {Object.entries(ROLES).map(([role, name]) => (
+                  <th key={role}>{name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(PERMISSIONS).map(([permission, name]) => (
+                <tr key={permission}>
+                  <th scope="row">{name}</th>
+                  {Object.entries(ROLES).map(([role, roleName]) => (
+                    <td key={role} data-label={roleName}>
+                      {data[role].includes(permission) ? (
+                        'Yes'
+                      ) : (
+                        <span className="muted">No</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
   )
 }
 
@@ -175,6 +215,7 @@ export default function Team() {
       {members.data && (
         <Members members={members.data} busy={busy} change={change} />
       )}
+      <RoleOverview />
     </Page>
   )
 }

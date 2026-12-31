@@ -1,7 +1,51 @@
+import { Link } from 'react-router'
 import { api } from '../api.js'
 import { useAccount, useLoad } from '../hooks.js'
 import { FIELDS } from '../labels.js'
-import { ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
+import { Badge, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
+
+function Connection({ name, isMock, children }) {
+  return (
+    <li>
+      <div className="text">
+        <div className="bar">
+          <strong>{name}</strong>
+          <Badge kind={isMock ? 'sample' : 'good'}>{isMock ? 'Mock' : 'Real'}</Badge>
+        </div>
+        <p>{children}</p>
+      </div>
+    </li>
+  )
+}
+
+// The person who runs MarketMind chooses these in the .env file.
+function Connections() {
+  const { data, error } = useLoad('/company/connections')
+  return (
+    <section aria-label="Connections">
+      <h2>Connections</h2>
+      <ErrorMessage>{error}</ErrorMessage>
+      {data && (
+        <ul className="list">
+          <Connection name="AI" isMock={data.ai_is_mock}>
+            {data.ai_is_mock
+              ? 'Research, strategies, topics and content are samples. Nothing is sent to an AI company.'
+              : 'Your company information is sent to the AI to write for you.'}
+          </Connection>
+          <Connection name="Social media" isMock={data.social_is_mock}>
+            {data.social_is_mock
+              ? 'Nothing is posted on a real platform.'
+              : 'Approved content is posted on your real accounts.'}{' '}
+            <Link to="/accounts">Social accounts</Link>
+          </Connection>
+          <Connection name="Search in your documents">
+            Runs on the PC of MarketMind, with the model {data.search_model}.
+          </Connection>
+        </ul>
+      )}
+    </section>
+  )
+}
 
 export default function CompanySettings() {
   const { account, setAccount } = useAccount()
@@ -9,9 +53,9 @@ export default function CompanySettings() {
   const zones = useLoad('/company/time-zones')
 
   async function save(values) {
-    const { name } = await api.put('/company', values)
+    const saved = await api.put('/company', values)
     settings.reload()
-    setAccount({ ...account, company: { ...account.company, name } })
+    setAccount({ ...account, company: { ...account.company, ...saved } })
   }
 
   return (
@@ -30,7 +74,7 @@ export default function CompanySettings() {
             name="time_zone"
             options
             defaultValue={settings.data.time_zone}
-            hint="Calendars and scheduled posts will use this"
+            hint="Calendars and scheduled posts use this. Posts that are scheduled already keep their moment."
           >
             {zones.data.map((zone) => (
               <option key={zone}>{zone}</option>
@@ -38,6 +82,7 @@ export default function CompanySettings() {
           </Field>
         </SaveForm>
       )}
+      <Connections />
     </Page>
   )
 }

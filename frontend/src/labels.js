@@ -7,6 +7,24 @@ export const ROLES = {
   viewer: 'Viewer',
 }
 
+// What roles may do. The backend decides it: see permissions.py.
+export const PERMISSIONS = {
+  view_company: 'See the profile, documents, calendar and analytics',
+  view_intelligence: 'See research, strategies, topics and content',
+  edit_profile: 'Change the profile, brand and documents',
+  run_research: 'Run research and manage competitors',
+  edit_strategies: 'Write strategies',
+  review_strategies: 'Approve strategies',
+  edit_topics: 'Write topics',
+  review_topics: 'Approve topics',
+  edit_content: 'Write content and upload media',
+  review_content: 'Approve content',
+  publish: 'Schedule and publish',
+  connect_accounts: 'Connect social accounts',
+  manage_company: 'Manage the team and company settings',
+  view_audit_log: 'Read the audit log',
+}
+
 export const PRODUCT_KINDS = { product: 'Product', service: 'Service' }
 
 // The files that can be uploaded, by the end of their name.
@@ -298,6 +316,7 @@ const ACTIONS = {
   reset_link_created: 'Created a password reset link',
   password_reset: 'Set a new password with a link',
   password_changed: 'Changed their password',
+  name_changed: 'Changed their name',
   company_settings_changed: 'Changed the company settings',
   profile_changed: 'Changed the business profile',
   brand_changed: 'Changed the brand guidelines',

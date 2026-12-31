@@ -1,4 +1,4 @@
-"""Changing and resetting passwords.
+"""Your own name, and changing and resetting passwords.
 
 There is no email service, so a reset link is created by a person who knows the user:
 the Company Admin for their team, or a command on this PC for a Company Admin.
@@ -19,7 +19,12 @@ from app.auth import (
 )
 from app.config import settings
 from app.models import LoginAttempt, LoginSession, PasswordReset, User, utc_now
-from app.schemas import ChangePasswordRequest, ResetPasswordRequest
+from app.schemas import (
+    AccountInfo,
+    AccountUpdate,
+    ChangePasswordRequest,
+    ResetPasswordRequest,
+)
 from app.tenancy import CompanySession
 
 RESET_LIFETIME = timedelta(hours=24)
@@ -71,6 +76,16 @@ def reset_password(data: ResetPasswordRequest, request: Request, db: Db) -> None
     enter_company_of(db, user.id)
     audit.record(db, "password_reset", request, user_id=user.id)
     db.commit()
+
+
+@router.put("/me", response_model=AccountInfo)
+def change_name(data: AccountUpdate, account: CurrentAccount, request: Request, db: Db):
+    """Changes your own name. The email is the login, so it stays."""
+    if account.user.full_name != data.full_name:
+        account.user.full_name = data.full_name
+        audit.record(db, "name_changed", request, user_id=account.user.id)
+        db.commit()
+    return account
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)

@@ -6,8 +6,14 @@ from fastapi import APIRouter, Depends, Request
 
 from app import audit
 from app.auth import Account, Db
+from app.config import settings
 from app.permissions import Permission, require
-from app.schemas import TIME_ZONES, CompanySettings, CompanySettingsUpdate
+from app.schemas import (
+    TIME_ZONES,
+    CompanySettings,
+    CompanySettingsUpdate,
+    Connections,
+)
 
 router = APIRouter(prefix="/company", tags=["company settings"])
 Member = Annotated[Account, Depends(require(Permission.VIEW_COMPANY))]
@@ -22,6 +28,15 @@ def get_settings(account: Member):
 @router.get("/time-zones", response_model=list[str])
 def list_time_zones(account: Member):
     return TIME_ZONES
+
+
+@router.get("/connections", response_model=Connections)
+def list_connections(account: Admin):
+    return Connections(
+        ai_is_mock=settings.ai_mode == "mock",
+        social_is_mock=settings.social_mode_default == "mock",
+        search_model=settings.embedding_model,
+    )
 
 
 @router.put("", response_model=CompanySettings)

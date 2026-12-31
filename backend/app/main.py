@@ -30,7 +30,23 @@ from app import (
 )
 from app.config import settings
 
-app = FastAPI(title="MarketMind API")
+# The page that lists every API is only for development.
+IS_LIVE = settings.app_env != "development"
+app = FastAPI(title="MarketMind API", openapi_url=None if IS_LIVE else "/openapi.json")
+SAFE_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Cache-Control": "no-store",  # answers contain private data
+}
+
+
+@app.middleware("http")
+async def add_safe_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SAFE_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 def refuse_other_websites(request: Request) -> None:

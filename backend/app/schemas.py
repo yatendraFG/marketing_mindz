@@ -90,6 +90,10 @@ class AccountInfo(BaseModel):
     role: Role | None
 
 
+class AccountUpdate(BaseModel):
+    full_name: Name
+
+
 class ResetPasswordRequest(BaseModel):
     token: Token
     password: NewPassword
@@ -1005,3 +1009,11 @@ class CompanySettingsUpdate(BaseModel):
 
 class CompanySettings(CompanySettingsUpdate):
     pass
+
+
+class Connections(BaseModel):
+    """What is real and what is a mock. Never contains keys or passwords."""
+
+    ai_is_mock: bool
+    social_is_mock: bool
+    search_model: str
