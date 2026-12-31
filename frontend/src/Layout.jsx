@@ -1,8 +1,62 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  Briefcase,
+  Building2,
+  FileText,
+  House,
+  LogOut,
+  Megaphone,
+  Menu,
+  ScrollText,
+  Search,
+  Settings,
+  Users,
+} from 'lucide-react'
 import { NavLink, Outlet, useBlocker } from 'react-router'
 import { api } from './api.js'
 import { hasUnsavedChanges, useAccount, useAction } from './hooks.js'
-import { ErrorMessage } from './ui.jsx'
+import { Brand, ErrorMessage } from './ui.jsx'
+
+// The pages in the menu, in groups. Add new pages here.
+function menuFor({ company, role, user }) {
+  return [
+    { pages: [['/', 'Home', House]] },
+    company && {
+      title: 'Company',
+      pages: [
+        ['/profile', 'Business profile', Briefcase],
+        ['/brand', 'Brand guidelines', Megaphone],
+      ],
+    },
+    company && {
+      title: 'Knowledge',
+      pages: [
+        ['/documents', 'Documents', FileText],
+        ['/search', 'Search', Search],
+      ],
+    },
+    role === 'company_admin' && {
+      title: 'Manage',
+      pages: [
+        ['/team', 'Team', Users],
+        ['/audit-log', 'Audit log', ScrollText],
+        ['/settings', 'Company settings', Settings],
+      ],
+    },
+    user.is_super_admin && {
+      title: 'Platform',
+      pages: [['/companies', 'Companies', Building2]],
+    },
+  ].filter(Boolean)
+}
+
+const initials = (name) =>
+  name
+    .split(/\s+/)
+    .map((word) => [...word][0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 
 function LeaveDialog({ onStay, onLeave }) {
   const dialog = useRef(null)
@@ -26,6 +80,7 @@ function LeaveDialog({ onStay, onLeave }) {
 export default function Layout() {
   const { account, setAccount } = useAccount()
   const { busy, error, run } = useAction()
+  const [menuOpen, setMenuOpen] = useState(false) // only matters on a phone
   const signOut = () =>
     run(async () => {
       await api.post('/auth/logout')
@@ -59,46 +114,67 @@ export default function Layout() {
           }}
         />
       )}
-      <header className="top">
-        <span className="brand">MarketMind</span>
-        <nav aria-label="Main">
-          <NavLink to="/" end>
-            Home
-          </NavLink>
-          {account.company && (
-            <>
-              <NavLink to="/profile">Business profile</NavLink>
-              <NavLink to="/brand">Brand guidelines</NavLink>
-              <NavLink to="/documents">Documents</NavLink>
-              <NavLink to="/search">Search</NavLink>
-            </>
-          )}
-          {account.role === 'company_admin' && (
-            <>
-              <NavLink to="/team">Team</NavLink>
-              <NavLink to="/audit-log">Audit log</NavLink>
-              <NavLink to="/settings">Company settings</NavLink>
-            </>
-          )}
-          {account.user.is_super_admin && (
-            <NavLink to="/companies">Companies</NavLink>
-          )}
-          <NavLink to="/account">My account</NavLink>
-        </nav>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            hasUnsavedChanges() ? setAskSignOut(true) : signOut()
-          }
-        >
-          Sign out
-        </button>
-      </header>
-      <main className="page">
-        <ErrorMessage>{error}</ErrorMessage>
-        <Outlet />
-      </main>
+      <div className="shell">
+        <header className="side">
+          <Brand />
+          <button
+            type="button"
+            className="menu icon"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <Menu />
+          </button>
+          <div className={menuOpen ? 'drawer open' : 'drawer'}>
+            <nav aria-label="Main">
+              {menuFor(account).map(({ title, pages }) => (
+                <div key={pages[0][0]} className="group">
+                  {title && <p>{title}</p>}
+                  {pages.map(([path, name, Icon]) => (
+                    <NavLink
+                      key={path}
+                      to={path}
+                      end={path === '/'}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Icon />
+                      {name}
+                    </NavLink>
+                  ))}
+                </div>
+              ))}
+            </nav>
+            <div className="me">
+              <NavLink to="/account" onClick={() => setMenuOpen(false)}>
+                <span className="avatar" aria-hidden="true">
+                  {initials(account.user.full_name)}
+                </span>
+                <span className="who">
+                  <strong>{account.user.full_name}</strong>
+                  <small>My account</small>
+                </span>
+              </NavLink>
+              <button
+                type="button"
+                className="icon"
+                aria-label="Sign out"
+                title="Sign out"
+                disabled={busy}
+                onClick={() =>
+                  hasUnsavedChanges() ? setAskSignOut(true) : signOut()
+                }
+              >
+                <LogOut />
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="page">
+          <ErrorMessage>{error}</ErrorMessage>
+          <Outlet />
+        </main>
+      </div>
     </>
   )
 }

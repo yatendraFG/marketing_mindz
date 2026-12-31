@@ -1,4 +1,5 @@
 import { Fragment, useId, useState } from 'react'
+import { Check, LoaderCircle, X } from 'lucide-react'
 import { useAction, useUnsaved } from './hooks.js'
 import { FIELDS, formatTime } from './labels.js'
 
@@ -85,7 +86,7 @@ export function SaveForm({ children, onSave, onCancel }) {
 
   return (
     <form
-      className="medium"
+      className="panel save"
       onSubmit={submit}
       onChange={() => {
         setJustSaved(false)
@@ -120,7 +121,7 @@ export function SaveForm({ children, onSave, onCancel }) {
 // Saved values, for people who may only read them.
 export function Facts({ values, fields }) {
   return (
-    <dl className="facts">
+    <dl className="facts panel">
       {fields.map((field) => (
         <Fragment key={field}>
           <dt>{FIELDS[field]}</dt>
@@ -136,20 +137,45 @@ export function Facts({ values, fields }) {
 // A small centred page for people who are not signed in.
 export function Card({ title, children }) {
   return (
-    <main className="card">
+    <main className="welcome">
       <title>{`${title} · MarketMind`}</title>
-      <p className="brand">MarketMind</p>
-      <h1>{title}</h1>
-      {children}
+      <Brand />
+      <div className="card">
+        <h1>{title}</h1>
+        {children}
+      </div>
     </main>
   )
 }
 
-export function Page({ title, children }) {
+export function Brand() {
+  return (
+    <p className="brand">
+      <span className="mark" aria-hidden="true">
+        M
+      </span>
+      MarketMind
+    </p>
+  )
+}
+
+// A short state such as "Ready". Kinds: good, bad and busy.
+export function Badge({ kind, children }) {
+  const Icon = { good: Check, bad: X, busy: LoaderCircle }[kind]
+  return (
+    <span className={`badge ${kind}`}>
+      <Icon />
+      {children}
+    </span>
+  )
+}
+
+// With ownHeading, the page shows its title by itself.
+export function Page({ title, ownHeading, children }) {
   return (
     <>
       <title>{`${title} · MarketMind`}</title>
-      <h1>{title}</h1>
+      {!ownHeading && <h1>{title}</h1>}
       {children}
     </>
   )
@@ -167,17 +193,26 @@ export function Source({ location }) {
 }
 
 // Asks once more before doing something important.
-export function ConfirmButton({ children, question, onConfirm, disabled }) {
+// With an icon, the text of the button is only read aloud and shown as a hint.
+export function ConfirmButton({
+  children,
+  question,
+  onConfirm,
+  disabled,
+  icon: Icon,
+}) {
   const [asking, setAsking] = useState(false)
   if (!asking) {
     return (
       <button
         type="button"
-        className="danger"
+        className={Icon ? 'icon' : 'danger'}
+        aria-label={Icon && children}
+        title={Icon && children}
         disabled={disabled}
         onClick={() => setAsking(true)}
       >
-        {children}
+        {Icon ? <Icon /> : children}
       </button>
     )
   }

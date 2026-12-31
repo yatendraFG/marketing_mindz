@@ -23,7 +23,7 @@ export default function Search() {
         Finds the parts of your documents and website that fit your question,
         even if they use other words. It does not write an answer.
       </p>
-      <form className="inline" onSubmit={search}>
+      <form className="panel inline" onSubmit={search}>
         <Field
           label="Question"
           name="question"

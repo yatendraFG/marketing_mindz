@@ -1,3 +1,4 @@
+import { Download, Eye, Globe, Trash2, Upload as UploadIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
@@ -15,7 +16,7 @@ import {
   formatSize,
   formatTime,
 } from '../labels.js'
-import { ConfirmButton, ErrorMessage, Field, Page } from '../ui.jsx'
+import { Badge, ConfirmButton, ErrorMessage, Page } from '../ui.jsx'
 
 const MB = 1024 * 1024
 const isBusy = ({ status }) => status === 'waiting' || status === 'reading'
@@ -55,16 +56,26 @@ function Upload({ onUploaded }) {
   }
 
   return (
-    <div className="medium">
-      <Field
-        label="Add documents"
-        type="file"
-        multiple
-        accept={FILE_KINDS.map((kind) => `.${kind}`).join(',')}
-        disabled={current !== null}
-        onChange={(event) => upload(event.target)}
-        hint="PDF, Word, Excel, PowerPoint, CSV or text, up to 20 MB each. Scanned pages cannot be read."
-      />
+    <div>
+      {/* The invisible input covers all of it, so files can be dropped here. */}
+      <label className="drop">
+        <UploadIcon />
+        <span className="grow">
+          <strong>Add documents</strong>
+          <small>
+            PDF, Word, Excel, PowerPoint, CSV or text, up to 20 MB each. Scanned
+            pages cannot be read.
+          </small>
+        </span>
+        <span className="button primary">Choose files</span>
+        <input
+          type="file"
+          multiple
+          accept={FILE_KINDS.map((kind) => `.${kind}`).join(',')}
+          disabled={current !== null}
+          onChange={(event) => upload(event.target)}
+        />
+      </label>
       {current && <p role="status">Uploading {current}…</p>}
       {problems.map((problem, index) => (
         <ErrorMessage key={index}>{problem}</ErrorMessage>
@@ -73,13 +84,15 @@ function Upload({ onUploaded }) {
   )
 }
 
+const BADGES = { waiting: 'busy', reading: 'busy', ready: 'good', failed: 'bad' }
+
 function Status({ document }) {
   return (
     <>
-      <span className={document.status === 'failed' ? 'error' : undefined}>
+      <Badge kind={BADGES[document.status]}>
         {DOCUMENT_STATUS[document.status]}
-      </span>
-      {document.error && <p className="error">{document.error}</p>}
+      </Badge>
+      {document.error && <small className="muted">{document.error}</small>}
     </>
   )
 }
@@ -91,19 +104,29 @@ function Website({ website, address, canEdit, busy, onRead, onRemove }) {
       {website && (
         <ul className="list">
           <li>
-            <div className="text">
+            <Globe />
+            <div className="grow">
               <strong>{website.url}</strong>
-              <br />
-              <Status document={website} />
-              <p className="muted">
+              <small className="muted">
                 Asked for by {website.uploaded_by},{' '}
                 {formatTime(website.created_at)}
-              </p>
+              </small>
+            </div>
+            <div>
+              <Status document={website} />
             </div>
             <span className="actions">
-              <Link to={`/documents/${website.id}`}>View text</Link>
+              <Link
+                className="icon"
+                to={`/documents/${website.id}`}
+                aria-label="View text"
+                title="View text"
+              >
+                <Eye />
+              </Link>
               {canEdit && (
                 <ConfirmButton
+                  icon={Trash2}
                   question="Remove its text?"
                   disabled={busy}
                   onConfirm={() => onRemove(website)}
@@ -131,6 +154,7 @@ function Website({ website, address, canEdit, busy, onRead, onRemove }) {
         <>
           <button
             type="button"
+            className={website?.url === address ? undefined : 'primary'}
             disabled={busy || (website && isBusy(website))}
             onClick={onRead}
           >
@@ -164,9 +188,11 @@ function Files({ files, canEdit, busy, onRemove }) {
         <tbody>
           {files.map((file) => (
             <tr key={file.id}>
-              <td className="text">{file.name}</td>
+              <td className="text">
+                <strong>{file.name}</strong>
+              </td>
               <td className="nowrap">{formatSize(file.size)}</td>
-              <td>
+              <td className="nowrap">
                 {file.uploaded_by}
                 <br />
                 <small className="muted">{formatTime(file.created_at)}</small>
@@ -176,13 +202,27 @@ function Files({ files, canEdit, busy, onRemove }) {
               </td>
               <td className="actions">
                 {file.status === 'ready' && (
-                  <Link to={`/documents/${file.id}`}>View text</Link>
+                  <Link
+                    className="icon"
+                    to={`/documents/${file.id}`}
+                    aria-label="View text"
+                    title="View text"
+                  >
+                    <Eye />
+                  </Link>
                 )}
-                <a href={`/api/documents/${file.id}/file`} download>
-                  Download
+                <a
+                  className="icon"
+                  href={`/api/documents/${file.id}/file`}
+                  download
+                  aria-label="Download"
+                  title="Download"
+                >
+                  <Download />
                 </a>
                 {canEdit && (
                   <ConfirmButton
+                    icon={Trash2}
                     question="Remove for good?"
                     disabled={busy}
                     onConfirm={() => onRemove(file)}
@@ -231,16 +271,18 @@ export default function Documents() {
       {data && (
         <>
           <section aria-label="Files">
-            <h2>Files</h2>
+            <div className="bar">
+              <h2>Files</h2>
+              {files.length > 0 && (
+                <span className="muted">{formatSize(used)} of 200 MB used</span>
+              )}
+            </div>
             <Files
               files={files}
               canEdit={canEdit}
               busy={busy}
               onRemove={remove}
             />
-            {files.length > 0 && (
-              <p className="muted">{formatSize(used)} of 200 MB used</p>
-            )}
           </section>
           {profile.data && (
             <Website

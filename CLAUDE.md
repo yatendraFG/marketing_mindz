@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 3, step 3F)
+Last updated: 2026-12-31 (design step)
 
 ## Product
 
@@ -88,7 +88,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
-| Design | Side menu, icons, colours and mobile view for all pages; no new features | None | In progress: choosing one of three samples |
+| Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
@@ -108,6 +108,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `ui.jsx`: shared fields, messages and buttons; use `SaveForm` for forms that save. `labels.js`: every name for a role, field or
   audit log action. Add a label there for each new action. `usePolling` loads a page's data again while the worker is busy.
   Pages of the knowledge base: `/documents` (files and website), `/documents/<id>` (its text, section by section) and `/search`. `SaveForm` also makes `Layout.jsx` warn before unsaved text is lost. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
+- Design ("B: Lively", chosen by the user on 2026-12-31): plum side menu, marigold highlights, violet buttons, fonts Figtree and
+  Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
+  `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
+  Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
 - `backend/tests/test_browser.py`: page tests and the full Stage 1, 2 and 3 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.

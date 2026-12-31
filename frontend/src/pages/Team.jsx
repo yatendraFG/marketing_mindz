@@ -125,7 +125,7 @@ export default function Team() {
 
       <h2>Invite someone</h2>
       <form
-        className="inline"
+        className="panel inline"
         onSubmit={(event) => {
           event.preventDefault()
           invite(event.target)

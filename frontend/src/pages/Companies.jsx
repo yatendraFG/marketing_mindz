@@ -1,7 +1,7 @@
 import { api } from '../api.js'
 import { useAction, useLoad } from '../hooks.js'
 import { formatTime } from '../labels.js'
-import { ConfirmButton, ErrorMessage, Page } from '../ui.jsx'
+import { Badge, ConfirmButton, ErrorMessage, Page } from '../ui.jsx'
 
 export default function Companies() {
   const companies = useLoad('/companies')
@@ -37,7 +37,13 @@ export default function Companies() {
                 <tr key={company.id}>
                   <td>{company.name}</td>
                   <td>{formatTime(company.created_at)}</td>
-                  <td>{company.status === 'active' ? 'Active' : 'Suspended'}</td>
+                  <td>
+                    {company.status === 'active' ? (
+                      <Badge kind="good">Active</Badge>
+                    ) : (
+                      <Badge kind="bad">Suspended</Badge>
+                    )}
+                  </td>
                   <td className="actions">
                     {company.status === 'active' ? (
                       <ConfirmButton

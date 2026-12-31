@@ -26,7 +26,7 @@ export default function MyAccount() {
 
   return (
     <Page title="My account">
-      <dl className="facts">
+      <dl className="facts panel">
         <dt>Name</dt>
         <dd>{user.full_name}</dd>
         <dt>Email</dt>
@@ -34,7 +34,7 @@ export default function MyAccount() {
       </dl>
       <h2>Change password</h2>
       <form
-        className="narrow"
+        className="panel narrow"
         onSubmit={(event) => {
           event.preventDefault()
           submit(event.target)

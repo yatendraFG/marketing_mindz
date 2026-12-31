@@ -137,6 +137,10 @@ def sign_in(page, email, password=PASSWORD):
     page.get_by_role("button", name="Sign in").click()
 
 
+def open_from_menu(page, name):
+    page.get_by_role("navigation").get_by_role("link", name=name).click()
+
+
 def on_login_page(page):
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
 
@@ -144,6 +148,7 @@ def on_login_page(page):
 def test_register_sign_out_and_sign_in(new_page):
     page = new_page()
     register(page, "Flow Company", "flow@example.com")
+    expect(page.get_by_role("button", name="Menu")).to_be_hidden()  # only on phones
     expect(page.get_by_text("Flow Company")).to_be_visible()
 
     page.reload()  # the login survives a reload
@@ -521,7 +526,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
-        assert menu(people[role]) == [*pages, "My account"]
+        assert menu(people[role]) == pages
 
     # 4. The server refuses each role, not only the menu.
     for role, page in people.items():
@@ -563,7 +568,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
     owner.goto("/login")
     sign_in(owner, "owner@platform.example")
     expect(owner.get_by_role("heading", name="Welcome, Omar Owner")).to_be_visible()
-    assert menu(owner) == ["Home", "Companies", "My account"]
+    assert menu(owner) == ["Home", "Companies"]
     for path in ("/team", "/team/invitations", "/audit-log"):
         assert call(owner, "GET", path)["status"] == 403
     assert "@" not in call(owner, "GET", "/companies")["text"]
@@ -734,7 +739,7 @@ def test_documents_website_and_search(
     monkeypatch.setattr(worker, "read_website", lambda url: {"sections": pages})
 
     # 1. Several files at once. A wrong one does not stop the others.
-    admin.get_by_role("link", name="Documents").click()
+    open_from_menu(admin, "Documents")
     expect(admin.get_by_text("No documents yet")).to_be_visible()
     refunds = tmp_path / "Refunds & more #1.txt"
     text = "Customers get their money back within 14 days."
@@ -775,7 +780,7 @@ def test_documents_website_and_search(
     identity = admin.get_by_role("region", name="Identity")
     fill_and_save(admin, identity, {"Website": "paper.example"})
     expect(identity.get_by_text("Saved")).to_be_visible()
-    admin.get_by_role("link", name="Documents").click()
+    open_from_menu(admin, "Documents")
     website.get_by_role("button", name="Read website").click()
     expect(website).to_contain_text("Waiting to be read")
     expect(website.get_by_role("button", name="Read again")).to_be_disabled()
@@ -784,7 +789,7 @@ def test_documents_website_and_search(
     expect(website.get_by_role("button", name="Read again")).to_be_enabled()
 
     # 4. Everyone can search, and sees the source.
-    viewer.get_by_role("link", name="Search").click()
+    open_from_menu(viewer, "Search")
 
     def ask(question):
         viewer.get_by_label("Question").fill(question)
@@ -814,7 +819,7 @@ def test_documents_website_and_search(
     expect(section).not_to_contain_text("(not used)")
 
     # 6. A Viewer can read everything, and change nothing.
-    viewer.get_by_role("link", name="Documents").click()
+    open_from_menu(viewer, "Documents")
     expect(viewer.get_by_role("link", name="Download")).to_be_visible()
     main = viewer.get_by_role("main")
     expect(main.get_by_role("button")).to_have_count(0)
@@ -909,11 +914,11 @@ def test_stage_3_from_start_to_end(
     refunds.write_text("Epsilon gives customers their money back within 14 days.")
     theirs = tmp_path / "zeta.txt"
     theirs.write_text("Zeta gives customers their money back within 90 days.")
-    manager.get_by_role("link", name="Documents").click()
+    open_from_menu(manager, "Documents")
     manager.get_by_label("Add documents").set_input_files([*files, refunds])
     rows = manager.locator("tbody tr")
     expect(rows).to_have_count(6)
-    rival.get_by_role("link", name="Documents").click()
+    open_from_menu(rival, "Documents")
     rival.get_by_label("Add documents").set_input_files(theirs)
 
     # 3. The website is an address of this PC, which must not be opened.
@@ -1004,3 +1009,44 @@ def test_stage_3_from_start_to_end(
     assert "document_removed" in log and "epsilon refunds.txt" in log
     for text in ("money back", "refund?"):
         assert text not in log
+
+
+def test_every_page_fits_on_a_phone(new_page, test_engine):
+    page = new_page()
+    page.set_viewport_size({"width": 360, "height": 740})
+
+    def fits():
+        return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    for path in ("/login", "/register", "/forgot-password", "/status"):
+        page.goto(path)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        assert fits(), path
+    register(page, "Phone Company With A Rather Long Name", "phone@example.com")
+    assert fits()
+
+    # The menu is behind a button, and closes after choosing a page.
+    link = page.get_by_role("navigation").get_by_role("link", name="Documents")
+    expect(link).to_be_hidden()
+    page.get_by_role("button", name="Menu").click()
+    link.click()
+    expect(page.get_by_role("heading", name="Documents")).to_be_visible()
+    expect(link).to_be_hidden()
+    file = {"name": "a_long_name" * 8 + ".txt", "mimeType": "", "buffer": b"Text"}
+    page.get_by_label("Add documents").set_input_files(file)
+    expect(page.get_by_text("Waiting to be read")).to_be_visible()
+    assert fits()
+
+    for path in (
+        "/profile",
+        "/brand",
+        "/search",
+        "/team",
+        "/audit-log",
+        "/settings",
+        "/account",
+    ):
+        page.goto(path)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        assert fits(), path
