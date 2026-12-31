@@ -24,6 +24,7 @@ from app.config import settings
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
+from tests.test_worker import FILES
 
 BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND = BACKEND.parent / "frontend"
@@ -50,7 +51,19 @@ def site_storage(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def site(test_engine, tmp_path_factory, site_storage):
+def site_env(site_storage):
+    """The settings for the programs that the tests start."""
+    return os.environ | {
+        "DB_NAME": TEST_DATABASE,
+        "FRONTEND_URL": SITE_URL,
+        "STORAGE_DIR": str(site_storage),
+        "BACKEND_URL": API_URL,
+        "FRONTEND_PORT": SITE_URL.rsplit(":", 1)[1],
+    }
+
+
+@pytest.fixture(scope="module")
+def site(test_engine, tmp_path_factory, site_env):
     node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
     vite = [node, "node_modules/vite/bin/vite.js"]
     pages = str(tmp_path_factory.mktemp("pages"))
@@ -59,20 +72,13 @@ def site(test_engine, tmp_path_factory, site_storage):
         cwd=FRONTEND,
         check=True,
     )
-    env = os.environ | {
-        "DB_NAME": TEST_DATABASE,
-        "FRONTEND_URL": SITE_URL,
-        "STORAGE_DIR": str(site_storage),
-        "BACKEND_URL": API_URL,
-        "FRONTEND_PORT": SITE_URL.rsplit(":", 1)[1],
-    }
     uvicorn = [sys.executable, "-m", "uvicorn", "app.main:app", "--port", "8001"]
     servers = []
     try:
-        servers.append(subprocess.Popen(uvicorn, cwd=BACKEND, env=env))
+        servers.append(subprocess.Popen(uvicorn, cwd=BACKEND, env=site_env))
         servers.append(
             subprocess.Popen(
-                [*vite, "preview", "--outDir", pages], cwd=FRONTEND, env=env
+                [*vite, "preview", "--outDir", pages], cwd=FRONTEND, env=site_env
             )
         )
         wait_until_ready(servers[0], f"{API_URL}/health")
@@ -853,3 +859,148 @@ def test_long_documents_come_in_parts(new_page):
     page.get_by_role("button", name="Show more").click()
     expect(items).to_have_count(60)
     expect(page.get_by_role("button", name="Show more")).to_have_count(0)
+
+
+@pytest.fixture
+def start_worker(site_env):
+    """Starts the real worker program, like in the third terminal."""
+    workers = []
+
+    def start():
+        workers.append(
+            subprocess.Popen([sys.executable, "worker.py"], cwd=BACKEND, env=site_env)
+        )
+
+    yield start
+    for program in workers:
+        program.terminate()
+        program.wait(10)
+
+
+def ask(page, question):
+    page.goto("/search")
+    page.get_by_label("Question").fill(question)
+    page.get_by_role("button", name="Search").click()
+    # The first search also loads the model.
+    expect(page.get_by_text("Searching…")).to_have_count(0, timeout=60_000)
+    return page.get_by_role("main")
+
+
+def test_stage_3_from_start_to_end(
+    new_page, test_engine, site_storage, tmp_path, start_worker
+):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Epsilon Bakery", "admin@epsilon.example")
+    register(rival, "Zeta Motors", "admin@zeta.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@epsilon.example", role)
+    manager = people["marketing_manager"]
+    old_files = set(site_storage.rglob("*"))
+
+    # 2. The Marketing Manager uploads every kind of file, the rival one.
+    files = []
+    for kind in ("pdf", "docx", "xlsx", "pptx", "csv"):
+        files.append(tmp_path / f"epsilon.{kind}")
+        files[-1].write_bytes(FILES[kind][0])
+    refunds = tmp_path / "epsilon refunds.txt"
+    refunds.write_text("Epsilon gives customers their money back within 14 days.")
+    theirs = tmp_path / "zeta.txt"
+    theirs.write_text("Zeta gives customers their money back within 90 days.")
+    manager.get_by_role("link", name="Documents").click()
+    manager.get_by_label("Add documents").set_input_files([*files, refunds])
+    rows = manager.locator("tbody tr")
+    expect(rows).to_have_count(6)
+    rival.get_by_role("link", name="Documents").click()
+    rival.get_by_label("Add documents").set_input_files(theirs)
+
+    # 3. The website is an address of this PC, which must not be opened.
+    profile = json.loads(call(manager, "GET", "/profile")["text"])
+    change = profile | {"website": "http://127.0.0.1"}
+    assert call(manager, "PUT", "/profile", change)["status"] == 200
+    manager.reload()
+    website = manager.get_by_role("region", name="Website")
+    website.get_by_role("button", name="Read website").click()
+    expect(website).to_contain_text("Waiting to be read")
+
+    # 4. Everything waits until the worker is started, and is then read.
+    expect(rows.filter(has_text="Waiting to be read")).to_have_count(6)
+    start_worker()
+    ready = rows.filter(has_text="Ready")
+    expect(ready).to_have_count(6, timeout=90_000)
+    expect(website).to_contain_text("not a public website", timeout=30_000)
+    expect(rival.locator("tbody tr")).to_contain_text("Ready", timeout=30_000)
+
+    # 5. Each company finds only its own answer to the same question.
+    question = "Can I get a refund?"
+    for page in (admin, *people.values()):
+        found = ask(page, question)
+        expect(found.get_by_text("within 14 days")).to_be_visible()
+        expect(found.get_by_text("Zeta")).to_have_count(0)
+    found = ask(rival, question)
+    expect(found.get_by_text("within 90 days")).to_be_visible()
+    expect(found.get_by_text("Epsilon")).to_have_count(0)
+
+    # 6. The rival reaches nothing, even with the right ids.
+    documents = json.loads(call(admin, "GET", "/documents")["text"])
+    assert len(documents) == 7  # with the website
+    for document in documents:
+        path = f"/documents/{document['id']}"
+        text = call(admin, "GET", f"{path}/sections")["text"]
+        for section in json.loads(text):
+            url, off = f"{path}/sections/{section['id']}", {"is_used": False}
+            assert call(rival, "PATCH", url, off)["status"] == 404
+        for method, url in (
+            ("GET", f"{path}/file"),
+            ("GET", f"{path}/sections"),
+            ("DELETE", path),
+        ):
+            assert call(rival, method, url)["status"] == 404
+        assert call(admin, "GET", f"{path}/sections")["text"] == text
+    for path in ("/documents", "/audit-log"):
+        rival.goto(path)
+        expect(rival.locator("tbody tr").first).to_be_visible()
+        assert "epsilon" not in rival.locator("body").inner_text().lower()
+
+    # 7. Others at the company can read, but the server refuses changes.
+    path = f"/documents/{documents[0]['id']}"
+    for role in ("social_media_manager", "viewer"):
+        page = people[role]
+        assert call(page, "GET", "/documents")["status"] == 200
+        assert call(page, "DELETE", path)["status"] == 403
+        assert call(page, "POST", "/documents?name=a.txt", "x")["status"] == 403
+        assert call(page, "POST", "/knowledge/website")["status"] == 403
+
+    # 8. The Super Admin has no access to documents at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage3.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage3.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    for method, url, body in (
+        ("GET", "/documents", None),
+        ("GET", f"{path}/sections", None),
+        ("POST", "/knowledge/search", {"question": question}),
+    ):
+        assert call(owner, method, url, body)["status"] == 403
+
+    # 9. A removed document is gone: from the list, the search and the disk.
+    manager.goto("/documents")
+    row = rows.filter(has_text="epsilon refunds.txt")
+    row.get_by_role("button", name="Remove").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(rows).to_have_count(5)
+    found = ask(admin, question)
+    expect(found.get_by_text("within 14 days")).to_have_count(0)
+    expect(ask(rival, question).get_by_text("within 90 days")).to_be_visible()
+    files = [path for path in set(site_storage.rglob("*")) - old_files if path.is_file()]
+    assert len(files) == 5 + 1  # and the one of the rival
+    assert not any(b"Epsilon gives" in file.read_bytes() for file in files)
+
+    # 10. The audit log keeps the names, but no text and no questions.
+    log = call(admin, "GET", "/audit-log")["text"]
+    assert "document_removed" in log and "epsilon refunds.txt" in log
+    for text in ("money back", "refund?"):
+        assert text not in log

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 3, step 3E)
+Last updated: 2026-12-31 (Stage 3, step 3F)
 
 ## Product
 
@@ -87,7 +87,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
-| 3 | Document upload, website reading, knowledge search | 2 | In progress: 3A to 3E done, 3F next |
+| 3 | Document upload, website reading, knowledge search | 2 | Done |
+| Design | Side menu, icons, colours and mobile view for all pages; no new features | None | In progress: choosing one of three samples |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
@@ -107,7 +108,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `ui.jsx`: shared fields, messages and buttons; use `SaveForm` for forms that save. `labels.js`: every name for a role, field or
   audit log action. Add a label there for each new action. `usePolling` loads a page's data again while the worker is busy.
   Pages of the knowledge base: `/documents` (files and website), `/documents/<id>` (its text, section by section) and `/search`. `SaveForm` also makes `Layout.jsx` warn before unsaved text is lost. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 and Stage 2 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1, 2 and 3 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
@@ -208,7 +209,7 @@ cd frontend; npm.cmd run lint
 - If two people edit the same thing, the second one gets a warning. The audit log says which part changed, not the text.
 - The website is only saved as an address until Stage 3.
 
-## Stage 3 plan (approved)
+## Stage 3 rules (approved and built)
 
 3A tables, upload, download, delete; 3B worker and text extraction; 3C search and memory measurement; 3D website reading;
 3E React pages; 3F full workflow test.
