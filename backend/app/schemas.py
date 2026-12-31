@@ -315,6 +315,20 @@ class DocumentInfo(BaseModel):
     uploaded_by: str
 
 
+class SectionInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    position: int
+    location: str | None
+    text: str
+    is_used: bool
+
+
+class SectionChange(BaseModel):
+    is_used: bool
+
+
 # Company settings
 
 _AREAS = (

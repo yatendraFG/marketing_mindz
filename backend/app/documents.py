@@ -15,9 +15,9 @@ from sqlalchemy import func, select
 
 from app import audit, storage
 from app.auth import Account, Db
-from app.models import Company, Document, DocumentKind, User
+from app.models import Company, Document, DocumentKind, DocumentSection, User
 from app.permissions import Permission, require
-from app.schemas import DocumentInfo
+from app.schemas import DocumentInfo, SectionChange, SectionInfo
 from app.tenancy import CompanySession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -163,6 +163,54 @@ def download(document_id: int, account: Viewer, db: Db) -> FileResponse:
         media_type="application/octet-stream",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
+
+
+@router.get("/{document_id}/sections", response_model=list[SectionInfo])
+def list_sections(
+    document_id: int,
+    account: Viewer,
+    db: Db,
+    after: int = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+):
+    """The text that was found, in order. For more, pass the last position."""
+    _find(db, document_id)
+    return db.scalars(
+        select(DocumentSection)
+        .where(
+            DocumentSection.document_id == document_id,
+            DocumentSection.position > after,
+        )
+        .order_by(DocumentSection.position)
+        .limit(limit)
+    ).all()
+
+
+@router.patch("/{document_id}/sections/{section_id}", response_model=SectionInfo)
+def switch_section(
+    document_id: int,
+    section_id: int,
+    data: SectionChange,
+    account: Editor,
+    request: Request,
+    db: Db,
+):
+    """Switches off a section that is wrong, so that the search ignores it."""
+    document = _find(db, document_id)
+    section = db.get(DocumentSection, section_id)
+    if section is None or section.document_id != document_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Section not found.")
+    if section.is_used != data.is_used:
+        section.is_used = data.is_used
+        audit.record(
+            db,
+            "section_switched_on" if data.is_used else "section_switched_off",
+            request,
+            user_id=account.user.id,
+            details={"name": document.name, "section": section.position},
+        )
+        db.commit()
+    return section
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
