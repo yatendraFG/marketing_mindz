@@ -14,7 +14,20 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import aliased
 
-from app.models import AuditLog, Base, CompanyOwned, Membership, Role, User
+from app.models import (
+    Audience,
+    AuditLog,
+    Base,
+    BrandGuidelines,
+    BusinessProfile,
+    CompanyOwned,
+    Membership,
+    Objective,
+    Product,
+    ProductKind,
+    Role,
+    User,
+)
 from app.tenancy import ALL_COMPANIES, CompanyIsolationError
 
 
@@ -192,3 +205,37 @@ def test_older_audit_entries_come_page_by_page(sign_in, two_companies, db):
     rest = client.get(f"/api/audit-log?before_id={page[-1]['id']}").json()
     assert [e["action"] for e in page + rest] == ["a3", "a2", "a1", "a0", "login"]
     assert client.get("/api/audit-log?limit=1000").status_code == 422
+
+
+COMPANY_KNOWLEDGE = {
+    BusinessProfile: {"about": "text"},
+    BrandGuidelines: {"voice": "text"},
+    Product: {"kind": ProductKind.SERVICE, "name": "text"},
+    Audience: {"name": "text"},
+    Objective: {"description": "text"},
+}
+
+
+@pytest.mark.parametrize("model", COMPANY_KNOWLEDGE)
+def test_company_knowledge_stays_private(new_app_session, setup, db, model):
+    first_id, second_id, _ = setup
+    values = COMPANY_KNOWLEDGE[model]
+    mine = model(company_id=first_id, **values)
+    theirs = model(company_id=second_id, **values)
+    db.add_all([mine, theirs])
+    db.commit()
+
+    mine_id, theirs_id = mine.id, theirs.id
+    db.commit()
+
+    with new_app_session() as session:
+        session.enter_company(first_id)
+        assert [row.id for row in session.scalars(select(model))] == [mine_id]
+        assert session.get(model, theirs_id) is None
+        session.execute(update(model).values(version=99))
+        session.execute(delete(model))
+        session.commit()
+
+    db.expire_all()
+    assert db.scalars(select(model)).all() == [theirs]
+    assert theirs.version == 1

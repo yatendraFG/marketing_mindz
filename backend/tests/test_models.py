@@ -2,10 +2,23 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from alembic import command
-from sqlalchemy import inspect, text
+from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError, StatementError
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
-from app.models import Base, Company, CompanyStatus, Membership, Role, User
+from app.models import (
+    Base,
+    BrandGuidelines,
+    BusinessProfile,
+    Company,
+    CompanyStatus,
+    Membership,
+    Objective,
+    Role,
+    User,
+)
+from app.tenancy import CompanySession
 from tests.conftest import migrate
 
 
@@ -91,3 +104,72 @@ def test_times_are_stored_in_utc(db):
 def test_times_without_a_time_zone_are_refused(db):
     with pytest.raises(StatementError, match="without a time zone"):
         add_user(db, created_at=datetime(2026, 1, 1))
+
+
+@pytest.mark.parametrize("model", [BusinessProfile, BrandGuidelines])
+def test_a_company_has_only_one_profile_and_one_set_of_guidelines(db, model):
+    company = add_company(db)
+    db.add(model(company_id=company.id))
+    db.flush()
+    db.add(model(company_id=company.id))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_brand_guidelines_keep_words_in_any_language(db):
+    words = ["ताज़ा", "café", "🌱 fresh"]
+    guidelines = BrandGuidelines(company_id=add_company(db).id, preferred_words=words)
+    db.add(guidelines)
+    db.flush()
+    db.expire_all()
+
+    assert guidelines.preferred_words == words
+    assert guidelines.banned_words == []
+
+
+def test_two_people_cannot_overwrite_each_other(test_engine):
+    """Uses two real connections, so it saves data and removes it again."""
+    with Session(test_engine) as setup:
+        company = add_company(setup)
+        setup.add(Objective(company_id=company.id, description="Sell more"))
+        setup.commit()
+        try:
+            with CompanySession(test_engine) as anna, CompanySession(test_engine) as ben:
+                for session in (anna, ben):
+                    session.enter_company(company.id)
+                annas, bens = (s.scalars(select(Objective)).one() for s in (anna, ben))
+                annas.description = "Anna's goal"
+                anna.commit()
+                bens.description = "Ben's goal"
+                with pytest.raises(StaleDataError):
+                    ben.commit()
+
+            setup.rollback()  # start again, to see what the others saved
+            saved = setup.scalars(select(Objective)).one()
+            assert (saved.description, saved.version) == ("Anna's goal", 2)
+        finally:
+            setup.rollback()
+            setup.execute(delete(Objective))
+            setup.execute(delete(Company))
+            setup.commit()
+
+
+def test_companies_from_stage_1_survive_the_update(test_engine):
+    """Goes back to the Stage 1 tables, adds a company, and updates again."""
+    with test_engine.connect() as connection:
+        migrate(connection, command.downgrade, "0001")
+        connection.execute(
+            text(
+                "INSERT INTO companies (name, status, created_at)"
+                " VALUES ('Old Company', 'active', NOW())"
+            )
+        )
+        connection.commit()
+        try:
+            migrate(connection, command.upgrade, "head")
+            row = connection.execute(text("SELECT name, time_zone FROM companies"))
+            assert row.one() == ("Old Company", "Asia/Kolkata")
+        finally:
+            connection.execute(text("DELETE FROM companies"))
+            connection.commit()
+            migrate(connection, command.upgrade, "head")

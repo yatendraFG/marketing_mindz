@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1 finished)
+Last updated: 2026-12-31 (Stage 2, step 2A)
 
 ## Product
 
@@ -86,7 +86,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
 | 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
-| 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
+| 2 | Business profile and brand guidelines | 1, 16 (part) | In progress: 2A done, 2B next |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
 | 5 | Marketing strategy | 5 | Not started |
@@ -113,6 +113,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/tenancy.py`: company isolation. Every table with a `company_id` must use `CompanyOwned`. The API session then
   filters it automatically, refuses raw SQL, and stops when no company is known. Only code that finds out which company
   a user belongs to may use `ALL_COMPANIES`.
+- Company knowledge tables in `models.py`: `business_profiles`, `products`, `audiences`, `objectives`, `brand_guidelines`.
+  They use `Versioned`, which raises `StaleDataError` when two people change the same row.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
 - `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's
@@ -167,6 +169,19 @@ cd frontend; npm.cmd run lint
 - Only the Company Admin sees the audit log, for their own company. Super Admin is created by a command on this PC.
 - React calls the backend through the Vite proxy (`/api` and `/health`) so that the login cookie works.
   Going live needs the same setup: pages and API on one address.
+
+## Stage 2 plan (approved)
+
+2A tables, 2B API with permissions and the "what is missing" check, 2C React pages, 2D full workflow test.
+
+- Needed before the AI starts: about, industry, target market, and at least one product or service, one audience and one
+  objective. A missing brand voice does not stop the AI, but is listed as a gap.
+- Filling in the profile is not forced after registration. Home shows what is missing; only AI work is blocked.
+- Industry is free text. No logo or brand colours for now.
+- Company Admin and Marketing Manager edit the profile and brand; Social Media Manager and Viewer only read; Super Admin
+  has no access. Only the Company Admin changes the company name and time zone (default `Asia/Kolkata`).
+- If two people edit the same thing, the second one gets a warning. The audit log says which part changed, not the text.
+- The website is only saved as an address until Stage 3.
 
 ## Before going live
 

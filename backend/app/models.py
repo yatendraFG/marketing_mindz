@@ -11,11 +11,12 @@ from sqlalchemy import (
     Index,
     MetaData,
     String,
+    Text,
     TypeDecorator,
     false,
 )
 from sqlalchemy.dialects.mysql import DATETIME
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 
 class Role(enum.StrEnum):
@@ -31,6 +32,11 @@ class Role(enum.StrEnum):
 class CompanyStatus(enum.StrEnum):
     ACTIVE = "active"
     SUSPENDED = "suspended"
+
+
+class ProductKind(enum.StrEnum):
+    PRODUCT = "product"
+    SERVICE = "service"
 
 
 class UtcDateTime(TypeDecorator):
@@ -99,6 +105,10 @@ class Company(Base):
     name: Mapped[str] = mapped_column(String(200))
     status: Mapped[CompanyStatus] = mapped_column(
         _enum(CompanyStatus, "status"), default=CompanyStatus.ACTIVE
+    )
+    # For calendars and scheduling. Times themselves are always saved in UTC.
+    time_zone: Mapped[str] = mapped_column(
+        String(64), default="Asia/Kolkata", server_default="Asia/Kolkata"
     )
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
@@ -198,3 +208,76 @@ class AuditLog(CompanyOwned, Base):
     details: Mapped[dict | None] = mapped_column(JSON)
     ip_address: Mapped[str | None] = mapped_column(String(45))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class Versioned:
+    """Notices when two people change the same row.
+
+    The number goes up with every change. Saving over a newer version raises
+    StaleDataError instead of silently losing the other person's work.
+    """
+
+    version: Mapped[int] = mapped_column()
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict:
+        return {"version_id_col": cls.__table__.c.version}
+
+
+class BusinessProfile(Versioned, CompanyOwned, Base):
+    """What a company says about itself. Empty fields are not filled in yet."""
+
+    __tablename__ = "business_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), unique=True)
+    about: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(String(500))
+    location: Mapped[str | None] = mapped_column(String(200))
+    industry: Mapped[str | None] = mapped_column(String(200))
+    target_market: Mapped[str | None] = mapped_column(Text)
+
+
+class Product(Versioned, CompanyOwned, Base):
+    """A product or a service that the company sells."""
+
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[ProductKind] = mapped_column(_enum(ProductKind, "kind"))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+
+
+class Audience(Versioned, CompanyOwned, Base):
+    """A group of people that the company wants to reach."""
+
+    __tablename__ = "audiences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    needs: Mapped[str | None] = mapped_column(Text)
+
+
+class Objective(Versioned, CompanyOwned, Base):
+    """A business goal."""
+
+    __tablename__ = "objectives"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    description: Mapped[str] = mapped_column(Text)
+
+
+class BrandGuidelines(Versioned, CompanyOwned, Base):
+    """How the company wants to sound."""
+
+    __tablename__ = "brand_guidelines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), unique=True)
+    voice: Mapped[str | None] = mapped_column(Text)
+    dos: Mapped[str | None] = mapped_column(Text)
+    donts: Mapped[str | None] = mapped_column(Text)
+    # Lists of words, so that content can be checked against them later.
+    preferred_words: Mapped[list[str]] = mapped_column(JSON, default=list)
+    banned_words: Mapped[list[str]] = mapped_column(JSON, default=list)
