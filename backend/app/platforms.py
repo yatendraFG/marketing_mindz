@@ -19,6 +19,14 @@ from dataclasses import dataclass
 
 from app.models import ContentText, Media, MediaKind, Platform
 
+NAMES = {
+    Platform.LINKEDIN: "LinkedIn",
+    Platform.INSTAGRAM: "Instagram",
+    Platform.FACEBOOK: "Facebook",
+    Platform.X: "X (Twitter)",
+    Platform.YOUTUBE: "YouTube",
+    Platform.PINTEREST: "Pinterest",
+}
 PICTURES = frozenset({MediaKind.JPG, MediaKind.PNG})
 VIDEO = frozenset({MediaKind.MP4})
 

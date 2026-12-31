@@ -14,6 +14,7 @@ from app import audit
 from app.auth import Account, Db
 from app.contents import (
     TEXT_FIELDS,
+    WITH_TEXT,
     ask_ai_to_write_again,
     choose_media,
     choose_platforms,
@@ -25,7 +26,6 @@ from app.models import (
     Content,
     ContentMedia,
     ContentRewrite,
-    ContentStatus,
     Media,
     Platform,
     Topic,
@@ -81,7 +81,7 @@ def _info(
     content: Content, topic: Topic, files: list[Media], banned: list[str]
 ) -> ContentInfo:
     platform = content.platform
-    has_text = content.status is ContentStatus.DRAFT
+    has_text = content.status in WITH_TEXT
     problems = []
     if has_text:
         problems = text_problems(platform, content) + media_problems(platform, files)
@@ -214,7 +214,7 @@ def edit_content(
         )
     if (
         before.version == data.version
-        and before.status is ContentStatus.DRAFT
+        and before.status in WITH_TEXT
         and all(getattr(before, name) == value for name, value in values.items())
     ):
         return _details(db, content_id)  # nothing changed

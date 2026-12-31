@@ -162,10 +162,16 @@ class Platform(enum.StrEnum):
 
 
 class ContentStatus(enum.StrEnum):
+    # While the AI works
     WAITING = "waiting"  # for the worker, the first time or to write it again
     WRITING = "writing"
-    DRAFT = "draft"
     FAILED = "failed"  # there is no text yet
+    # While people work. contents.py decides what may follow what.
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    REVISION_REQUESTED = "revision_requested"
+    REJECTED = "rejected"
+    APPROVED = "approved"
 
 
 class MediaKind(enum.StrEnum):
@@ -734,7 +740,8 @@ class Content(ContentText, Versioned, CompanyOwned, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"))
     # An approved topic only gets another version when somebody edits it. So when
-    # this is not the topic's version any more, the text comes from an old topic.
+    # this is not the topic's version any more, the text comes from an old topic,
+    # and an approval does not count any more. Approving fills in the new version.
     topic_version: Mapped[int] = mapped_column()
     platform: Mapped[Platform] = mapped_column(_enum(Platform, "platform"))
     status: Mapped[ContentStatus] = mapped_column(
@@ -764,6 +771,27 @@ class ContentRewrite(ContentText, CompanyOwned, Base):
     content_version: Mapped[int] = mapped_column()
     comment: Mapped[str] = mapped_column(Text)  # what should change
     is_sample: Mapped[bool] = mapped_column()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class ContentReview(CompanyOwned, Base):
+    """What people decided about content. The app only ever adds rows here.
+
+    user_id is always filled in, because the AI may never decide.
+    """
+
+    __tablename__ = "content_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content_id: Mapped[int] = mapped_column(
+        ForeignKey("contents.id", ondelete="CASCADE"), index=True
+    )
+    # Exactly what this person had on the screen.
+    content_version: Mapped[int] = mapped_column()
+    topic_version: Mapped[int] = mapped_column()
+    action: Mapped[ReviewAction] = mapped_column(_enum(ReviewAction, "action"))
+    comment: Mapped[str | None] = mapped_column(Text)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 

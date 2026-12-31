@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 7, step 7E)
+Last updated: 2027-01-01 (Stage 8, step 8A)
 
 ## Product
 
@@ -113,7 +113,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Done |
-| 8 | Content approval | 11 | Not started |
+| 8 | Content approval | 11 | In progress: 8A done |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
 | 11 | Remaining settings, full security and workflow testing | 16 | Not started |
@@ -221,6 +221,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   with a note in `error`. When writing one topic again fails, it goes back to `revision_requested` with the reason.
 - `backend/app/platforms.py`: what each platform accepts, with the source of each number. `text_problems()` and `media_problems()`
   say in words why something cannot be posted. The limit is for the text with call to action and hashtags together.
+- Approving content is in `backend/app/contents.py` too: `submit()` sends a draft to review, and only without `problems`. Every
+  decision goes through `decide()` (one or several: all or none; it needs the version of the content and of its topic).
+  Another text or other files make it a draft again. Stage 9 must get its content from `approved_contents()`: an approval counts
+  for one version of the topic only. Table `content_reviews`: who decided what about which version; rows are only added.
 - `backend/app/contents.py`: the rules for making content. `choose_platforms()` only adds platforms without content yet, edits go
   through `open_for_editing()`, and `ask_ai_to_write_again()` first saves the old text with the comment in `content_rewrites`.
   What the worker runs must never import this file. Tables: `contents` (one for each topic and platform), `content_rewrites`,
@@ -383,6 +387,21 @@ history; 5D React pages; 5E full workflow test.
 - P7: when a topic changes later, its content stays and shows that it comes from an older topic.
 - P8: a platform can be taken away after a confirmation, with its text and history, but not while the AI is writing. The files of
   the topic stay (approved on 2027-01-01).
+
+## Stage 8 plan (approved)
+
+8A tables, statuses and approval rules; 8B API; 8C pages; 8D full workflow test.
+
+- C1: Company Admin, Marketing Manager and Social Media Manager review; Viewer only reads.
+- C2: what the AI wrote stays a draft until a person sends it to review.
+- C3: content with a problem (over a limit, missing or wrong files) cannot go to review. A banned word is only a warning.
+- C4: changing the text or files of content in review or approved makes it a draft, which needs a new approval.
+- C5: a request for changes needs a comment. Then a person edits it, or the AI writes it again from that comment.
+- C6: rejected content is closed. Once somebody decided about content, its platform cannot be taken away any more, so that
+  the history stays (this limits P8 of Stage 7).
+- C7: when the topic changes, the approval does not count for publishing. First the topic is approved again, then the content.
+  Its text may go to review again without a change.
+- C8: decide about one, or approve several together.
 
 ## Before going live
 

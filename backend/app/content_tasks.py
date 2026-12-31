@@ -9,7 +9,7 @@ from pydantic import AfterValidator, BaseModel, Field, create_model
 
 from app.ai import Task
 from app.models import Platform
-from app.platforms import RULES, Rules, clean_hashtags
+from app.platforms import NAMES, RULES, Rules, clean_hashtags
 from app.research_tasks import Line, Paragraph
 
 
@@ -21,14 +21,6 @@ _TYPES = {
     "hashtags": Annotated[list[Line], Field(max_length=60), AfterValidator(clean_hashtags)],
     "image_prompt": Paragraph,
     "video_prompt": Paragraph,
-}
-NAMES = {
-    Platform.LINKEDIN: "LinkedIn",
-    Platform.INSTAGRAM: "Instagram",
-    Platform.FACEBOOK: "Facebook",
-    Platform.X: "X (Twitter)",
-    Platform.YOUTUBE: "YouTube",
-    Platform.PINTEREST: "Pinterest",
 }
 
 
