@@ -20,6 +20,7 @@ from app.models import (
     User,
     utc_now,
 )
+from app.tenancy import CompanySession
 
 PASSWORD = "correct-horse-battery"
 NEW_COMPANY = {
@@ -189,7 +190,7 @@ def test_simultaneous_guesses_cannot_pass_the_limit(test_engine):
     """Uses real separate connections, so it cleans up after itself."""
 
     def separate_sessions():
-        with Session(test_engine, expire_on_commit=False) as session:
+        with CompanySession(test_engine, expire_on_commit=False) as session:
             yield session
 
     app.dependency_overrides[get_db] = separate_sessions

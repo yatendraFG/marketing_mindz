@@ -1,5 +1,6 @@
 """Shared test setup. Tests use their own database, never the real one."""
 
+import itertools
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,13 @@ from sqlalchemy.orm import Session
 from app.database import engine as app_engine
 from app.database import get_db
 from app.main import app
+from app.models import Company, Membership, User
+from app.security import hash_password
+from app.tenancy import CompanySession
 
 TEST_DATABASE = "marketmind_test"
+PASSWORD = "correct-horse-battery"
+PASSWORD_HASH = hash_password(PASSWORD)
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
@@ -38,18 +44,77 @@ def test_engine():
 
 
 @pytest.fixture
-def db(test_engine):
-    """A database session whose changes are undone after each test."""
+def connection(test_engine):
+    """A connection whose changes are all undone after the test."""
     with test_engine.connect() as connection:
         transaction = connection.begin()
-        with Session(connection, join_transaction_mode="create_savepoint") as session:
-            yield session
+        yield connection
         transaction.rollback()
 
 
 @pytest.fixture
-def browser(db):
+def db(connection):
+    """Sees all companies, so that tests can prepare and inspect data."""
+    with Session(connection, join_transaction_mode="create_savepoint") as session:
+        yield session
+
+
+@pytest.fixture
+def new_app_session(connection):
+    """Opens sessions like the ones the API uses, limited to one company."""
+    return lambda: CompanySession(
+        connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
+
+
+@pytest.fixture
+def browser(new_app_session):
     """Returns a function that opens a new browser with its own cookies."""
-    app.dependency_overrides[get_db] = lambda: db
+
+    def session_per_request():
+        with new_app_session() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = session_per_request
     yield lambda: TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def sign_in(browser, db):
+    """Returns a function that creates a user and signs them in.
+
+    Without a role the user is a Super Admin.
+    """
+
+    def create(role=None, company=None, email=None):
+        email = email or f"user{next(numbers)}@example.com"
+        user = User(
+            email=email,
+            full_name=email.split("@")[0],
+            password_hash=PASSWORD_HASH,
+            is_super_admin=role is None,
+        )
+        db.add(user)
+        db.flush()
+        if role is not None:
+            db.add(Membership(company_id=company.id, user_id=user.id, role=role))
+        db.commit()
+        client = browser()
+        response = client.post(
+            "/api/auth/login", json={"email": email, "password": PASSWORD}
+        )
+        assert response.status_code == 200
+        client.user_id = user.id
+        return client
+
+    numbers = itertools.count(1)
+    return create
+
+
+@pytest.fixture
+def two_companies(db):
+    companies = Company(name="First"), Company(name="Second")
+    db.add_all(companies)
+    db.commit()
+    return companies

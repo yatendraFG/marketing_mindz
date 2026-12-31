@@ -5,9 +5,9 @@ from collections.abc import Iterator
 
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.tenancy import CompanySession
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +27,9 @@ engine = create_engine(
 )
 
 
-def get_db() -> Iterator[Session]:
+def get_db() -> Iterator[CompanySession]:
     """Gives each request its own session. Unsaved changes are undone."""
-    with Session(engine, expire_on_commit=False) as session:
+    with CompanySession(engine, expire_on_commit=False) as session:
         yield session
 
 

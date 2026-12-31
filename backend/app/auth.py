@@ -8,7 +8,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app import audit, security
 from app.config import settings
@@ -24,6 +23,7 @@ from app.models import (
     utc_now,
 )
 from app.schemas import AccountInfo, LoginRequest, RegisterRequest
+from app.tenancy import ALL_COMPANIES, CompanySession
 
 SESSION_COOKIE = "marketmind_session"
 SESSION_LIFETIME = timedelta(days=7)
@@ -31,7 +31,7 @@ MAX_FAILED_LOGINS = 5
 LOGIN_WAIT = timedelta(minutes=15)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-Db = Annotated[Session, Depends(get_db)]
+Db = Annotated[CompanySession, Depends(get_db)]
 
 
 @dataclass(frozen=True)
@@ -43,14 +43,28 @@ class Account:
     role: Role | None
 
 
-def load_account(db: Session, user: User) -> Account:
-    """Finds the user's company, and refuses users who may not enter."""
+def enter_company_of(db: CompanySession, user_id: int) -> None:
+    """Limits the session to the user's company, if they have one."""
+    company_id = db.scalar(
+        select(Membership.company_id).where(Membership.user_id == user_id),
+        execution_options=ALL_COMPANIES,
+    )
+    if company_id:
+        db.enter_company(company_id)
+
+
+def load_account(db: CompanySession, user: User) -> Account:
+    """Finds the user's company, and refuses users who may not enter.
+
+    From here on, the session can only reach that company's data.
+    """
     if user.is_super_admin:
         return Account(user, None, None)
     row = db.execute(
         select(Company, Membership.role)
         .join(Membership, Membership.company_id == Company.id)
-        .where(Membership.user_id == user.id)
+        .where(Membership.user_id == user.id),
+        execution_options=ALL_COMPANIES,
     ).one_or_none()
     if row is None:
         raise HTTPException(
@@ -59,6 +73,7 @@ def load_account(db: Session, user: User) -> Account:
     company, role = row
     if company.status is not CompanyStatus.ACTIVE:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This company is suspended.")
+    db.enter_company(company.id)
     return Account(user, company, role)
 
 
@@ -81,7 +96,7 @@ def current_account(request: Request, db: Db) -> Account:
 CurrentAccount = Annotated[Account, Depends(current_account)]
 
 
-def _end_session(db: Session, request: Request) -> int | None:
+def _end_session(db: CompanySession, request: Request) -> int | None:
     """Removes the browser's session, if any, and returns its user ID."""
     token = request.cookies.get(SESSION_COOKIE)
     session = token and db.scalar(
@@ -96,7 +111,7 @@ def _end_session(db: Session, request: Request) -> int | None:
 
 
 def _start_session(
-    db: Session, request: Request, response: Response, user: User
+    db: CompanySession, request: Request, response: Response, user: User
 ) -> None:
     _end_session(db, request)
     now = utc_now()
@@ -130,7 +145,7 @@ def _wait_until(failures: list[datetime]) -> datetime | None:
     return failures[0] + LOGIN_WAIT
 
 
-def _reserve_attempt(db: Session, request: Request, email: str) -> None:
+def _reserve_attempt(db: CompanySession, request: Request, email: str) -> None:
     """Counts this attempt before the password is checked, so that many
     simultaneous guesses cannot slip past the limit."""
     attempt = LoginAttempt(email=email, ip_address=audit.client_ip(request))
@@ -177,10 +192,9 @@ def register(data: RegisterRequest, request: Request, response: Response, db: Db
     company = Company(name=data.company_name)
     db.add(company)
     db.flush()
+    db.enter_company(company.id)
     db.add(Membership(company_id=company.id, user_id=user.id, role=Role.COMPANY_ADMIN))
-    audit.record(
-        db, request, "company_registered", company_id=company.id, user_id=user.id
-    )
+    audit.record(db, "company_registered", request, user_id=user.id)
     _start_session(db, request, response, user)
     db.commit()
     return Account(user, company, Role.COMPANY_ADMIN)
@@ -194,14 +208,12 @@ def login(data: LoginRequest, request: Request, response: Response, db: Db):
     if not security.password_matches(data.password, user and user.password_hash):
         # Unknown emails are not written down: people sometimes type their
         # password into the email box by mistake.
+        if user:
+            enter_company_of(db, user.id)
         audit.record(
             db,
-            request,
             "login_failed",
-            company_id=user
-            and db.scalar(
-                select(Membership.company_id).where(Membership.user_id == user.id)
-            ),
+            request,
             details={"email": user.email} if user else None,
         )
         db.commit()
@@ -213,13 +225,7 @@ def login(data: LoginRequest, request: Request, response: Response, db: Db):
     db.commit()
     account = load_account(db, user)
     _start_session(db, request, response, user)
-    audit.record(
-        db,
-        request,
-        "login",
-        company_id=account.company and account.company.id,
-        user_id=user.id,
-    )
+    audit.record(db, "login", request, user_id=user.id)
     db.commit()
     return account
 
@@ -228,10 +234,8 @@ def login(data: LoginRequest, request: Request, response: Response, db: Db):
 def logout(request: Request, response: Response, db: Db) -> None:
     user_id = _end_session(db, request)
     if user_id:
-        company_id = db.scalar(
-            select(Membership.company_id).where(Membership.user_id == user_id)
-        )
-        audit.record(db, request, "logout", company_id=company_id, user_id=user_id)
+        enter_company_of(db, user_id)
+        audit.record(db, "logout", request, user_id=user_id)
         db.commit()
     response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax")
 

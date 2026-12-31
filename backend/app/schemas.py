@@ -1,5 +1,6 @@
 """Shapes of the data that the API accepts and returns."""
 
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import (
@@ -56,3 +57,24 @@ class AccountInfo(BaseModel):
     user: UserInfo
     company: CompanyInfo | None
     role: Role | None
+
+
+class ResetPasswordRequest(BaseModel):
+    token: Annotated[str, StringConstraints(max_length=128)]
+    password: NewPassword
+
+
+class ResetLink(BaseModel):
+    url: str
+    expires_at: datetime
+
+
+class AuditEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    action: str
+    user_name: str | None
+    details: dict | None
+    ip_address: str | None
+    created_at: datetime

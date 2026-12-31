@@ -1,9 +1,9 @@
-"""Writes the audit log."""
+"""The audit log."""
 
 from fastapi import Request
-from sqlalchemy.orm import Session
 
 from app.models import AuditLog
+from app.tenancy import CompanySession
 
 
 def client_ip(request: Request) -> str | None:
@@ -11,21 +11,22 @@ def client_ip(request: Request) -> str | None:
 
 
 def record(
-    db: Session,
-    request: Request,
+    db: CompanySession,
     action: str,
+    request: Request | None = None,
     *,
-    company_id: int | None = None,
     user_id: int | None = None,
     details: dict | None = None,
 ) -> None:
-    """Adds an entry. It is saved together with the change it describes."""
+    """Adds an entry, saved together with the change it describes.
+
+    The entry belongs to the company that the session has entered.
+    """
     db.add(
         AuditLog(
-            company_id=company_id,
             user_id=user_id,
             action=action,
             details=details,
-            ip_address=client_ip(request),
+            ip_address=request and client_ip(request),
         )
     )

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1, step 1B)
+Last updated: 2026-12-31 (Stage 1, step 1C)
 
 ## Product
 
@@ -85,7 +85,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A and 1B done, 1C next |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1C done, 1D next |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -105,6 +105,13 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `frontend/src/App.jsx`: status page that shows whether the backend and MySQL are connected.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
+- `backend/app/permissions.py`: the one list of what each role may do. Protect every API with `Depends(require(Permission.X))`.
+- `backend/app/tenancy.py`: company isolation. Every table with a `company_id` must use `CompanyOwned`. The API session then
+  filters it automatically, refuses raw SQL, and stops when no company is known. Only code that finds out which company
+  a user belongs to may use `ALL_COMPANIES`.
+- `backend/app/passwords.py`: single-use reset links, valid 24 hours. `team.py` creates them for team members,
+  `backend/manage.py` for Company Admins.
+- `backend/app/audit_api.py`: `GET /api/audit-log`, for Company Admins only.
 - `backend/app/audit.py`: call `record()` in the same transaction as the change it describes.
 - Changes sent by other websites are refused (`Origin` check in `main.py`). Error messages never repeat what was typed.
 - `backend/migrations`: Alembic database changes. Change `models.py` and add a migration together; a test fails if they differ.
@@ -124,6 +131,9 @@ npm.cmd run dev
 
 # Apply database changes
 .\venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+
+# Reset link for a Company Admin who forgot their password
+.\venv\Scripts\python.exe backend\manage.py reset-link someone@example.com
 
 # Tests and checks
 .\venv\Scripts\python.exe -m pytest backend

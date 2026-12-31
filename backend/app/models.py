@@ -83,6 +83,15 @@ class Base(DeclarativeBase):
     )
 
 
+class CompanyOwned:
+    """Private data of one company. tenancy.py keeps these rows separate.
+
+    Every table with a company_id must use this.
+    """
+
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+
+
 class Company(Base):
     __tablename__ = "companies"
 
@@ -105,13 +114,12 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
 
-class Membership(Base):
+class Membership(CompanyOwned, Base):
     """Connects a user to a company with a role."""
 
     __tablename__ = "memberships"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     # Unique: one login belongs to one company for now. To support agencies,
     # replace this with a unique rule on company_id and user_id together.
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
@@ -131,13 +139,12 @@ class LoginSession(Base):
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
-class Invitation(Base):
+class Invitation(CompanyOwned, Base):
     """A single-use link that adds a person to a company."""
 
     __tablename__ = "invitations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     email: Mapped[str] = mapped_column(Email)
     role: Mapped[Role] = mapped_column(_enum(Role, "role"))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
@@ -176,7 +183,7 @@ class LoginAttempt(Base):
     attempted_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
 
-class AuditLog(Base):
+class AuditLog(CompanyOwned, Base):
     """A record of important actions. The app only ever adds rows here."""
 
     __tablename__ = "audit_log"
