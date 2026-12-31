@@ -1498,6 +1498,163 @@ def test_stage_4_from_start_to_end(new_page, test_engine, tmp_path, start_worker
     assert "Iota" not in log
 
 
+def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Sigma Bakery", "admin@sigma.example")
+    register(rival, "Omega Motors", "admin@omega.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@sigma.example", role)
+    manager = people["marketing_manager"]
+
+    # 2. Nothing starts without a profile and market research.
+    start = ("POST", "/strategies", {"months": 3})
+    assert "Complete the business profile" in call(manager, *start)["text"]
+    for page in (manager, rival):
+        fill_in_profile(page)
+        refused = call(page, *start)
+        assert refused["status"] == 409
+        assert "market research first" in refused["text"]
+        research = call(page, "POST", "/research/market", {"period": "month"})
+        assert research["status"] == 202
+    # Research that is only waiting is not enough either.
+    assert call(manager, *start)["status"] == 409
+
+    # 3. The real worker does the research, and then writes the strategies.
+    start_worker()
+    open_from_menu(manager, "Market research")
+    findings = manager.get_by_role("region", name="Findings")
+    expect(findings.get_by_role("listitem")).to_have_count(6, timeout=120_000)
+    open_from_menu(rival, "Market research")
+    seen = rival.get_by_role("region", name="Findings")
+    expect(seen.get_by_role("listitem")).to_have_count(6, timeout=60_000)
+    assert call(rival, *start)["status"] == 202
+    open_from_menu(manager, "Strategy")
+    manager.get_by_role("button", name="Write a strategy").click()
+    title = manager.get_by_role("heading", level=1)
+    expect(title).to_have_text("Sample strategy for 3 months", timeout=120_000)
+    status = manager.get_by_role("status")
+    expect(status).to_contain_text("Draft")  # the AI decides nothing
+    first_url = manager.url
+    path = f"/strategies/{first_url.rsplit('/', 1)[1]}"
+
+    def read(page, where=path):
+        return json.loads(call(page, "GET", where)["text"])
+
+    # 4. The manager sends it, the admin asks for changes, the real AI program
+    #    writes a new version, and the manager improves it.
+    manager.get_by_role("button", name="Send for review").click()
+    expect(status).to_contain_text("In review")
+    admin.goto(first_url)
+    admin.get_by_label("Comment").fill("More about sourdough")
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(admin.get_by_role("status")).to_contain_text("Changes requested")
+    manager.reload()
+    expect(manager.get_by_text("More about sourdough")).to_be_visible()
+    manager.get_by_role("button", name="Let the AI write").click()
+    expect(status).to_contain_text("Draft", timeout=120_000)
+    assert manager.url != first_url
+    assert read(admin)["status"] == "replaced"
+    manager.get_by_role("button", name="Edit").click()
+    manager.get_by_label("Title", exact=True).fill("Sourdough for Pune")
+    manager.get_by_role("button", name="Save").click()
+    expect(title).to_have_text("Sourdough for Pune")
+
+    # 5. Somebody who still has the old text on the screen cannot approve it.
+    manager.get_by_role("button", name="Send for review").click()
+    expect(status).to_contain_text("In review")
+    admin.goto(manager.url)
+    approve = admin.get_by_role("button", name="Approve")
+    expect(approve).to_be_visible()
+    manager.get_by_role("button", name="Edit").click()
+    manager.get_by_label("Summary").fill("Bread that families trust")
+    manager.get_by_role("button", name="Save").click()
+    expect(status).to_contain_text("Draft")
+    approve.click()
+    expect(admin.get_by_role("alert")).to_contain_text("Someone else changed this")
+    manager.get_by_role("button", name="Send for review").click()
+    expect(status).to_contain_text("In review")
+    admin.reload()
+    expect(admin.get_by_text("Bread that families trust")).to_be_visible()
+    approve.click()
+    expect(admin.get_by_role("status")).to_contain_text("Approved")
+    approved = f"/strategies/{admin.url.rsplit('/', 1)[1]}"
+
+    # 6. Another strategy is approved by its own author, and takes over.
+    open_from_menu(manager, "Strategy")
+    manager.get_by_label("Length").select_option("1 month")
+    manager.get_by_role("button", name="Write a strategy").click()
+    expect(title).to_have_text("Sample strategy for 1 month", timeout=120_000)
+    expect(status).to_contain_text("Draft", timeout=120_000)
+    assert read(admin, approved)["status"] == "approved"  # still in use
+    manager.get_by_role("button", name="Send for review").click()
+    manager.get_by_role("button", name="Approve").click()
+    expect(status).to_contain_text("Approved")
+    last = f"/strategies/{manager.url.rsplit('/', 1)[1]}"
+    assert read(admin, approved)["status"] == "replaced"
+    rows = read(admin, "/strategies")
+    assert [row["status"] for row in rows] == ["approved", "replaced", "replaced"]
+    assert all(row["is_sample"] for row in rows)
+
+    # 7. The others only read. The server refuses their changes, and the rival's.
+    strategy = read(admin, last)
+    version = {"version": strategy["version"]}
+    text = {name: strategy[name] for name in ("title", "summary", "items")}
+    changes = [
+        ("PUT", last, version | text | {"title": "Stolen"}),
+        ("POST", f"{last}/submit", version),
+        ("POST", f"{last}/decision", version | {"action": "rejected"}),
+        ("POST", f"{last}/new-version", version),
+    ]
+    for role in ("social_media_manager", "viewer"):
+        page = people[role]
+        open_from_menu(page, "Strategy")
+        page.get_by_role("region", name="In use").get_by_role("link").click()
+        expect(page.get_by_text("This is not real advice.")).to_be_visible()
+        expect(page.get_by_role("main").get_by_role("button")).to_have_count(0)
+        for change in (start, *changes):
+            assert call(page, *change)["status"] == 403, change
+    for change in (("GET", last), ("GET", approved), *changes):
+        assert call(rival, *change)["status"] == 404, change
+    rival.goto(manager.url)
+    expect(rival.get_by_role("alert")).to_contain_text("Strategy not found")
+    assert len(read(rival, "/strategies")) == 1
+    assert "Sourdough" not in call(rival, "GET", "/strategies")["text"]
+    assert read(admin, last) == strategy
+
+    # 8. The Super Admin has no access to strategies at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage5.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage5.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    reads = [("GET", "/strategies"), ("GET", last)]
+    for change in (*reads, start, *changes):
+        assert call(owner, *change)["status"] == 403, change
+
+    # 9. The history and the audit log say who did what.
+    reviews = read(admin, approved)["reviews"]
+    assert [(r["user_name"], r["action"]) for r in reviews] == [
+        ("Test Marketing Manager", "submitted"),
+        ("Test Marketing Manager", "submitted"),
+        ("Asha Admin", "approved"),
+    ]
+    admin.goto("/audit-log")
+    for action, person, details in (
+        ("Asked for a strategy", "Test Marketing Manager", "3 months"),
+        ("Asked for changes to a strategy", "Asha Admin", "Sample strategy"),
+        ("Asked the AI for a new version", "Test Marketing Manager", "Sample strategy"),
+        ("Changed a strategy", "Test Marketing Manager", "Sourdough for Pune"),
+        ("Approved a strategy", "Asha Admin", "Sourdough for Pune"),
+    ):
+        row = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(row.first).to_contain_text(person)
+    assert "More about sourdough" not in call(admin, "GET", "/audit-log")["text"]
+    assert "Sourdough" not in call(rival, "GET", "/audit-log")["text"]
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})

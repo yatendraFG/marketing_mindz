@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 5, step 5D)
+Last updated: 2026-12-31 (after Stage 5, step 5E)
 
 ## Product
 
@@ -29,7 +29,7 @@ The user agreed on 2026-12-31 to follow it in these five points, where the earli
 | Market research | Weekly, monthly and quarterly research | Done in step 4D |
 | Competitor findings | Also services, launches, business news and market moves | Done in step 4D |
 | Business profile | Also a business category and marketing goals | Done in step 4F |
-| Strategy approval | A manager approves the strategy before topics are made | Stage 5 |
+| Strategy approval | A manager approves the strategy before topics are made | Done in Stage 5 |
 | File types | Also JSON and MD | Done in step 4F |
 | Old Office files | XLS and DOC need new packages (`python-calamine` for XLS, `sharepoint-to-text` for DOC); not installed | User decides |
 | Search trends | Only if there is a reliable and allowed source; check and report it | Stage 12 |
@@ -110,7 +110,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
-| 5 | Marketing strategy | 5 | In progress: 5A to 5D done |
+| 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
@@ -132,7 +132,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 4 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 5 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -299,7 +299,7 @@ cd frontend; npm.cmd run lint
 - Research runs only when asked, older runs are kept, and a wrong finding can be switched off.
 - It does not start while required profile information is missing; recommended information is listed as a gap.
 
-## Stage 5 plan (approved)
+## Stage 5 rules (approved and built)
 
 5A tables, statuses and approval rules; 5B the worker writes the strategy (sample); 5C API for editing, review, approval and
 history; 5D React pages; 5E full workflow test.
