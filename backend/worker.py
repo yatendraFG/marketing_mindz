@@ -1,5 +1,5 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting, does the research that was asked for, and writes the strategies.
+waiting, does the research that was asked for, and writes strategies and topics.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
@@ -33,6 +33,9 @@ from app.models import (
     ResearchStatus,
     Strategy,
     StrategyStatus,
+    Topic,
+    TopicPlan,
+    TopicStatus,
     utc_now,
 )
 from app.tenancy import ALL_COMPANIES, CompanySession
@@ -43,6 +46,7 @@ SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
 SECONDS_PER_STRATEGY = 300
+SECONDS_PER_TOPICS = 300
 PAGES_PER_COMPETITOR = 10
 SECONDS_WITHOUT_MODEL = 60
 
@@ -104,6 +108,16 @@ def run_strategy(strategy_id: int, company_id: int) -> dict:
     )
 
 
+def run_topics(what: str, row_id: int, company_id: int) -> dict:
+    """Runs topic_flow.py for a "plan" or one "topic". It saves the topics itself."""
+    return _run(
+        ["app.topic_flow", what, str(row_id), str(company_id)],
+        SECONDS_PER_TOPICS,
+        too_slow="Writing took too long. Please try again.",
+        crashed="Writing stopped unexpectedly. Please try again.",
+    )
+
+
 def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dict:
     try:
         result = subprocess.run(
@@ -125,7 +139,11 @@ def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dic
 
 
 def _next(
-    model: type[Document] | type[ResearchRun] | type[Strategy],
+    model: type[Document]
+    | type[ResearchRun]
+    | type[Strategy]
+    | type[TopicPlan]
+    | type[Topic],
 ) -> tuple[int, int] | None:
     """Looks across all companies, and returns only an ID and its company."""
     with CompanySession(engine) as db:
@@ -302,6 +320,54 @@ def write_strategy(strategy_id: int, company_id: int) -> None:
     logger.info("Strategy %s: %s", strategy_id, "failed" if error else "draft")
 
 
+def write_topics(plan_id: int, company_id: int) -> None:
+    """From here on, the session can only reach this company's data."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        plan = db.get(TopicPlan, plan_id)
+        if plan is None:
+            return
+        plan.status = ResearchStatus.RUNNING
+        db.commit()
+    error = run_topics("plan", plan_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            plan = db.scalar(
+                select(TopicPlan).where(TopicPlan.id == plan_id).with_for_update()
+            )
+            # It may have been removed, or saved just before the program stopped.
+            if plan is not None and plan.status is ResearchStatus.RUNNING:
+                plan.status = ResearchStatus.FAILED
+                plan.error = error
+                plan.finished_at = utc_now()
+                db.commit()
+    logger.info("Topic plan %s: %s", plan_id, "failed" if error else "ready")
+
+
+def write_topic_again(topic_id: int, company_id: int) -> None:
+    """When it does not work, the topic goes back to the people, with the reason."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        topic = db.get(Topic, topic_id)
+        if topic is None:
+            return
+        topic.status = TopicStatus.WRITING
+        db.commit()
+    error = run_topics("topic", topic_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            topic = db.scalar(
+                select(Topic).where(Topic.id == topic_id).with_for_update()
+            )
+            if topic is not None and topic.status is TopicStatus.WRITING:
+                topic.status = TopicStatus.REVISION_REQUESTED
+                topic.error = error
+                db.commit()
+    logger.info("Topic %s: %s", topic_id, "failed" if error else "written again")
+
+
 def _pick_up_leftovers() -> None:
     """Only one worker works at a time, so these were left behind by a crash."""
     with CompanySession(engine) as db:
@@ -309,6 +375,8 @@ def _pick_up_leftovers() -> None:
             (Document, DocumentStatus.READING),
             (ResearchRun, ResearchStatus.RUNNING),
             (Strategy, StrategyStatus.WRITING),
+            (TopicPlan, ResearchStatus.RUNNING),
+            (Topic, TopicStatus.WRITING),
         ):
             db.execute(
                 update(model).where(model.status == busy).values(status="waiting"),
@@ -337,6 +405,10 @@ def do_waiting_work() -> None:
                 do_research(*found)
             while found := _next(Strategy):
                 write_strategy(*found)
+            while found := _next(TopicPlan):
+                write_topics(*found)
+            while found := _next(Topic):
+                write_topic_again(*found)
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)

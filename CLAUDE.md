@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 6, step 6A)
+Last updated: 2026-12-31 (Stage 6, step 6B)
 
 ## Product
 
@@ -111,7 +111,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
-| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A done |
+| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A and 6B done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
@@ -157,7 +157,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   A website is a row in `documents` with kind `website`, a `url` and no file; each company has one. On reading again,
   switched-off sections with the same text stay off, and old text stays if the website has a problem (status `ready` with an `error`).
 - `backend/worker.py`: the background program. Every 5 seconds it reads the documents that are waiting, then does the research
-  and then writes the strategies that are waiting. A MySQL lock allows only one worker at a time, and work left behind by a crash is done again.
+  and then writes the strategies and topics that are waiting. A MySQL lock allows only one worker at a time, and work left behind by a crash is done again.
 - `backend/app/extraction.py`: turns one file into sections of at most 1,000 characters with their source. It runs as a separate
   program for each file (limit 120 seconds) and must not import other parts of the app.
 - `backend/app/embeddings.py`: the search model, in `models/` (65 MB, ignored by Git, downloaded at first use). The backend loads
@@ -203,6 +203,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   topics: all or none), every edit through `open_for_editing()`, and Stage 7 must get its topics from `approved_topics()`.
   What the worker runs must never import this file. Tables: `topic_plans` (one request to the AI, for one month), `topics`
   (each with its day and the strategy it was made from) and `topic_reviews`.
+- `backend/app/topic_flow.py`: writes the topics of a month (`plan`), or one topic again after a request for changes (`topic`), as
+  a separate program like `strategy_flow.py`. `topic_tasks.py`: the questions and samples. `planning.py`: which days can be
+  planned, with today in the company's time zone. An incomplete week gets fewer topics. The AI chooses the days; topics
+  on other days, without real evidence, or repeated are left out. When some are missing after the second try, the plan is `ready`
+  with a note in `error`. When writing one topic again fails, it goes back to `revision_requested` with the reason.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.

@@ -90,10 +90,10 @@ def _findings(db: CompanySession, kind: ResearchKind):
     ).all()
 
 
-def strategy_facts(
-    db: CompanySession, strategy: Strategy
+def company_knowledge(
+    db: CompanySession,
 ) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
-    """All that the AI may know, and what each ID stands for."""
+    """What is known about the company, and what each ID stands for."""
     facts = research_flow.company_facts(db)
     sources = {}
 
@@ -139,6 +139,14 @@ def strategy_facts(
         }
         for one in db.scalars(competitors.order_by(Competitor.id))
     ]
+    return facts, sources
+
+
+def strategy_facts(
+    db: CompanySession, strategy: Strategy
+) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """All that the AI may know, and what each ID stands for."""
+    facts, sources = company_knowledge(db)
     facts["months"] = strategy.months
     if strategy.based_on_id is not None:
         facts |= _previous(db, strategy.based_on_id)

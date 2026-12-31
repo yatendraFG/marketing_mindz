@@ -139,6 +139,7 @@ const EVIDENCE = {
   document: 'Document',
   finding: 'Market research',
   competitor: 'Competitor',
+  strategy: 'Strategy',
 }
 const PROFILE_PARTS = {
   products: 'Products and services',
