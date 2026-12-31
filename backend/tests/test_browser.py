@@ -1211,6 +1211,166 @@ def test_competitors(new_page, work):
     expect(delta).to_have_count(0)
 
 
+def test_stage_4_from_start_to_end(new_page, test_engine, tmp_path, start_worker):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Theta Bakery", "admin@theta.example")
+    register(rival, "Kappa Motors", "admin@kappa.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@theta.example", role)
+    manager = people["marketing_manager"]
+
+    # 2. Nothing starts before the business profile is complete.
+    starts = (("/research/market", {"period": "week"}), ("/research/suggestions", None))
+    for path, body in starts:
+        refused = call(manager, "POST", path, body)
+        assert refused["status"] == 409
+        assert "Complete the business profile first" in refused["text"]
+    fill_in_profile(manager)
+    fill_in_profile(rival)
+    # A document, so that the research also searches the company's knowledge.
+    note = tmp_path / "theta.txt"
+    note.write_text("Theta sells sourdough bread to parents in Pune.")
+    open_from_menu(manager, "Documents")
+    manager.get_by_label("Add documents").set_input_files(note)
+    expect(manager.locator("tbody tr")).to_have_count(1)
+
+    # 3. The Marketing Manager asks for everything. Without the worker, it waits.
+    open_from_menu(manager, "Competitors")
+    mine = manager.get_by_role("region", name="Your competitors")
+    mine.get_by_role("button", name="Add competitor").click()
+    # An address of this PC, which must not be opened.
+    fill_and_save(manager, mine, {"Name": "Iota Bread", "Website": "http://127.0.0.1"})
+    ideas = manager.get_by_role("region", name="Suggestions")
+    ideas.get_by_role("button", name="Suggest competitors").click()
+    expect(ideas.get_by_text("Waiting to start")).to_be_visible()
+    mine.get_by_role("link", name="Iota Bread").click()
+    competitor_page = manager.url
+    manager.get_by_role("button", name="Start research").click()
+    expect(manager.get_by_text("Waiting to start")).to_be_visible()
+    open_from_menu(manager, "Market research")
+    manager.get_by_label("Period").select_option("Weekly")
+    manager.get_by_role("button", name="Start research").click()
+    expect(manager.get_by_text("Waiting to start")).to_be_visible()
+    assert call(rival, "POST", *starts[0])["status"] == 202
+
+    # 4. The real worker does all of it, and the pages follow by themselves.
+    start_worker()
+    findings = manager.get_by_role("region", name="Findings")
+    expect(findings.get_by_role("listitem")).to_have_count(6, timeout=120_000)
+    expect(findings.get_by_text("No real source")).to_have_count(6)
+    expect(findings).to_contain_text("Theta Bakery")
+    manager.goto(competitor_page)
+    expect(findings.get_by_role("listitem")).to_have_count(8)
+    expect(findings).to_contain_text("not a public website")
+    expect(findings).to_contain_text("Text from the competitor's website")
+    open_from_menu(manager, "Competitors")
+    expect(ideas.get_by_role("listitem")).to_have_count(3)
+    open_from_menu(rival, "Market research")
+    seen = rival.get_by_role("region", name="Findings")
+    expect(seen).to_contain_text("Kappa Motors", timeout=60_000)
+    assert "theta" not in rival.locator("body").inner_text().lower()
+
+    # 5. A person decides about suggestions and wrong findings.
+    ideas.get_by_role("button", name="Confirm").first.click()
+    expect(mine.get_by_role("listitem")).to_have_count(2)
+    ideas.get_by_role("button", name="Reject").first.click()
+    expect(ideas.get_by_role("listitem")).to_have_count(1)
+    open_from_menu(manager, "Market research")
+    news = findings.get_by_role("region", name="News")
+    news.get_by_role("button", name="Do not use").click()
+    expect(news.get_by_text("(not used)")).to_be_visible()
+
+    # 6. Everyone at the company sees that. The server refuses their changes.
+    [run] = json.loads(call(admin, "GET", "/research/market")["text"])
+    details = json.loads(call(admin, "GET", f"/research/runs/{run['id']}")["text"])
+    items = json.loads(call(admin, "GET", "/competitors")["text"])
+    iota = next(item for item in items if item["name"] == "Iota Bread")
+    idea = next(item for item in items if not item["is_confirmed"])
+    changes = [
+        ("POST", *starts[0]),
+        ("POST", *starts[1]),
+        ("POST", f"/research/competitors/{iota['id']}", None),
+        ("POST", "/competitors", {"name": "New"}),
+        ("PUT", f"/competitors/{iota['id']}", iota | {"name": "Other"}),
+        ("POST", f"/competitors/{idea['id']}/confirm", {"version": idea["version"]}),
+        ("DELETE", f"/competitors/{iota['id']}?version={iota['version']}", None),
+        *(
+            ("PATCH", f"/research/findings/{finding['id']}", {"is_used": False})
+            for finding in details["findings"]
+        ),
+    ]
+    reads = [
+        "/research/market",
+        "/research/suggestions",
+        f"/research/competitors/{iota['id']}",
+        f"/research/runs/{run['id']}",
+        "/competitors",
+        f"/competitors/{iota['id']}/website",
+    ]
+    for role in ("social_media_manager", "viewer"):
+        page = people[role]
+        open_from_menu(page, "Market research")
+        shown = page.get_by_role("region", name="Findings")
+        expect(shown.get_by_text("(not used)")).to_have_count(1)
+        assert [call(page, "GET", path)["status"] for path in reads] == [200] * 6
+        for change in changes:
+            assert call(page, *change)["status"] == 403, change
+
+    # 7. The rival reaches nothing, even with the right ids.
+    for path in reads[2:4] + reads[5:]:
+        assert call(rival, "GET", path)["status"] == 404
+    for change in changes[2:3] + changes[4:]:
+        assert call(rival, *change)["status"] == 404, change
+    for path in reads[:2] + reads[4:5]:
+        assert "Iota" not in call(rival, "GET", path)["text"]
+    after = json.loads(call(admin, "GET", f"/research/runs/{run['id']}")["text"])
+    assert after == details
+    assert json.loads(call(admin, "GET", "/competitors")["text"]) == items
+
+    # 8. The Super Admin has no access to research at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage4.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage4.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    assert menu(owner) == ["Home", "Companies"]
+    for path in reads:
+        assert call(owner, "GET", path)["status"] == 403
+    for change in changes:
+        assert call(owner, *change)["status"] == 403, change
+
+    # 9. The research stays outside of the company's own knowledge.
+    found = ask(admin, "sample research about trends")
+    expect(found.get_by_text("This is sample text")).to_have_count(0)
+
+    # 10. Removing a competitor removes its research. The rest stays.
+    open_from_menu(manager, "Competitors")
+    row = mine.get_by_role("listitem").filter(has_text="Iota Bread")
+    row.get_by_role("button", name="Remove").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(row).to_have_count(0)
+    assert call(admin, "GET", reads[2])["status"] == 404
+    assert call(admin, "GET", reads[3])["status"] == 200
+
+    # 11. The audit log says who did what.
+    admin.goto("/audit-log")
+    for action, text in (
+        ("Asked for market research", "Weekly"),
+        ("Asked for competitor suggestions", ""),
+        ("Asked for research about a competitor", "Iota Bread"),
+        ("Confirmed a suggested competitor", "Sample competitor"),
+        ("Switched off a finding", "Sample: news"),
+    ):
+        row = admin.get_by_role("row", name=action)
+        expect(row).to_contain_text("Test Marketing Manager")
+        expect(row).to_contain_text(text)
+    log = call(rival, "GET", "/audit-log")["text"]
+    assert "Iota" not in log
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
