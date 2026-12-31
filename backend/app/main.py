@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import (
@@ -17,13 +16,6 @@ from app import (
 from app.config import settings
 
 app = FastAPI(title="MarketMind API")
-
-# Lets the React page, which runs on another port, call this API.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[settings.frontend_url],
-    allow_methods=["GET"],
-)
 
 
 def refuse_other_websites(request: Request) -> None:

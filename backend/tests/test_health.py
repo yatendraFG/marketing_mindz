@@ -2,7 +2,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import database
-from app.config import settings
 from app.main import app
 
 client = TestClient(app)
@@ -31,9 +30,7 @@ def test_health_when_mysql_is_down(monkeypatch):
     assert response.json() == {"backend": "connected", "database": "unavailable"}
 
 
-def test_only_the_frontend_may_call_the_api_from_a_browser():
-    allowed = client.get("/health", headers={"Origin": settings.frontend_url})
-    blocked = client.get("/health", headers={"Origin": "http://other-site.example"})
-
-    assert allowed.headers["access-control-allow-origin"] == settings.frontend_url
-    assert "access-control-allow-origin" not in blocked.headers
+def test_other_websites_cannot_read_answers_in_a_browser():
+    # Our own page uses the same address as the API, so it needs no permission.
+    response = client.get("/health", headers={"Origin": "http://other-site.example"})
+    assert "access-control-allow-origin" not in response.headers

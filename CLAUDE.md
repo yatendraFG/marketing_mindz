@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1, step 1D)
+Last updated: 2026-12-31 (Stage 1, step 1E)
 
 ## Product
 
@@ -39,7 +39,7 @@ publish or schedule -> analytics -> dashboard.
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
 | Testing | pytest; Playwright for key screens |
 
-LangChain, LangGraph, APScheduler, embeddings, document tools and Playwright are not installed yet.
+LangChain, LangGraph, APScheduler, embeddings and document tools are not installed yet.
 Each is added in the stage that first needs it.
 
 The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no Docker or local AI models.
@@ -85,7 +85,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1D done, 1E next |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1E done, 1F next |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -102,7 +102,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 
 - `backend/app`: `main.py` (`GET /health`, API under `/api`), `config.py` (reads the root `.env`), `database.py` (MySQL connection).
 - `backend/tests`: health tests. One of them needs the local MySQL service to be running.
-- `frontend/src/App.jsx`: status page that shows whether the backend and MySQL are connected.
+- `frontend/src/App.jsx`: all page addresses, and who may open them. Hiding a page is only for convenience; the backend checks access.
+- `frontend/src/api.js`: every backend call goes through `api`. `hooks.js`: `useAccount`, `useLoad` (read) and `useAction` (change).
+  `ui.jsx`: shared fields, messages and buttons. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
+- `backend/tests/test_browser.py`: uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+  test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
 - `backend/app/permissions.py`: the one list of what each role may do. Protect every API with `Depends(require(Permission.X))`.
@@ -114,7 +118,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's
   account stays, and they return with their old password. An email can be in only one company.
 - `backend/app/companies.py`: Super Admin lists, suspends and reopens companies.
-- Links that the React app must handle: `/reset-password#token=...` and `/accept-invitation#token=...`.
+- Links that the React app handles: `/reset-password#token=...` and `/accept-invitation#token=...`.
 - `backend/app/audit_api.py`: `GET /api/audit-log`, for Company Admins only.
 - `backend/app/audit.py`: call `record()` in the same transaction as the change it describes.
 - Changes sent by other websites are refused (`Origin` check in `main.py`). Error messages never repeat what was typed.
@@ -161,7 +165,8 @@ cd frontend; npm.cmd run lint
 - Company identity always comes from the login, never from the request.
 - The last Company Admin cannot be removed or downgraded.
 - Only the Company Admin sees the audit log, for their own company. Super Admin is created by a command on this PC.
-- React calls the backend through the Vite proxy (`/api`) so that the login cookie works.
+- React calls the backend through the Vite proxy (`/api` and `/health`) so that the login cookie works.
+  Going live needs the same setup: pages and API on one address.
 
 ## Before going live
 

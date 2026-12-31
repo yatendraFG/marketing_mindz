@@ -1,71 +1,133 @@
 import { useEffect, useState } from 'react'
+import {
+  BrowserRouter,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router'
+import { api } from './api.js'
+import { AccountContext, useAccount } from './hooks.js'
+import Layout from './Layout.jsx'
+import AcceptInvitation from './pages/AcceptInvitation.jsx'
+import AuditLog from './pages/AuditLog.jsx'
+import Companies from './pages/Companies.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
+import Home from './pages/Home.jsx'
+import Login from './pages/Login.jsx'
+import MyAccount from './pages/MyAccount.jsx'
+import Register from './pages/Register.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
+import Status from './pages/Status.jsx'
+import Team from './pages/Team.jsx'
+import { Card, ErrorMessage } from './ui.jsx'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-
-const CHECKING = { backend: 'checking', database: 'checking' }
-const BACKEND_DOWN = { backend: 'down', database: 'unknown' }
-
-const LABELS = {
-  checking: 'Checking…',
-  connected: 'connected',
-  down: 'not connected',
-  unknown: 'cannot be checked while the backend is off',
-}
-
-async function fetchStatus() {
-  try {
-    // The backend answers with 503 and a normal body when MySQL is off,
-    // so the body is read whatever the status code is.
-    const response = await fetch(`${API_URL}/health`, {
-      signal: AbortSignal.timeout(10000),
-    })
-    const body = await response.json()
-    if (body.backend !== 'connected') return BACKEND_DOWN
-    return {
-      backend: 'connected',
-      database: body.database === 'connected' ? 'connected' : 'down',
-    }
-  } catch {
-    return BACKEND_DOWN
-  }
-}
-
-function StatusRow({ name, state }) {
-  return (
-    <li className={`status ${state}`}>
-      <span className="dot" aria-hidden="true" />
-      {name} {LABELS[state]}
-    </li>
-  )
-}
-
-function App() {
-  const [status, setStatus] = useState(CHECKING)
+function AccountProvider({ children }) {
+  const [state, setState] = useState({ loading: true, account: null })
 
   useEffect(() => {
-    fetchStatus().then(setStatus)
+    const setSignedOut = () => setState({ loading: false, account: null })
+    api.get('/auth/me').then(
+      (account) => setState({ loading: false, account }),
+      (error) =>
+        // 401: not signed in. 403: suspended or removed; signing in explains it.
+        error.status === 401 || error.status === 403
+          ? setSignedOut()
+          : setState({ loading: false, account: null, error: error.message }),
+    )
+    window.addEventListener('signed-out', setSignedOut)
+    return () => window.removeEventListener('signed-out', setSignedOut)
   }, [])
 
+  if (state.loading) return <p className="loading">Loading…</p>
+  if (state.error) {
+    return (
+      <Card title="Not available">
+        <ErrorMessage>{state.error}</ErrorMessage>
+        <button type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </Card>
+    )
+  }
+  const setAccount = (account) => setState({ loading: false, account })
   return (
-    <main>
-      <h1>MarketMind</h1>
-      <p>Local development status</p>
-      <ul aria-live="polite">
-        <StatusRow name="Backend" state={status.backend} />
-        <StatusRow name="MySQL" state={status.database} />
-      </ul>
-      <button
-        type="button"
-        disabled={status.backend === 'checking'}
-        onClick={() => {
-          setStatus(CHECKING)
-          fetchStatus().then(setStatus)
-        }}
-      >
-        Check again
-      </button>
-    </main>
+    <AccountContext value={{ account: state.account, setAccount }}>
+      {children}
+    </AccountContext>
   )
 }
 
-export default App
+function SignedInOnly() {
+  const { account } = useAccount()
+  const location = useLocation()
+  return account ? (
+    <Layout />
+  ) : (
+    <Navigate to="/login" replace state={{ from: location.pathname }} />
+  )
+}
+
+function SignedOutOnly() {
+  const { account } = useAccount()
+  const location = useLocation()
+  return account ? (
+    <Navigate to={location.state?.from || '/'} replace />
+  ) : (
+    <Outlet />
+  )
+}
+
+// Only hides pages. The backend checks every request by itself.
+function Only({ allowed }) {
+  const { account } = useAccount()
+  return allowed(account) ? <Outlet /> : <Navigate to="/" replace />
+}
+
+function NotFound() {
+  return (
+    <Card title="Page not found">
+      <a href="/">Go to the start page</a>
+    </Card>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/status" element={<Status />} />
+        <Route
+          element={
+            <AccountProvider>
+              <Outlet />
+            </AccountProvider>
+          }
+        >
+          <Route element={<SignedOutOnly />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+          </Route>
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/accept-invitation" element={<AcceptInvitation />} />
+          <Route element={<SignedInOnly />}>
+            <Route index element={<Home />} />
+            <Route path="/account" element={<MyAccount />} />
+            <Route
+              element={<Only allowed={(a) => a.role === 'company_admin'} />}
+            >
+              <Route path="/team" element={<Team />} />
+              <Route path="/audit-log" element={<AuditLog />} />
+            </Route>
+            <Route element={<Only allowed={(a) => a.user.is_super_admin} />}>
+              <Route path="/companies" element={<Companies />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
