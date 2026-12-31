@@ -3,7 +3,14 @@
 import pytest
 
 from app.models import Content, Media, MediaKind, Platform
-from app.platforms import RULES, media_problems, posted_text, text_problems, x_length
+from app.platforms import (
+    RULES,
+    banned_words_in,
+    media_problems,
+    posted_text,
+    text_problems,
+    x_length,
+)
 
 P = Platform
 # The approved parts and official limits, written out separately on purpose.
@@ -139,3 +146,14 @@ def test_media_problems_are_clear():
     assert media_problems(P.INSTAGRAM, [file(MediaKind.MP4, 90_000_000)]) == []
     assert media_problems(P.YOUTUBE, []) == ["A video is missing."]
     assert media_problems(P.PINTEREST, []) == ["A picture or video is missing."]
+
+
+def test_banned_words_only_as_whole_words():
+    text = content(
+        P.YOUTUBE, "Not cheaper. कमाल", title="CHEAP bread", hashtags=["sale"]
+    )
+    found = banned_words_in(P.YOUTUBE, text, ["cheap", "sale", "eaper", "कम", "free"])
+    assert [problem.split("”")[0] for problem in found] == ["“cheap", "“sale"]
+    text.title = "Bread"
+    assert banned_words_in(P.YOUTUBE, text, ["cheap", "कम"]) == []
+    assert len(banned_words_in(P.YOUTUBE, content(P.YOUTUBE, "a कम b"), ["कम"])) == 1

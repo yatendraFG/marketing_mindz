@@ -743,7 +743,7 @@ class Content(ContentText, Versioned, CompanyOwned, Base):
     # Why the AI could not write it, in words for the user.
     error: Mapped[str | None] = mapped_column(String(500))
     model: Mapped[str | None] = mapped_column(String(100))
-    is_sample: Mapped[bool | None] = mapped_column()
+    is_sample: Mapped[bool | None] = mapped_column()  # empty: there is no text yet
     requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
     changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)

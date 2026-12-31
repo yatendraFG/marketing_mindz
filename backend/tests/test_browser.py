@@ -21,7 +21,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import manage
 import worker
-from app import research_flow, strategy_flow, topic_flow
+from app import content_flow, research_flow, strategy_flow, topic_flow
 from app.config import settings
 from app.tenancy import CompanySession
 
@@ -1050,6 +1050,9 @@ def work(test_engine, monkeypatch):
     )
     monkeypatch.setattr(
         worker, "run_topics", lambda *args: topic_flow.answer(test_engine, *args)
+    )
+    monkeypatch.setattr(
+        worker, "run_content", lambda *args: content_flow.answer(test_engine, *args)
     )
     pages = [{"location": "https://delta.example/", "text": "Cheap bread"}]
     monkeypatch.setattr(worker, "read_website", lambda *_: {"sections": pages})

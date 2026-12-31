@@ -61,6 +61,7 @@ class Rules:
     main: str  # "caption" or "description"
     limit: int
     count: Callable[[str], int] = len
+    unit: str = "characters"
     title_limit: int | None = None  # None: this platform has no title
     max_hashtags: int | None = None
     max_mentions: int | None = None
@@ -93,11 +94,17 @@ RULES = {
         max_picture_bytes=8_000_000,
     ),
     Platform.FACEBOOK: Rules("caption", 63_206),
-    Platform.X: Rules("caption", 280, count=x_length),
+    Platform.X: Rules(
+        "caption",
+        280,
+        count=x_length,
+        unit="characters, where a link counts as 23 and an emoji as 2",
+    ),
     Platform.YOUTUBE: Rules(
         "description",
         5000,
         count=_bytes,
+        unit="bytes",
         title_limit=100,
         forbidden="<>",
         media=VIDEO,
@@ -143,6 +150,26 @@ def text_problems(platform: Platform, content: ContentText) -> list[str]:
             problems.append(f"Too many mentions: {found} of {rules.max_mentions}.")
     if any(sign in text + title for sign in rules.forbidden):
         problems.append(f"These signs are not allowed: {' '.join(rules.forbidden)}")
+    return problems
+
+
+def _is_letter(sign: str) -> bool:
+    """Also the vowel signs of Hindi, which Python's \\w leaves out."""
+    return unicodedata.category(sign)[0] in "LMN" if sign else False
+
+
+def banned_words_in(
+    platform: Platform, content: ContentText, words: Iterable[str]
+) -> list[str]:
+    """Which words of the brand guidelines should not be there, as whole words."""
+    text = f"{content.title or ''}\n{posted_text(platform, content)}".casefold()
+    problems = []
+    for word in words:
+        for match in re.finditer(re.escape(word.casefold()), text):
+            before, after = text[: match.start()][-1:], text[match.end() :][:1]
+            if not _is_letter(before) and not _is_letter(after):
+                problems.append(f"“{word}” is a banned word in the brand guidelines.")
+                break
     return problems
 
 

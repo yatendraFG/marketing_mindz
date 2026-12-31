@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 7, step 7A)
+Last updated: 2027-01-01 (Stage 7, step 7B)
 
 ## Product
 
@@ -112,7 +112,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
-| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A done |
+| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A and 7B done |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
@@ -157,7 +157,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   A website is a row in `documents` with kind `website`, a `url` and no file; each company has one. On reading again,
   switched-off sections with the same text stay off, and old text stays if the website has a problem (status `ready` with an `error`).
 - `backend/worker.py`: the background program. Every 5 seconds it reads the documents that are waiting, then does the research
-  and then writes the strategies and topics that are waiting. A MySQL lock allows only one worker at a time, and work left behind by a crash is done again.
+  and then writes the strategies, topics and content that are waiting. A MySQL lock allows only one worker at a time, and work left behind by a crash is done again.
 - `backend/app/extraction.py`: turns one file into sections of at most 1,000 characters with their source. It runs as a separate
   program for each file (limit 120 seconds) and must not import other parts of the app.
 - `backend/app/embeddings.py`: the search model, in `models/` (65 MB, ignored by Git, downloaded at first use). The backend loads
@@ -222,6 +222,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   What the worker runs must never import this file. Tables: `contents` (one for each topic and platform), `content_rewrites`,
   `media` (files of a topic) and `content_media` (which of them a platform uses). When `contents.topic_version` is not the
   version of the topic, the content comes from an older topic; the worker sets it after writing.
+- `backend/app/content_flow.py`: writes the content of one topic for one platform as a draft, as a separate program like
+  `strategy_flow.py`. `content_tasks.py`: one question for each platform, with only the parts that it uses. When a text is over a
+  limit or has a banned word, the AI is asked once more and told why; after that the draft is saved with its problems.
+  When writing again fails, the old text stays with the reason in `error`. Only without any text is it `failed`.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.

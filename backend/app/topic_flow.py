@@ -55,7 +55,7 @@ class State(TypedDict, total=False):
     note: str | None  # what the user should know about the answer
 
 
-def _collect(db: CompanySession, strategy_id: int) -> Facts:
+def collect_strategy(db: CompanySession, strategy_id: int) -> Facts:
     """What is known about the company, with the strategy as a source too."""
     strategy = db.get(Strategy, strategy_id)
     if strategy.is_sample and settings.ai_mode != "mock":
@@ -205,7 +205,7 @@ def write_plan(engine: Engine, plan_id: int, company_id: int) -> None:
         weeks[:] = planning.open_weeks(db, plan.month, today, plan.per_week)
         if not weeks:
             raise ResearchFailed(planning.MONTH_IS_FULL)
-        known = _collect(db, plan.strategy_id)
+        known = collect_strategy(db, plan.strategy_id)
         known.facts["weeks"] = [
             {"days": [day.isoformat() for day in week.days], "topics": week.topics}
             for week in weeks
@@ -254,7 +254,7 @@ def write_again(engine: Engine, topic_id: int, company_id: int) -> None:
         topic = db.get(Topic, topic_id)
         if topic is None:
             raise ResearchFailed("This topic was removed.")
-        known = _collect(db, topic.strategy_id)
+        known = collect_strategy(db, topic.strategy_id)
         known.facts["topic"] = {
             "planned_on": topic.planned_on.isoformat(),
             "kind": topic.kind.value,

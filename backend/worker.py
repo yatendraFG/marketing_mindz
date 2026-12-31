@@ -1,5 +1,6 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting, does the research that was asked for, and writes strategies and topics.
+waiting, does the research that was asked for, and writes strategies, topics and
+content.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
@@ -25,6 +26,8 @@ from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import (
     Competitor,
     CompetitorSection,
+    Content,
+    ContentStatus,
     Document,
     DocumentKind,
     DocumentSection,
@@ -47,6 +50,7 @@ SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
 SECONDS_PER_STRATEGY = 300
 SECONDS_PER_TOPICS = 300
+SECONDS_PER_CONTENT = 300
 PAGES_PER_COMPETITOR = 10
 SECONDS_WITHOUT_MODEL = 60
 
@@ -118,6 +122,16 @@ def run_topics(what: str, row_id: int, company_id: int) -> dict:
     )
 
 
+def run_content(content_id: int, company_id: int) -> dict:
+    """Runs content_flow.py, which saves the draft itself."""
+    return _run(
+        ["app.content_flow", str(content_id), str(company_id)],
+        SECONDS_PER_CONTENT,
+        too_slow="Writing took too long. Please try again.",
+        crashed="Writing stopped unexpectedly. Please try again.",
+    )
+
+
 def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dict:
     try:
         result = subprocess.run(
@@ -143,7 +157,8 @@ def _next(
     | type[ResearchRun]
     | type[Strategy]
     | type[TopicPlan]
-    | type[Topic],
+    | type[Topic]
+    | type[Content],
 ) -> tuple[int, int] | None:
     """Looks across all companies, and returns only an ID and its company."""
     with CompanySession(engine) as db:
@@ -368,6 +383,31 @@ def write_topic_again(topic_id: int, company_id: int) -> None:
     logger.info("Topic %s: %s", topic_id, "failed" if error else "written again")
 
 
+def write_content(content_id: int, company_id: int) -> None:
+    """When it does not work, an older text stays, with the reason."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        content = db.get(Content, content_id)
+        if content is None:
+            return
+        content.status = ContentStatus.WRITING
+        db.commit()
+    error = run_content(content_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            content = db.scalar(
+                select(Content).where(Content.id == content_id).with_for_update()
+            )
+            # It may have been removed, or saved just before the program stopped.
+            if content is not None and content.status is ContentStatus.WRITING:
+                has_text = content.is_sample is not None
+                content.status = ContentStatus.DRAFT if has_text else ContentStatus.FAILED
+                content.error = error
+                db.commit()
+    logger.info("Content %s: %s", content_id, "failed" if error else "draft")
+
+
 def _pick_up_leftovers() -> None:
     """Only one worker works at a time, so these were left behind by a crash."""
     with CompanySession(engine) as db:
@@ -377,6 +417,7 @@ def _pick_up_leftovers() -> None:
             (Strategy, StrategyStatus.WRITING),
             (TopicPlan, ResearchStatus.RUNNING),
             (Topic, TopicStatus.WRITING),
+            (Content, ContentStatus.WRITING),
         ):
             db.execute(
                 update(model).where(model.status == busy).values(status="waiting"),
@@ -409,6 +450,8 @@ def do_waiting_work() -> None:
                 write_topics(*found)
             while found := _next(Topic):
                 write_topic_again(*found)
+            while found := _next(Content):
+                write_content(*found)
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)
