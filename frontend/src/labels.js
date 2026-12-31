@@ -127,6 +127,15 @@ export const STRATEGY_SECTIONS = {
   business: 'Advice for your business',
 }
 
+export const PLATFORMS = {
+  linkedin: 'LinkedIn',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  x: 'X',
+  youtube: 'YouTube',
+  pinterest: 'Pinterest',
+}
+
 export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }
 
 export const TOPIC_KINDS = {
@@ -248,13 +257,15 @@ const ACTIONS = {
   topic_rejected: 'Rejected a topic',
   topic_revision_requested: 'Asked for changes to a topic',
   topic_rewrite_requested: 'Asked the AI to write a topic again',
+  content_requested: 'Asked for content',
+  content_rewrite_requested: 'Asked the AI to write content again',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action
 
 export function detailsText(details) {
   if (!details) return ''
-  const { name, period, months, month, per_week, section, email, role, from, to, by, fields = [] } = details
+  const { name, period, months, month, per_week, section, email, role, from, to, by, platforms = [], fields = [] } = details
   return [
     name,
     period && PERIODS[period],
@@ -266,6 +277,7 @@ export function detailsText(details) {
     role && (ROLES[role] || role),
     from && to && `${ROLES[from] || from} to ${ROLES[to] || to}`,
     by && `from the ${by}`,
+    ...platforms.map((platform) => PLATFORMS[platform] || platform),
     ...fields.map((field) => FIELDS[field] || field),
   ]
     .filter(Boolean)

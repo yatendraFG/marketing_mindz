@@ -152,6 +152,28 @@ class TopicStatus(enum.StrEnum):
     APPROVED = "approved"
 
 
+class Platform(enum.StrEnum):
+    LINKEDIN = "linkedin"
+    INSTAGRAM = "instagram"
+    FACEBOOK = "facebook"
+    X = "x"
+    YOUTUBE = "youtube"
+    PINTEREST = "pinterest"
+
+
+class ContentStatus(enum.StrEnum):
+    WAITING = "waiting"  # for the worker, the first time or to write it again
+    WRITING = "writing"
+    DRAFT = "draft"
+    FAILED = "failed"  # there is no text yet
+
+
+class MediaKind(enum.StrEnum):
+    JPG = "jpg"
+    PNG = "png"
+    MP4 = "mp4"
+
+
 class UtcDateTime(TypeDecorator):
     """Stores times in UTC. MySQL keeps no time zone, so it is added back on reading."""
 
@@ -688,3 +710,89 @@ class TopicReview(CompanyOwned, Base):
     comment: Mapped[str | None] = mapped_column(Text)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class ContentText:
+    """The text for one platform. platforms.py says which parts each one uses."""
+
+    caption: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(String(500))
+    description: Mapped[str | None] = mapped_column(Text)
+    hashtags: Mapped[list[str]] = mapped_column(JSON, default=list)  # without "#"
+    call_to_action: Mapped[str | None] = mapped_column(String(500))
+    # Only instructions: the app itself does not make pictures or videos.
+    image_prompt: Mapped[str | None] = mapped_column(Text)
+    video_prompt: Mapped[str | None] = mapped_column(Text)
+
+
+class Content(ContentText, Versioned, CompanyOwned, Base):
+    """What to post about one topic on one platform."""
+
+    __tablename__ = "contents"
+    __table_args__ = (UniqueConstraint("topic_id", "platform"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"))
+    # An approved topic only gets another version when somebody edits it. So when
+    # this is not the topic's version any more, the text comes from an old topic.
+    topic_version: Mapped[int] = mapped_column()
+    platform: Mapped[Platform] = mapped_column(_enum(Platform, "platform"))
+    status: Mapped[ContentStatus] = mapped_column(
+        _enum(ContentStatus, "status"), default=ContentStatus.WAITING, index=True
+    )
+    # Why the AI could not write it, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    model: Mapped[str | None] = mapped_column(String(100))
+    is_sample: Mapped[bool | None] = mapped_column()
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class ContentRewrite(ContentText, CompanyOwned, Base):
+    """A request to write content again, with the text as it was at that moment.
+
+    The app only ever adds rows here.
+    """
+
+    __tablename__ = "content_rewrites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content_id: Mapped[int] = mapped_column(
+        ForeignKey("contents.id", ondelete="CASCADE"), index=True
+    )
+    content_version: Mapped[int] = mapped_column()
+    comment: Mapped[str] = mapped_column(Text)  # what should change
+    is_sample: Mapped[bool] = mapped_column()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class Media(CompanyOwned, Base):
+    """A picture or video that a person uploaded for a topic. See storage.py."""
+
+    __tablename__ = "media"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[MediaKind] = mapped_column(_enum(MediaKind, "kind"))
+    size: Mapped[int] = mapped_column()  # in bytes
+    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class ContentMedia(CompanyOwned, Base):
+    """Which files of the topic belong to the content for one platform."""
+
+    __tablename__ = "content_media"
+    __table_args__ = (UniqueConstraint("content_id", "media_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content_id: Mapped[int] = mapped_column(
+        ForeignKey("contents.id", ondelete="CASCADE")
+    )
+    media_id: Mapped[int] = mapped_column(
+        ForeignKey("media.id", ondelete="CASCADE"), index=True
+    )

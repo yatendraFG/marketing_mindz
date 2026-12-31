@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 6 complete)
+Last updated: 2026-12-31 (Stage 7, step 7A)
 
 ## Product
 
@@ -112,7 +112,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
-| 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
+| 7 | Platform selection, content studio, media upload | 8, 10 | In progress: 7A done |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
@@ -215,6 +215,13 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   planned, with today in the company's time zone. An incomplete week gets fewer topics. The AI chooses the days; topics
   on other days, without real evidence, or repeated are left out. When some are missing after the second try, the plan is `ready`
   with a note in `error`. When writing one topic again fails, it goes back to `revision_requested` with the reason.
+- `backend/app/platforms.py`: what each platform accepts, with the source of each number. `text_problems()` and `media_problems()`
+  say in words why something cannot be posted. The limit is for the text with call to action and hashtags together.
+- `backend/app/contents.py`: the rules for making content. `choose_platforms()` only adds platforms without content yet, edits go
+  through `open_for_editing()`, and `ask_ai_to_write_again()` first saves the old text with the comment in `content_rewrites`.
+  What the worker runs must never import this file. Tables: `contents` (one for each topic and platform), `content_rewrites`,
+  `media` (files of a topic) and `content_media` (which of them a platform uses). When `contents.topic_version` is not the
+  version of the topic, the content comes from an older topic; the worker sets it after writing.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -347,6 +354,19 @@ history; 5D React pages; 5E full workflow test.
 - T8: people can add topics themselves; these need approval too.
 - New and changed topics are in review at once; there is no separate draft. Rejected topics are closed.
 - Topics need an approved strategy. Six kinds: business, event, trend, product or service, educational, promotional.
+
+## Stage 7 plan (approved)
+
+7A tables, platform rules, permissions; 7B the worker writes the content (sample); 7C API for platforms, editing and media;
+7D pages; 7E full workflow test.
+
+- P1: Company Admin, Marketing Manager and Social Media Manager work with content; Viewer only reads.
+- P2: 1 to 6 platforms for each approved topic, with separate content for each platform.
+- P3: caption, title, description, hashtags, call to action, image prompt and video prompt; only those that a platform uses.
+- P4: content that is over a limit is saved as a draft with a clear warning, but cannot go to review in Stage 8.
+- P5: the AI can write one platform again after a comment; the old text stays in the history.
+- P6: media are JPG, PNG and MP4: 10 MB a picture, 100 MB a video, 1 GB a company.
+- P7: when a topic changes later, its content stays and shows that it comes from an older topic.
 
 ## Before going live
 

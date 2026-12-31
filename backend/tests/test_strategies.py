@@ -316,7 +316,7 @@ def test_the_ai_programs_cannot_decide():
                 names = {alias.name for alias in node.names}
             else:
                 continue
-            assert not {"app.strategies", "app.topics"} & names, name
+            assert not {"app.strategies", "app.topics", "app.contents"} & names, name
 
 
 def test_two_approvals_at_the_same_moment(test_engine):
