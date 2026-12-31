@@ -11,8 +11,9 @@ import {
 import { api } from './api.js'
 import { AccountContext, useAccount } from './hooks.js'
 import Layout from './Layout.jsx'
-import Accounts from './pages/Accounts.jsx'
 import AcceptInvitation from './pages/AcceptInvitation.jsx'
+import Accounts from './pages/Accounts.jsx'
+import Analytics from './pages/Analytics.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import BrandGuidelines from './pages/BrandGuidelines.jsx'
 import BusinessProfile from './pages/BusinessProfile.jsx'
@@ -151,6 +152,7 @@ const router = createBrowserRouter(
             <Route path="/content" element={<Contents />} />
             <Route path="/calendar" element={<SocialCalendar />} />
             <Route path="/publishing" element={<Publishing />} />
+            <Route path="/analytics" element={<Analytics />} />
             <Route path="/accounts" element={<Accounts />} />
           </Route>
           <Route

@@ -198,6 +198,28 @@ const CALENDAR_COLOURS = {
 }
 export const calendarColour = (state) => CALENDAR_COLOURS[state] || 'neutral'
 
+export const METRICS = {
+  views: 'Views',
+  likes: 'Likes',
+  comments: 'Comments',
+  shares: 'Shares',
+  saves: 'Saves',
+  clicks: 'Clicks',
+}
+
+// What can wait for a decision on the home page, and where to decide it.
+export const TO_DECIDE = {
+  posts_failed: ['Posts that did not work', '/publishing'],
+  posts_missed: ['Posts that missed their time', '/publishing'],
+  strategies_in_review: ['Strategies to review', '/strategies'],
+  strategies_revision_requested: ['Strategies to change', '/strategies'],
+  topics_in_review: ['Topics to review', '/topics'],
+  topics_revision_requested: ['Topics to change', '/topics'],
+  contents_in_review: ['Content to review', '/content'],
+  contents_revision_requested: ['Content to change', '/content'],
+  competitors_suggested: ['Suggested competitors to check', '/competitors'],
+}
+
 export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }
 
 export const TOPIC_KINDS = {

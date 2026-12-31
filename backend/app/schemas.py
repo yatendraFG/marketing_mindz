@@ -27,6 +27,7 @@ from app.models import (
     DocumentStatus,
     FindingCategory,
     MediaKind,
+    Metric,
     Platform,
     PostStatus,
     ProductKind,
@@ -908,6 +909,67 @@ class CalendarItem(BaseModel):
     state: CalendarState
     is_sample: bool
     is_mock: bool
+
+
+# Analytics and dashboard
+
+
+class PlatformNumbers(BaseModel):
+    platform: Platform
+    is_connected: bool
+    is_mock: bool
+    posts: int  # real ones
+    mock_posts: int
+    measured_posts: int  # how many of the real ones have numbers
+    numbers: dict[Metric, int]  # totals. What is not known is left out
+    not_offered: list[Metric]
+
+
+class PostNumbers(BaseModel):
+    post: PostInfo
+    numbers: dict[Metric, int]
+    measured_at: datetime | None
+
+
+class AnalyticsInfo(BaseModel):
+    days: int
+    platforms: list[PlatformNumbers]
+    posts: list[PostNumbers]
+
+
+class ToDecide(BaseModel):
+    kind: str
+    count: int
+    day: date | None  # which month the calendar must show
+
+
+class LastResearch(BaseModel):
+    finished_at: datetime
+    is_sample: bool
+    findings: int
+
+
+class StrategyInUse(BaseModel):
+    id: int
+    title: str | None
+    is_sample: bool
+
+
+class DashboardInfo(BaseModel):
+    to_decide: list[ToDecide]  # only what this person may decide about
+    documents: dict[str, int]  # by status
+    market: LastResearch | None
+    competitors: int
+    strategy: StrategyInUse | None
+    month: date
+    topics: dict[str, int]  # of this month, by status
+    contents_to_schedule: int
+    accounts: int
+    scheduled: int
+    published: int  # in the last 30 days
+    published_mock: int
+    next_posts: list[PostInfo]
+    last_posts: list[PostInfo]
 
 
 # Company settings

@@ -29,6 +29,25 @@ search results of those pages. Read each page itself again before building a rea
 - **Instagram takes the picture from a public web address.** A file on this PC cannot be reached, so real posting needs hosting first.
 - **Pinterest shows posts of Trial apps only to their maker**, which is good for a test.
 
+## Numbers about one post
+
+What MarketMind shows as "Not offered" is empty here. Read the pages again in Stage 12.
+
+| | LinkedIn | Instagram | Facebook | X | YouTube | Pinterest |
+|---|---|---|---|---|---|---|
+| Views | Impressions | Views | Views; the name of the metric is changing | Impressions | Views | Impressions |
+| Likes | Yes | Yes | Not confirmed | Yes | Yes | Reactions |
+| Comments | Yes | Yes | Not confirmed | Replies | Yes | Yes |
+| Shares | Yes | Yes | Not confirmed | Reposts | Yes, from the Analytics API | |
+| Saves | | Yes | | Bookmarks | | Yes |
+| Clicks | Yes | | Not confirmed | On links, for 30 days | | Outbound clicks |
+
+Sources: [LinkedIn](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-06),
+[Instagram](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights),
+[Facebook](https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics),
+[X](https://docs.x.com/x-api/fundamentals/metrics), [YouTube](https://developers.google.com/youtube/analytics/metrics),
+[Pinterest](https://developers.pinterest.com/docs/api/v5/pins-analytics/).
+
 ## Not available, or not certain
 
 - Instagram: a post needs a picture or video. PNG pictures are not accepted. Whether and how videos can be posted must be checked.

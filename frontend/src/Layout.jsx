@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  ChartColumn,
   FileText,
   House,
   LogOut,
@@ -63,6 +64,7 @@ function menuFor({ company, role, user }) {
       pages: [
         ['/calendar', 'Calendar', CalendarClock],
         ['/publishing', 'Publishing', Send],
+        ['/analytics', 'Analytics', ChartColumn],
         ['/accounts', 'Social accounts', Share2],
       ],
     },

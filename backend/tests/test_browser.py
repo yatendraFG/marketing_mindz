@@ -20,14 +20,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from alembic import command
 from playwright.sync_api import expect, sync_playwright
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
 import manage
 import worker
 from app import content_flow, publisher, research_flow, strategy_flow, topic_flow
 from app.approved import approved_contents
 from app.config import settings
-from app.models import Company, Post, utc_now
+from app.models import Company, Metric, Post, PostMetric, utc_now
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
@@ -532,7 +532,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
         pages += ["Market research", "Competitors", "Strategy", "Topics", "Content"]
-        pages += ["Calendar", "Publishing", "Social accounts"]
+        pages += ["Calendar", "Publishing", "Analytics", "Social accounts"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -3069,6 +3069,115 @@ def test_stage_9_from_start_to_end(new_page, test_engine, start_worker):
     assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
 
 
+def test_stage_10_from_start_to_end(new_page, work, test_engine):
+    admin, social, viewer = new_page(), new_page(), new_page()
+    rival, owner = new_page(), new_page()
+    register(admin, "Lambda Bakery", "admin@stage10-bakery.example")
+    register(rival, "Tau Motors", "admin@stage10-motors.example")
+    invite(admin, social, "social@stage10-bakery.example", "social_media_manager")
+    invite(admin, viewer, "viewer@stage10-bakery.example", "viewer")
+
+    # 1. A new company sees an empty overview, and no made-up numbers.
+    admin.goto("/")
+    area = admin.get_by_role("region", name="Overview").get_by_role("link")
+    expect(area).to_have_count(8)
+    expect(area.filter(has_text="Market")).to_contain_text("No research yet")
+    expect(area.filter(has_text="Strategy")).to_contain_text("None approved yet")
+    expect(area.filter(has_text="Social accounts")).to_contain_text("0 of 6 connected")
+    expect(admin.get_by_role("region", name="Waiting for you")).to_have_count(0)
+    open_from_menu(admin, "Analytics")
+    expect(admin.get_by_text("There are no performance numbers yet")).to_be_visible()
+    expect(admin.get_by_text("Nothing was published in this time.")).to_be_visible()
+
+    # 2. After some work the overview shows where everything stands.
+    fill_in_profile(admin)
+    approve_strategy(admin, work)
+    topic = approve_topic(admin, title="Diwali sweets")
+    made = approve_content(admin, work, topic, ["linkedin", "facebook", "x"])
+    for platform in made:
+        path = f"/accounts/{platform}/connect"
+        assert call(social, "POST", path, {"name": "Page"})["status"] == 200
+
+    def post(platform, at=None):
+        content = made[platform]
+        body = {"version": content["version"], "at": at}
+        answer = call(social, "POST", f"/contents/{content['id']}/post", body)
+        assert answer["status"] == 201, answer
+
+    def publish():
+        publisher.publish_due(test_engine, nullcontext(True))
+
+    post("linkedin")
+    post("facebook")
+    publish()
+    post("x", f"{topic['planned_on']}T10:00")
+    waiting = {"planned_on": topic["planned_on"], "kind": "event", "title": "Holi"}
+    waiting |= {"text": "T", "reasoning": "R"}
+    assert call(social, "POST", "/topics", waiting)["status"] == 201
+    admin.goto("/")
+    expect(area.filter(has_text="Market")).to_contain_text("Sample")
+    expect(area.filter(has_text="Social accounts")).to_contain_text("3 of 6 connected")
+    expect(area.filter(has_text="Published")).to_contain_text("0 real, 2 mock")
+    following = admin.get_by_role("region", name="Next posts").get_by_role("listitem")
+    expect(following).to_have_count(1)
+    expect(following).to_contain_text("Diwali sweets, X")
+    last = admin.get_by_role("region", name="Last published").get_by_role("listitem")
+    expect(last).to_have_count(2)
+    expect(last.first).to_contain_text("Mock")
+
+    # 3. The link opens the month in which the topic waits.
+    todo = admin.get_by_role("region", name="Waiting for you")
+    expect(todo.get_by_role("listitem")).to_have_count(1)
+    todo.get_by_role("link", name="Open: Topics to review").click()
+    expect(admin.get_by_role("link", name="Holi").first).to_be_visible()
+    # The Viewer decides nothing, but sees the same overview.
+    viewer.goto("/")
+    expect(viewer.get_by_role("region", name="Overview")).to_contain_text("2 mock")
+    expect(viewer.get_by_role("region", name="Waiting for you")).to_have_count(0)
+
+    # 4. Mocks have no numbers, and the page says why.
+    viewer.goto("/analytics")
+    expect(viewer.get_by_text("The 2 posts in this time were mocks")).to_be_visible()
+    row = viewer.get_by_role("row").filter(has_text="LinkedIn")
+    expect(row.get_by_role("cell", name="No data")).to_have_count(5)
+    expect(row.get_by_role("cell", name="Not offered")).to_have_count(1)
+
+    # 5. Real numbers, as Stage 12 will store them. Zero is not the same as unknown.
+    with test_engine.begin() as connection:
+        found = select(Post.id, Post.company_id).where(
+            Post.content_id == made["linkedin"]["id"]
+        )
+        post_id, company_id = connection.execute(found).one()
+        real = update(Post).where(Post.id == post_id).values(is_mock=False)
+        connection.execute(real)
+        for metric, value in ((Metric.VIEWS, 1234), (Metric.LIKES, 0)):
+            values = {"post_id": post_id, "company_id": company_id}
+            values |= {"metric": metric, "value": value, "measured_at": utc_now()}
+            connection.execute(insert(PostMetric).values(values))
+    viewer.reload()
+    expect(row.get_by_role("cell", name="1,234")).to_be_visible()
+    expect(row.get_by_role("cell", name="0", exact=True)).to_have_count(2)
+    expect(row.get_by_role("cell", name="No data")).to_have_count(3)
+    published = viewer.get_by_role("region", name="Published posts")
+    expect(published).to_contain_text("Views: 1,234, Likes: 0")
+    expect(published).to_contain_text("never on a real platform")
+    viewer.get_by_label("Time").select_option("365")
+    expect(row.get_by_role("cell", name="1,234")).to_be_visible()
+
+    # 6. The other company sees nothing of it, and the Super Admin has no access.
+    for path in ("/dashboard", "/analytics?days=365"):
+        text = call(rival, "GET", path)["text"]
+        assert "Diwali" not in text and "1234" not in text
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage10.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage10.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    expect(owner.get_by_role("region", name="Overview")).to_have_count(0)
+    for path in ("/dashboard", "/analytics"):
+        assert call(owner, "GET", path)["status"] == 403
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
@@ -3141,6 +3250,8 @@ def test_every_page_fits_on_a_phone(new_page, work):
         f"/calendar?view=week&day={month}",
         "/publishing",
         "/accounts",
+        "/analytics",
+        "/",
         "/strategies",
         f"/strategies/{strategy['id']}",
         "/market",

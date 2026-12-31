@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 9 complete)
+Last updated: 2027-01-01 (Stage 10 complete)
 
 ## Product
 
@@ -117,7 +117,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 7 | Platform selection, content studio, media upload | 8, 10 | Done |
 | 8 | Content approval | 11 | Done |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Done |
-| 10 | Analytics and main dashboard | 14, 15 | Not started |
+| 10 | Analytics and main dashboard | 14, 15 | Done |
 | 11 | Remaining settings, full security and workflow testing | 16 | Not started |
 | 12 | Real AI, then YouTube as the first real platform | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
@@ -134,7 +134,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 9 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 10 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time on the same database (see "Tests" below).
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
@@ -255,6 +255,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `/api/calendar`. Times in requests and answers are in the company's time zone; MySQL has UTC.
 - `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `Calendar.jsx`: month and week,
   shared by `/topics` and `/calendar` (`usePeriod` in `hooks.js` keeps the view in the address). `/accounts`: social accounts.
+- `backend/app/analytics.py`: `/api/analytics` (`days`: 30, 90 or 365), with `OFFERED`: which numbers each platform gives for a post.
+  Table `post_metrics` has the newest number of each kind for real posts. Nothing fills it yet: Stage 12 lets the worker ask the platforms.
+- `backend/app/dashboard.py`: `/api/dashboard`, the overview on Home (`frontend/src/Dashboard.jsx`). `to_decide` has only what this role
+  may decide about; add a name and page for each new kind to `TO_DECIDE` in `labels.js`.
 - `docs/PLATFORM_CAPABILITIES.md`: what each platform allows, costs and asks for, with sources. Read it before Stage 12.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
@@ -441,6 +445,14 @@ The user asked on 2027-01-01 to go on without approval of every step, so these w
 - A8: a disconnected account, or an approval that ended (such as a changed topic), makes the post fail with the reason.
 - A9: suspended companies post nothing.
 - The calendar shows posts on their own day, and everything else on the day of its topic, with filters for platform and status.
+
+## Stage 10 rules (built)
+
+- D1: no number is ever made up. Mock posts have no performance numbers, also not samples, and the page says why.
+- D2: "No data" (not reported), "Not offered" (the platform does not give it) and 0 are three different things.
+- D3: numbers are totals of the posts published in the last 30, 90 or 365 days. The page says how many of them have numbers.
+- D4: everyone in the company sees the dashboard and analytics. "Waiting for you" shows only what the role may decide about.
+- D5: real and mock posts are always counted apart.
 
 ## Before going live
 

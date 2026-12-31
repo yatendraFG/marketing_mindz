@@ -7,12 +7,14 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app import (
     accounts,
+    analytics,
     audit_api,
     auth,
     companies,
     company_settings,
     competitors,
     contents_api,
+    dashboard,
     database,
     documents,
     invitations,
@@ -78,6 +80,8 @@ for module in (
     media,
     accounts,
     posts_api,
+    analytics,
+    dashboard,
 ):
     api.include_router(module.router)
 app.include_router(api)

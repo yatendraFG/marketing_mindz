@@ -195,6 +195,17 @@ class PostStatus(enum.StrEnum):
     CANCELLED = "cancelled"
 
 
+class Metric(enum.StrEnum):
+    """How a post did. Each platform names and counts these in its own way."""
+
+    VIEWS = "views"  # or impressions
+    LIKES = "likes"  # or reactions
+    COMMENTS = "comments"
+    SHARES = "shares"
+    SAVES = "saves"
+    CLICKS = "clicks"  # on a link
+
+
 class UtcDateTime(TypeDecorator):
     """Stores times in UTC. MySQL keeps no time zone, so it is added back on reading."""
 
@@ -893,3 +904,16 @@ class Post(Versioned, CompanyOwned, Base):
     requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
     published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class PostMetric(CompanyOwned, Base):
+    """The newest number that a platform reported. Only for real posts."""
+
+    __tablename__ = "post_metrics"
+    __table_args__ = (UniqueConstraint("post_id", "metric"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id"))
+    metric: Mapped[Metric] = mapped_column(_enum(Metric, "metric"))
+    value: Mapped[int] = mapped_column(BigInteger)
+    measured_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)

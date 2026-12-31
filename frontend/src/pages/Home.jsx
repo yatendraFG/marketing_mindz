@@ -7,6 +7,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { Link } from 'react-router'
+import Dashboard from '../Dashboard.jsx'
 import { canEditProfile, useAccount, useLoad } from '../hooks.js'
 import { MISSING, ROLES } from '../labels.js'
 import { ErrorMessage, Page } from '../ui.jsx'
@@ -161,10 +162,12 @@ function Hero({ account, missing }) {
 
 function WithProgress({ account }) {
   const { data, error } = useLoad('/profile/missing')
+  const dashboard = useLoad('/dashboard')
   return (
     <>
       <Hero account={account} missing={data} />
-      <ErrorMessage>{error}</ErrorMessage>
+      <ErrorMessage>{error || dashboard.error}</ErrorMessage>
+      {dashboard.data && <Dashboard data={dashboard.data} />}
       <CompanyHome
         missing={data}
         canEdit={canEditProfile(account)}
