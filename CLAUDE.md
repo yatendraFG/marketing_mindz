@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 6, step 6C)
+Last updated: 2026-12-31 (Stage 6, step 6D)
 
 ## Product
 
@@ -111,7 +111,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
 | 5 | Marketing strategy | 5 | Done |
-| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A to 6C done |
+| 6 | Topic planner and topic approval | 6, 7 | In progress: 6A to 6D done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
@@ -181,6 +181,9 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   list and the suggestions. Show everything that is not real with `<Badge kind="sample">`.
 - `frontend/src/Strategy.jsx`: status, text and editor of a strategy, for `/strategies` (start, the one in use, and all) and
   `/strategies/<id>` (text, next step, editing and history). `Badge kind="neutral"` is for a status that is neither good nor bad.
+- `frontend/src/pages/Topics.jsx` (`/topics`: ask the AI, month or week calendar, add a topic, approve several) and `TopicPage.jsx`
+  (`/topics/<id>`: decide, edit, history). The address keeps the view and the day. `Topic.jsx`: status and form of a topic.
+  `Review.jsx`: the history that strategies and topics share. `dates.js`: all work with days; days are text such as `2027-01-31`.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI; up to 300 MB while it runs). Real findings without a source are left out. A bad answer is asked for once more.
 - `backend/app/strategies.py`: the rules for approving a strategy. Every decision goes through `decide()`, every edit

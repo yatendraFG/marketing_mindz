@@ -23,7 +23,11 @@ export const canRunResearch = canEditProfile
 // EDIT_STRATEGIES and REVIEW_STRATEGIES.
 export const canEditStrategies = canEditProfile
 
-// Is the worker still busy with this research or strategy?
+// EDIT_TOPICS and REVIEW_TOPICS.
+export const canEditTopics = ({ role }) =>
+  canEditProfile({ role }) || role === 'social_media_manager'
+
+// Is the worker still busy with this research, strategy or topic?
 export const isBusy = (row) =>
   ['waiting', 'running', 'writing'].includes(row?.status)
 

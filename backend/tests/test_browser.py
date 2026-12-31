@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import manage
 import worker
-from app import research_flow, strategy_flow
+from app import research_flow, strategy_flow, topic_flow
 from app.config import settings
 from app.tenancy import CompanySession
 
@@ -525,7 +525,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
-        pages += ["Market research", "Competitors", "Strategy"]
+        pages += ["Market research", "Competitors", "Strategy", "Topics"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -1047,6 +1047,9 @@ def work(test_engine, monkeypatch):
     monkeypatch.setattr(
         worker, "run_strategy", lambda *ids: strategy_flow.answer(test_engine, *ids)
     )
+    monkeypatch.setattr(
+        worker, "run_topics", lambda *args: topic_flow.answer(test_engine, *args)
+    )
     pages = [{"location": "https://delta.example/", "text": "Cheap bread"}]
     monkeypatch.setattr(worker, "read_website", lambda *_: {"sections": pages})
     return worker.do_waiting_work
@@ -1498,6 +1501,144 @@ def test_stage_4_from_start_to_end(new_page, test_engine, tmp_path, start_worker
     assert "Iota" not in log
 
 
+def approve_strategy(page, work):
+    """Everything that topics need: research, and an approved strategy."""
+    call(page, "POST", "/research/market", {"period": "month"})
+    work()
+    made = json.loads(call(page, "POST", "/strategies", {"months": 3})["text"])
+    work()
+    path = f"/strategies/{made['id']}"
+    for step, body in (("submit", {}), ("decision", {"action": "approved"})):
+        version = json.loads(call(page, "GET", path)["text"])["version"]
+        done = call(page, "POST", f"{path}/{step}", body | {"version": version})
+        assert done["status"] == 200, done
+
+
+def next_month_of(page):
+    """The month that can always be planned, such as 2027-02-01."""
+    return json.loads(call(page, "GET", "/topics/planning")["text"])["months"][-1]
+
+
+def test_topic_pages(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Topic Bakery", "admin@topic.example")
+    invite(admin, viewer, "viewer@topic.example", "viewer")
+
+    # 1. It needs a complete profile and an approved strategy.
+    open_from_menu(admin, "Topics")
+    plan = admin.get_by_role("button", name="Plan topics")
+    expect(admin.get_by_text("Topic planning needs a complete")).to_be_visible()
+    expect(admin.get_by_text("Topics need an approved strategy")).to_be_visible()
+    expect(plan).to_be_disabled()
+    fill_in_profile(admin)
+    approve_strategy(admin, work)
+    admin.reload()
+    month = next_month_of(admin)
+
+    # 2. The calendar opens on the chosen month, and follows the worker by itself.
+    admin.get_by_label("Month", exact=True).first.select_option(month)
+    admin.get_by_label("Topics", exact=True).select_option("2 a week")
+    plan.click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    expect(admin.get_by_text("No topics here yet.")).to_be_visible()
+    work()
+    calendar = admin.get_by_role("list", name="Calendar")
+    links = calendar.get_by_role("link")
+    expect(links.first).to_be_visible()
+    total = links.count()
+    assert total >= 8
+    expect(admin.get_by_text("Topics from the AI are not real yet.")).to_be_visible()
+    admin.goto(f"/topics?view=month&day={month}")
+    expect(links).to_have_count(total)
+
+    # 3. The week is a part of the same plan.
+    admin.get_by_role("button", name="Week", exact=True).click()
+    expect(calendar.get_by_role("listitem")).to_have_count(7)
+    in_week = links.count()
+    assert 1 <= in_week < total
+    admin.get_by_role("button", name="Next week").click()
+    expect(calendar.get_by_role("listitem")).to_have_count(7)
+    admin.get_by_role("button", name="Month", exact=True).click()
+    expect(links).to_have_count(total)
+
+    # 4. Several topics are approved together.
+    review = admin.get_by_role("region", name="To review")
+    expect(review.get_by_role("listitem")).to_have_count(total)
+    approve = review.get_by_role("button", name="Approve chosen")
+    expect(approve).to_be_disabled()
+    review.get_by_role("checkbox").nth(0).check()
+    review.get_by_role("checkbox").nth(1).check()
+    approve.click()
+    expect(review.get_by_role("listitem")).to_have_count(total - 2)
+    expect(calendar.get_by_role("link", name="Approved")).to_have_count(2)
+
+    # 5. One topic: changes are requested, and the AI writes it again.
+    links.nth(2).click()
+    status = admin.get_by_role("status")
+    title = admin.get_by_role("heading", level=1)
+    expect(status).to_contain_text("In review")
+    expect(admin.get_by_text("Based on:")).to_be_visible()
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(admin.get_by_role("alert")).to_contain_text("what should change")
+    admin.get_by_label("Comment").fill("Make it shorter")
+    admin.get_by_role("button", name="Ask for changes").click()
+    expect(status).to_contain_text("Changes requested")
+    admin.get_by_role("button", name="Let the AI write it again").click()
+    expect(status).to_contain_text("Waiting")
+    work()
+    expect(status).to_contain_text("In review")
+    expect(title).to_contain_text("written again")
+    expect(admin.get_by_role("region", name="History")).to_contain_text(
+        "Make it shorter"
+    )
+
+    # 6. An approved topic that is changed needs a new review.
+    admin.get_by_role("button", name="Approve").click()
+    expect(status).to_contain_text("Approved")
+    admin.get_by_role("button", name="Edit").click()
+    admin.get_by_label("Title").fill("Bread and exams")
+    admin.get_by_role("button", name="Save").click()
+    expect(title).to_have_text("Bread and exams")
+    expect(status).to_contain_text("In review")
+    admin.get_by_role("button", name="Reject").click()
+    admin.get_by_role("button", name="Yes").click()
+    expect(status).to_contain_text("Rejected")
+    expect(admin.get_by_role("region", name="Next step")).to_have_count(0)
+
+    # 7. A person adds a topic.
+    admin.get_by_role("link", name="Back to the calendar").click()
+    expect(links).to_have_count(total)
+    admin.get_by_role("button", name="Add topic").click()
+    new = admin.get_by_role("region", name="New topic")
+    new.get_by_label("Day").fill(f"{month[:8]}15")
+    new.get_by_label("Kind").select_option("Educational")
+    new.get_by_label("Title").fill("How we bake")
+    new.get_by_label("Text").fill("Show the oven")
+    new.get_by_label("Why").fill("People ask for it")
+    new.get_by_role("button", name="Save").click()
+    calendar.get_by_role("link", name="How we bake").click()
+    expect(status).to_contain_text("added by Asha Admin")
+    expect(admin.get_by_text("Added by a person, without evidence")).to_be_visible()
+
+    # 8. After a newer strategy, the old topics say so.
+    approve_strategy(admin, work)
+    admin.reload()
+    expect(admin.get_by_text("made from an older strategy")).to_be_visible()
+
+    # 9. A Viewer reads everything and changes nothing.
+    viewer.goto(f"/topics?view=month&day={month}")
+    seen = viewer.get_by_role("list", name="Calendar").get_by_role("link")
+    expect(seen).to_have_count(total + 1)
+    for name in ("Plan topics", "Add topic", "Approve chosen"):
+        expect(viewer.get_by_role("button", name=name)).to_have_count(0)
+    seen.first.click()
+    expect(viewer.get_by_role("region", name="Topic")).to_be_visible()
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    admin.goto("/audit-log")
+    row = admin.get_by_role("row", name="Asked for topics").first
+    expect(row).to_contain_text("2 a week")
+
+
 def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
     # 1. Two companies. The first has one person for every role.
     admin, rival, owner = new_page(), new_page(), new_page()
@@ -1694,8 +1835,19 @@ def test_every_page_fits_on_a_phone(new_page, work):
     work()
     strategy = json.loads(call(page, "POST", "/strategies", {"months": 3})["text"])
     work()
+    approve_strategy(page, work)
+    month = next_month_of(page)
+    body = {"month": month, "per_week": 5}
+    assert call(page, "POST", "/topics/plans", body)["status"] == 202
+    long = {"title": "A_long_name" * 15, "text": "T", "reasoning": "R"}
+    long |= {"planned_on": month, "kind": "event"}
+    topic = json.loads(call(page, "POST", "/topics", long)["text"])
+    work()
 
     for path in (
+        f"/topics?day={month}",
+        f"/topics?view=week&day={month}",
+        f"/topics/{topic['id']}",
         "/strategies",
         f"/strategies/{strategy['id']}",
         "/market",

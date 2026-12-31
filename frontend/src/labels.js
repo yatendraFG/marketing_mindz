@@ -1,3 +1,5 @@
+import { formatMonth } from './dates.js'
+
 export const ROLES = {
   company_admin: 'Company Admin',
   marketing_manager: 'Marketing Manager',
@@ -46,6 +48,8 @@ export const FIELDS = {
   text: 'Text',
   reasoning: 'Why',
   comment: 'Comment',
+  planned_on: 'Day',
+  kind: 'Kind',
 }
 
 // What GET /api/profile/missing can report.
@@ -123,6 +127,34 @@ export const STRATEGY_SECTIONS = {
   business: 'Advice for your business',
 }
 
+export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }
+
+export const TOPIC_KINDS = {
+  business: 'About the business',
+  event: 'Event',
+  trend: 'Trend',
+  product: 'Product or service',
+  educational: 'Educational',
+  promotional: 'Promotional',
+}
+
+export const TOPIC_STATUS = {
+  waiting: 'Waiting to be written again',
+  writing: 'Being written again…',
+  in_review: 'In review',
+  revision_requested: 'Changes requested',
+  rejected: 'Rejected',
+  approved: 'Approved',
+}
+
+const TOPIC_COLOURS = {
+  waiting: 'busy',
+  writing: 'busy',
+  approved: 'good',
+  rejected: 'bad',
+}
+export const topicColour = (status) => TOPIC_COLOURS[status] || 'neutral'
+
 export const REVIEW_ACTIONS = {
   submitted: 'Sent for review',
   approved: 'Approved',
@@ -149,11 +181,16 @@ const PROFILE_PARTS = {
   brand: 'Brand guidelines',
 }
 
-export function evidenceLabel({ kind, label }) {
+function evidenceLabel({ kind, label }) {
   const name =
     kind === 'profile' ? PROFILE_PARTS[label] || FIELDS[label] || label : label
   return `${EVIDENCE[kind] || kind}: ${name}`
 }
+
+export const evidenceText = (evidence) =>
+  evidence.length > 0
+    ? `Based on: ${evidence.map(evidenceLabel).join('; ')}`
+    : 'Added by a person, without evidence'
 
 const ACTIONS = {
   company_registered: 'Company registered',
@@ -217,11 +254,13 @@ export const actionLabel = (action) => ACTIONS[action] || action
 
 export function detailsText(details) {
   if (!details) return ''
-  const { name, period, months, section, email, role, from, to, by, fields = [] } = details
+  const { name, period, months, month, per_week, section, email, role, from, to, by, fields = [] } = details
   return [
     name,
     period && PERIODS[period],
     months && STRATEGY_LENGTHS[months],
+    month && formatMonth(`${month}-01`),
+    per_week && TOPICS_PER_WEEK[per_week],
     section && `section ${section}`,
     email,
     role && (ROLES[role] || role),
@@ -237,9 +276,6 @@ export const formatSize = (bytes) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`
-
-export const formatDate = (value) =>
-  new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 export const formatTime = (value) =>
   new Date(value).toLocaleString(undefined, {

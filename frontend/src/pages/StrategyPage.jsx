@@ -12,10 +12,10 @@ import {
 import {
   formatTime,
   GAPS,
-  REVIEW_ACTIONS,
   STRATEGY_LENGTHS,
   strategyName,
 } from '../labels.js'
+import { ReviewHistory } from '../Review.jsx'
 import { StrategyEditor, StrategyStatus, StrategyText } from '../Strategy.jsx'
 import { Badge, ConfirmButton, ErrorMessage, Field, Page } from '../ui.jsx'
 
@@ -115,28 +115,6 @@ function Actions({ strategy, onChanged, onEdit }) {
   )
 }
 
-function History({ reviews }) {
-  if (reviews.length === 0) return null
-  return (
-    <section aria-label="History">
-      <h2>History</h2>
-      <ul className="list">
-        {reviews.map((review) => (
-          <li key={review.created_at}>
-            <div className="text">
-              <strong>{REVIEW_ACTIONS[review.action]}</strong>
-              <small className="muted">
-                {review.user_name}, {formatTime(review.created_at)}
-              </small>
-              {review.comment && <p>{review.comment}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 function Strategy({ id }) {
   const navigate = useNavigate()
   const canEdit = canEditStrategies(useAccount().account)
@@ -211,7 +189,7 @@ function Strategy({ id }) {
               {strategy.summary && <StrategyText strategy={strategy} />}
             </>
           )}
-          <History reviews={strategy.reviews} />
+          <ReviewHistory reviews={strategy.reviews} />
         </>
       )}
     </Page>

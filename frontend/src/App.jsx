@@ -33,6 +33,8 @@ import Status from './pages/Status.jsx'
 import Strategies from './pages/Strategies.jsx'
 import StrategyPage from './pages/StrategyPage.jsx'
 import Team from './pages/Team.jsx'
+import TopicPage from './pages/TopicPage.jsx'
+import Topics from './pages/Topics.jsx'
 import { Card, ErrorMessage } from './ui.jsx'
 
 function AccountProvider({ children }) {
@@ -138,6 +140,8 @@ const router = createBrowserRouter(
             <Route path="/competitors/:id" element={<Competitor />} />
             <Route path="/strategies" element={<Strategies />} />
             <Route path="/strategies/:id" element={<StrategyPage />} />
+            <Route path="/topics" element={<Topics />} />
+            <Route path="/topics/:id" element={<TopicPage />} />
           </Route>
           <Route
             element={<Only allowed={(a) => a.role === 'company_admin'} />}

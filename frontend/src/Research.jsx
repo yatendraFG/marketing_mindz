@@ -3,6 +3,7 @@
 import { Link, useSearchParams } from 'react-router'
 import { useState } from 'react'
 import { api } from './api.js'
+import { formatDate } from './dates.js'
 import {
   canRunResearch,
   isBusy,
@@ -13,7 +14,6 @@ import {
 } from './hooks.js'
 import {
   CATEGORIES,
-  formatDate,
   formatTime,
   GAPS,
   MISSING,

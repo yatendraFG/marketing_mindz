@@ -2,11 +2,7 @@
 import { useState } from 'react'
 import { api } from './api.js'
 import { useUnsaved } from './hooks.js'
-import {
-  evidenceLabel,
-  STRATEGY_SECTIONS,
-  STRATEGY_STATUS,
-} from './labels.js'
+import { evidenceText, STRATEGY_SECTIONS, STRATEGY_STATUS } from './labels.js'
 import { Badge, Field, Options, SaveForm } from './ui.jsx'
 
 const KINDS = {
@@ -46,9 +42,7 @@ export function StrategyText({ strategy }) {
                       <strong>Why:</strong> {item.reasoning}
                     </p>
                     <small className="muted">
-                      {item.evidence.length > 0
-                        ? `Based on: ${item.evidence.map(evidenceLabel).join('; ')}`
-                        : 'Added by a person, without evidence'}
+                      {evidenceText(item.evidence)}
                     </small>
                   </div>
                 </li>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Briefcase,
   Building2,
+  CalendarDays,
   FileText,
   House,
   LogOut,
@@ -47,7 +48,10 @@ function menuFor({ company, role, user }) {
     },
     company && {
       title: 'Planning',
-      pages: [['/strategies', 'Strategy', Target]],
+      pages: [
+        ['/strategies', 'Strategy', Target],
+        ['/topics', 'Topics', CalendarDays],
+      ],
     },
     role === 'company_admin' && {
       title: 'Manage',
