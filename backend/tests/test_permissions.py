@@ -16,6 +16,7 @@ APPROVED = {
     "edit_profile": "YY..",
     "run_research": "YY..",
     "edit_strategies": "YY..",
+    "review_strategies": "YY..",
     "view_intelligence": "YYYY",
     "edit_topics": "YYY.",
     "review_topics": "YYY.",

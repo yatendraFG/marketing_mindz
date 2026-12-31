@@ -18,6 +18,7 @@ class Permission(enum.StrEnum):
     EDIT_PROFILE = "edit_profile"  # profile, brand and documents
     RUN_RESEARCH = "run_research"
     EDIT_STRATEGIES = "edit_strategies"
+    REVIEW_STRATEGIES = "review_strategies"  # approve, reject, request revision
     VIEW_INTELLIGENCE = "view_intelligence"  # research and strategies
     EDIT_TOPICS = "edit_topics"
     REVIEW_TOPICS = "review_topics"  # approve, reject, request revision
@@ -40,7 +41,9 @@ _CONTENT_WORK = {
 }
 _SOCIAL_MEDIA_MANAGER = _VIEWER | _CONTENT_WORK | {P.CONNECT_ACCOUNTS}
 _MARKETING_MANAGER = (
-    _VIEWER | _CONTENT_WORK | {P.EDIT_PROFILE, P.RUN_RESEARCH, P.EDIT_STRATEGIES}
+    _VIEWER
+    | _CONTENT_WORK
+    | {P.EDIT_PROFILE, P.RUN_RESEARCH, P.EDIT_STRATEGIES, P.REVIEW_STRATEGIES}
 )
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

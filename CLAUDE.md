@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (before Stage 5, step 4F)
+Last updated: 2026-12-31 (Stage 5, step 5A)
 
 ## Product
 
@@ -110,7 +110,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
 | 4 | Market and competitor research (mock) | 3, 4 | Done |
-| 5 | Marketing strategy | 5 | Not started |
+| 5 | Marketing strategy | 5 | In progress: 5A done |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
 | 8 | Content approval | 11 | Not started |
@@ -180,6 +180,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   list and the suggestions. Show everything that is not real with `<Badge kind="sample">`.
 - `backend/app/research_flow.py`: the LangGraph workflow collect -> ask -> check -> save, as a separate program for each research
   (limit 300 seconds; review it for the real AI; up to 300 MB while it runs). Real findings without a source are left out. A bad answer is asked for once more.
+- `backend/app/strategies.py`: the rules for approving a strategy; no API yet. Every decision goes through `decide()`, every edit
+  through `open_for_editing()`, and Stage 6 must get its strategy from `approved_strategy()`. What the worker runs must never
+  import this file; a test checks it, so new programs for the worker must be added to that test.
+  Tables: `strategies`, `strategy_items` and `strategy_reviews` (who decided what about which version; rows are only added).
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -279,6 +283,23 @@ cd frontend; npm.cmd run lint
 - Company Admin and Marketing Manager run research; Social Media Manager and Viewer read; Super Admin has no access.
 - Research runs only when asked, older runs are kept, and a wrong finding can be switched off.
 - It does not start while required profile information is missing; recommended information is listed as a gap.
+
+## Stage 5 plan (approved)
+
+5A tables, statuses and approval rules; 5B the worker writes the strategy (sample); 5C API for editing, review, approval and
+history; 5D React pages; 5E full workflow test.
+
+- S1: Company Admin and Marketing Manager edit and approve; Social Media Manager and Viewer only read.
+- S2: approving your own strategy is allowed.
+- S3: editing an approved strategy makes a copy that needs a new approval. The approved one stays in use until then.
+- S4: one approved strategy at a time. A newer approval moves the old one to history (`replaced`).
+- S5: the length is chosen when creating it: 1, 3 or 6 months.
+- S6: at least one market research is needed. Missing competitor research is only listed as a gap.
+- S7: after a request for changes (comment required), a manager edits it, or the AI makes a new version from the comment.
+- Contents: summary, growth opportunities, marketing recommendations, campaign ideas, audience opportunities, social media
+  strategy, business-specific recommendations. Each item has its reasoning and evidence (profile, document, finding, competitor).
+- Findings that are switched off are not used. Samples never count once the real AI is connected.
+- Editing a strategy that is in review makes it a draft again. Rejected and replaced ones are closed.
 
 ## Before going live
 

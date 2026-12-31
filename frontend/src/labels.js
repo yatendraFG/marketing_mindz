@@ -135,6 +135,10 @@ const ACTIONS = {
   market_research_requested: 'Asked for market research',
   finding_switched_off: 'Switched off a finding',
   finding_switched_on: 'Switched on a finding',
+  strategy_submitted: 'Sent a strategy for review',
+  strategy_approved: 'Approved a strategy',
+  strategy_rejected: 'Rejected a strategy',
+  strategy_revision_requested: 'Asked for changes to a strategy',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action

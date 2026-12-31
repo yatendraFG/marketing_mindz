@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import (
     JSON,
     BigInteger,
+    CheckConstraint,
     Enum,
     ForeignKey,
     Index,
@@ -99,6 +100,36 @@ class FindingCategory(enum.StrEnum):
     LAUNCHES = "launches"
     BUSINESS_NEWS = "business_news"
     MARKET_MOVES = "market_moves"
+
+
+class StrategyStatus(enum.StrEnum):
+    # While the AI works
+    WAITING = "waiting"  # for the worker
+    WRITING = "writing"
+    FAILED = "failed"
+    # While people work. strategies.py decides what may follow what.
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    REVISION_REQUESTED = "revision_requested"
+    REJECTED = "rejected"
+    APPROVED = "approved"  # at most one in each company
+    REPLACED = "replaced"  # by a newer one
+
+
+class StrategySection(enum.StrEnum):
+    GROWTH = "growth"
+    RECOMMENDATION = "recommendation"
+    CAMPAIGN = "campaign"
+    AUDIENCE = "audience"
+    SOCIAL_MEDIA = "social_media"
+    BUSINESS = "business"
+
+
+class ReviewAction(enum.StrEnum):
+    SUBMITTED = "submitted"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REVISION_REQUESTED = "revision_requested"
 
 
 class UtcDateTime(TypeDecorator):
@@ -488,3 +519,74 @@ class ResearchFinding(CompanyOwned, Base):
     published_on: Mapped[date | None] = mapped_column()
     # Users can switch off a finding that is wrong. The strategy then ignores it.
     is_used: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+
+class Strategy(Versioned, CompanyOwned, Base):
+    """A marketing strategy. Topics are only made from the approved one."""
+
+    __tablename__ = "strategies"
+    __table_args__ = (CheckConstraint("months IN (1, 3, 6)", "months"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    months: Mapped[int] = mapped_column()  # how long it is for
+    status: Mapped[StrategyStatus] = mapped_column(
+        _enum(StrategyStatus, "status"), default=StrategyStatus.WAITING, index=True
+    )
+    # Why it did not work, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    # Empty until the AI has written them.
+    title: Mapped[str | None] = mapped_column(String(200))
+    summary: Mapped[str | None] = mapped_column(Text)
+    gaps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    model: Mapped[str | None] = mapped_column(String(100))
+    is_sample: Mapped[bool | None] = mapped_column()
+    # The strategy that this one was made from, by editing it or by the AI.
+    based_on_id: Mapped[int | None] = mapped_column(
+        ForeignKey("strategies.id", ondelete="SET NULL"), index=True
+    )
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    # Set with every edit, so that the version also changes when only an item does.
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class StrategyItem(CompanyOwned, Base):
+    """One opportunity, recommendation or campaign of a strategy."""
+
+    __tablename__ = "strategy_items"
+    __table_args__ = (UniqueConstraint("strategy_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    strategy_id: Mapped[int] = mapped_column(
+        ForeignKey("strategies.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    section: Mapped[StrategySection] = mapped_column(
+        _enum(StrategySection, "section")
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    reasoning: Mapped[str] = mapped_column(Text)
+    # What it is based on: {"kind": "document", "label": "Prices.pdf, Page 2"}.
+    # Only names, so that a removed document leaves none of its text here.
+    evidence: Mapped[list[dict]] = mapped_column(JSON, default=list)
+
+
+class StrategyReview(CompanyOwned, Base):
+    """What people decided about a strategy. The app only ever adds rows here.
+
+    user_id is always filled in, because the AI may never decide.
+    """
+
+    __tablename__ = "strategy_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    strategy_id: Mapped[int] = mapped_column(
+        ForeignKey("strategies.id", ondelete="CASCADE"), index=True
+    )
+    # Exactly what this person had on the screen.
+    strategy_version: Mapped[int] = mapped_column()
+    action: Mapped[ReviewAction] = mapped_column(_enum(ReviewAction, "action"))
+    comment: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
