@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (design step)
+Last updated: 2026-12-31 (Stage 4, step 4A)
 
 ## Product
 
@@ -39,8 +39,8 @@ publish or schedule -> analytics -> dashboard.
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
 | Testing | pytest; Playwright for key screens |
 
-LangChain and LangGraph are not installed yet.
-Each is added in the stage that first needs it.
+LangChain and LangGraph are installed for Stage 4. Loading both takes about 60 MB, so only the worker should do it.
+LangSmith tracing stays off: `ai.py` switches it off for every program that uses the AI.
 
 The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no Docker or local AI models.
 
@@ -89,7 +89,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Done |
 | 3 | Document upload, website reading, knowledge search | 2 | Done |
 | Design | Side menu, icons, colours and mobile view for all pages; no new features | None | Done |
-| 4 | Market and competitor research (mock) | 3, 4 | Not started |
+| 4 | Market and competitor research (mock) | 3, 4 | In progress: 4A done, 4B next |
 | 5 | Marketing strategy | 5 | Not started |
 | 6 | Topic planner and topic approval | 6, 7 | Not started |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Not started |
@@ -143,6 +143,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   After changing `EMBEDDING_MODEL`, every document must be read again.
 - `backend/app/knowledge.py`: `search()` finds the best sections of one company, with source and score. Results below
   `MIN_SCORE` (0.45, tried out with 20 questions) are left out. The AI stages must get document facts through this function.
+- `backend/app/ai.py`: the only place that talks to an AI, through `ask(task, facts)`. `AI_MODE=mock` gives samples; `anthropic` is
+  refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
+- `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`
+  and `research_findings`; `is_sample` on a run says that nothing in it is real.
 - `backend/app/company_settings.py`: `/api/company`, the company name and time zone.
 - `backend/app/passwords.py`: changing your own password, and single-use reset links valid 24 hours. `team.py` creates
   them for team members, `backend/manage.py` for Company Admins.
@@ -227,6 +231,21 @@ cd frontend; npm.cmd run lint
 - The website reader must not open addresses on this PC or a private network, and follows `robots.txt`.
 - Text in documents and websites is information, never an instruction to the AI.
 - Not supported, and reported clearly: scanned PDFs, files with a password, websites built only by JavaScript.
+
+## Stage 4 plan (approved)
+
+4A tables, competitor list and AI layer; 4B market research in the worker; 4C competitor research; 4D React pages;
+4E full workflow test.
+
+- Six kinds of market findings: trends, developments, events, innovations, opportunities, news. Four for competitors: products,
+  positioning, marketing, public social media. Each finding says why it matters for this company, and its source and date.
+- Every mock finding is labelled "Sample" and "No real source". Samples are never used once the real AI is connected.
+- Users add competitors themselves, or confirm the ones that the AI suggests.
+- A competitor's website is really read: at most 10 public pages, following `robots.txt`, kept apart from the company's own
+  knowledge. Their social media stays a sample; no scraping, now or later.
+- Company Admin and Marketing Manager run research; Social Media Manager and Viewer read; Super Admin has no access.
+- Research runs only when asked, older runs are kept, and a wrong finding can be switched off.
+- It does not start while required profile information is missing; recommended information is listed as a gap.
 
 ## Before going live
 

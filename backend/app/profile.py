@@ -80,7 +80,7 @@ def missing_info(db: CompanySession) -> MissingInfo:
     return MissingInfo(required=required, recommended=recommended)
 
 
-def _apply(row: Base, data: BaseModel) -> list[str]:
+def apply_changes(row: Base, data: BaseModel) -> list[str]:
     """Copies the values that are different, and returns their names."""
     values = data.model_dump(exclude={"version"})
     changed = [name for name, value in values.items() if getattr(row, name) != value]
@@ -103,7 +103,7 @@ def _save_single(
         raise CHANGED_BY_SOMEONE_ELSE
     if row is None:
         row = model()
-    changed = _apply(row, data)
+    changed = apply_changes(row, data)
     if not changed:
         return
     db.add(row)
@@ -184,7 +184,7 @@ def _add_list_routes(
         item_id: int, data: update_data, account: Editor, request: Request, db: Db
     ):
         row = find(db, item_id, data.version)
-        if _apply(row, data):
+        if apply_changes(row, data):
             record(db, request, account, "changed")
             db.commit()
         return row

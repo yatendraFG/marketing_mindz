@@ -355,6 +355,25 @@ class FoundSection(BaseModel):
     score: float
 
 
+# Research
+
+
+class CompetitorData(BaseModel):
+    name: Name
+    website: Website = None
+    notes: LongText = None
+
+
+class CompetitorUpdate(CompetitorData, VersionNumber):
+    pass
+
+
+class CompetitorInfo(CompetitorUpdate):
+    id: int
+    is_confirmed: bool
+    is_sample: bool
+
+
 # Company settings
 
 _AREAS = (

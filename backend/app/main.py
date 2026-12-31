@@ -10,6 +10,7 @@ from app import (
     auth,
     companies,
     company_settings,
+    competitors,
     database,
     documents,
     invitations,
@@ -62,6 +63,7 @@ for module in (
     profile,
     documents,
     knowledge,
+    competitors,
 ):
     api.include_router(module.router)
 app.include_router(api)

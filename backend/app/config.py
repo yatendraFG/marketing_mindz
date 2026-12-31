@@ -1,6 +1,7 @@
 """Reads settings from the .env file in the project root."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,9 @@ class Settings(BaseSettings):
     # Search model. After changing it, every document must be read again.
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     model_dir: Path = PROJECT_ROOT / "models"
+
+    # "mock" is free and gives sample answers. See ai.py.
+    ai_mode: Literal["mock", "anthropic"] = "mock"
 
     db_host: str = "localhost"
     db_port: int = 3306

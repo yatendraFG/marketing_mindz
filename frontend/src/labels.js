@@ -39,6 +39,7 @@ export const FIELDS = {
   preferred_words: 'Preferred words',
   banned_words: 'Banned words',
   question: 'Question',
+  notes: 'Notes',
 }
 
 // What GET /api/profile/missing can report.
@@ -86,6 +87,9 @@ const ACTIONS = {
   section_switched_off: 'Switched off a section',
   section_switched_on: 'Switched on a section',
   website_read_requested: 'Asked to read the website',
+  competitors_added: 'Added a competitor',
+  competitors_changed: 'Changed a competitor',
+  competitors_removed: 'Removed a competitor',
 }
 
 export const actionLabel = (action) => ACTIONS[action] || action

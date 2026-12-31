@@ -1,7 +1,7 @@
 """Database tables."""
 
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
@@ -57,6 +57,33 @@ class DocumentStatus(enum.StrEnum):
     READING = "reading"
     READY = "ready"
     FAILED = "failed"
+
+
+class ResearchKind(enum.StrEnum):
+    MARKET = "market"
+    COMPETITOR = "competitor"
+
+
+class ResearchStatus(enum.StrEnum):
+    WAITING = "waiting"  # for the worker
+    RUNNING = "running"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class FindingCategory(enum.StrEnum):
+    # Market research
+    TREND = "trend"
+    DEVELOPMENT = "development"
+    EVENT = "event"
+    INNOVATION = "innovation"
+    OPPORTUNITY = "opportunity"
+    NEWS = "news"
+    # Competitor research
+    PRODUCTS = "products"
+    POSITIONING = "positioning"
+    MARKETING = "marketing"
+    SOCIAL_MEDIA = "social_media"
 
 
 class UtcDateTime(TypeDecorator):
@@ -345,3 +372,69 @@ class DocumentSection(CompanyOwned, Base):
     is_used: Mapped[bool] = mapped_column(default=True, server_default=true())
     # The meaning of the text as numbers, for the search.
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class Competitor(Versioned, CompanyOwned, Base):
+    """Another company that sells to the same customers."""
+
+    __tablename__ = "competitors"
+    __table_args__ = (UniqueConstraint("company_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    website: Mapped[str | None] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(Text)
+    # False: suggested by the AI, and nobody has agreed yet.
+    is_confirmed: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # True: suggested by the mock AI, so this company does not exist.
+    is_sample: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class ResearchRun(CompanyOwned, Base):
+    """One time that somebody asked for research. Older ones are kept."""
+
+    __tablename__ = "research_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[ResearchKind] = mapped_column(_enum(ResearchKind, "kind"))
+    # Only for competitor research. MySQL removes it with the competitor.
+    competitor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("competitors.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[ResearchStatus] = mapped_column(
+        _enum(ResearchStatus, "status"), default=ResearchStatus.WAITING, index=True
+    )
+    # Why it did not work, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    # Recommended information that was missing: see missing_info in profile.py.
+    gaps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Who answered, and whether it is only a sample. Empty until it is ready.
+    model: Mapped[str | None] = mapped_column(String(100))
+    is_sample: Mapped[bool | None] = mapped_column()
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class ResearchFinding(CompanyOwned, Base):
+    """One thing that the research found."""
+
+    __tablename__ = "research_findings"
+    __table_args__ = (UniqueConstraint("run_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    category: Mapped[FindingCategory] = mapped_column(
+        _enum(FindingCategory, "category")
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(Text)
+    relevance: Mapped[str] = mapped_column(Text)  # why it matters for the company
+    source_name: Mapped[str | None] = mapped_column(String(200))
+    source_url: Mapped[str | None] = mapped_column(String(500))
+    published_on: Mapped[date | None] = mapped_column()
+    # Users can switch off a finding that is wrong. The strategy then ignores it.
+    is_used: Mapped[bool] = mapped_column(default=True, server_default=true())
