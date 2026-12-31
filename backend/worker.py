@@ -1,5 +1,5 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting, and does the research that was asked for.
+waiting, does the research that was asked for, and writes the strategies.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
@@ -31,6 +31,8 @@ from app.models import (
     DocumentStatus,
     ResearchRun,
     ResearchStatus,
+    Strategy,
+    StrategyStatus,
     utc_now,
 )
 from app.tenancy import ALL_COMPANIES, CompanySession
@@ -40,6 +42,7 @@ SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
+SECONDS_PER_STRATEGY = 300
 PAGES_PER_COMPETITOR = 10
 SECONDS_WITHOUT_MODEL = 60
 
@@ -91,6 +94,16 @@ def run_research(run_id: int, company_id: int) -> dict:
     )
 
 
+def run_strategy(strategy_id: int, company_id: int) -> dict:
+    """Runs strategy_flow.py, which saves the draft itself."""
+    return _run(
+        ["app.strategy_flow", str(strategy_id), str(company_id)],
+        SECONDS_PER_STRATEGY,
+        too_slow="Writing the strategy took too long. Please start it again.",
+        crashed="Writing the strategy stopped unexpectedly. Please start it again.",
+    )
+
+
 def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dict:
     try:
         result = subprocess.run(
@@ -111,7 +124,9 @@ def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dic
     return answer
 
 
-def _next(model: type[Document] | type[ResearchRun]) -> tuple[int, int] | None:
+def _next(
+    model: type[Document] | type[ResearchRun] | type[Strategy],
+) -> tuple[int, int] | None:
     """Looks across all companies, and returns only an ID and its company."""
     with CompanySession(engine) as db:
         return db.execute(
@@ -263,12 +278,37 @@ def do_research(run_id: int, company_id: int) -> None:
     logger.info("Research %s: %s", run_id, "failed" if error else "ready")
 
 
+def write_strategy(strategy_id: int, company_id: int) -> None:
+    """From here on, the session can only reach this company's data."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        strategy = db.get(Strategy, strategy_id)
+        if strategy is None:
+            return
+        strategy.status = StrategyStatus.WRITING
+        db.commit()
+    error = run_strategy(strategy_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            strategy = db.scalar(
+                select(Strategy).where(Strategy.id == strategy_id).with_for_update()
+            )
+            # It may have been removed, or saved just before the program stopped.
+            if strategy is not None and strategy.status is StrategyStatus.WRITING:
+                strategy.status = StrategyStatus.FAILED
+                strategy.error = error
+                db.commit()
+    logger.info("Strategy %s: %s", strategy_id, "failed" if error else "draft")
+
+
 def _pick_up_leftovers() -> None:
     """Only one worker works at a time, so these were left behind by a crash."""
     with CompanySession(engine) as db:
         for model, busy in (
             (Document, DocumentStatus.READING),
             (ResearchRun, ResearchStatus.RUNNING),
+            (Strategy, StrategyStatus.WRITING),
         ):
             db.execute(
                 update(model).where(model.status == busy).values(status="waiting"),
@@ -295,6 +335,8 @@ def do_waiting_work() -> None:
                 pause = SECONDS_WITHOUT_MODEL
             while found := _next(ResearchRun):
                 do_research(*found)
+            while found := _next(Strategy):
+                write_strategy(*found)
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)

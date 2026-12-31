@@ -60,10 +60,11 @@ export const MISSING = {
   brand_donts: 'What your content should not do',
 }
 
-// What research can report as missing.
+// What research or a strategy can report as missing.
 export const GAPS = {
   ...MISSING,
   competitor_website: "Text from the competitor's website",
+  competitor_research: 'Research about competitors',
 }
 
 export const PERIODS = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' }

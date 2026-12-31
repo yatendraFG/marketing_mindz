@@ -11,6 +11,7 @@ Nothing here can approve or publish anything.
 
 import json
 import sys
+from collections.abc import Callable
 from typing import Any, TypedDict
 
 from pydantic import ValidationError
@@ -277,8 +278,13 @@ def run(engine: Engine, run_id: int, company_id: int) -> None:
 
 
 def answer(engine: Engine, run_id: int, company_id: int) -> dict[str, str]:
+    return explain(lambda: run(engine, run_id, company_id))
+
+
+def explain(work: Callable[[], None]) -> dict[str, str]:
+    """Does the work. Problems become {"error": "..."}, in words for the user."""
     try:
-        run(engine, run_id, company_id)
+        work()
     except (ResearchFailed, ai.AiUnavailable) as error:
         return {"error": str(error)}
     except embeddings.ModelUnavailable:

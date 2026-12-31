@@ -304,7 +304,8 @@ def test_only_the_agreed_lengths(add, months):
 
 def test_the_ai_programs_cannot_decide():
     """What the worker runs must not use the approval rules at all."""
-    for name in ("worker.py", "app/research_flow.py", "app/ai.py"):
+    names = ("worker", "app/research_flow", "app/strategy_flow", "app/strategy_tasks")
+    for name in (*(f"{name}.py" for name in names), "app/ai.py"):
         tree = ast.parse((APP / name).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
