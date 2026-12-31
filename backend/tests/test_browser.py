@@ -3,6 +3,7 @@
 Starts its own backend and frontend on other ports, with the test database.
 """
 
+import getpass
 import os
 import re
 import shutil
@@ -16,8 +17,8 @@ import pytest
 from alembic import command
 from playwright.sync_api import expect, sync_playwright
 
+import manage
 from app.tenancy import CompanySession
-from manage import create_super_admin
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
 
@@ -242,7 +243,7 @@ def test_change_password(new_page):
 
 def test_super_admin_suspends_and_reopens(new_page, test_engine):
     with CompanySession(test_engine) as db:
-        create_super_admin(db, "owner@example.com", "Omar Owner", PASSWORD)
+        manage.create_super_admin(db, "owner@example.com", "Omar Owner", PASSWORD)
     customer, owner = new_page(), new_page()
     register(customer, "Paused Company", "paused@example.com")
 
@@ -295,3 +296,173 @@ def test_message_when_the_backend_is_off(new_page):
     page.unroute("**/api/**")
     page.get_by_role("button", name="Try again").click()
     on_login_page(page)
+
+
+# The whole of Stage 1 in one story.
+
+TEAM_ROLES = {
+    "company_admin": "Company Admin",
+    "marketing_manager": "Marketing Manager",
+    "social_media_manager": "Social Media Manager",
+    "viewer": "Viewer",
+}
+
+# Calls the API from inside the page, with the login cookie of that browser.
+CALL = """async ([method, path, body]) => {
+  const response = await fetch('/api' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  return { status: response.status, text: await response.text() }
+}"""
+
+
+def call(page, method, path, body=None):
+    return page.evaluate(CALL, [method, path, body])
+
+
+def menu(page):
+    return page.get_by_role("navigation").get_by_role("link").all_inner_texts()
+
+
+@pytest.fixture
+def run_command(test_engine, monkeypatch, capsys):
+    """Runs manage.py like a person at the keyboard, on the test database."""
+    monkeypatch.setattr(manage, "engine", test_engine)
+
+    def run(*arguments, name="", passwords=()):
+        answers = iter(passwords)
+        monkeypatch.setattr("sys.argv", ["manage.py", *arguments])
+        monkeypatch.setattr("builtins.input", lambda _: name)
+        monkeypatch.setattr(getpass, "getpass", lambda _: next(answers))
+        manage.main()
+        return capsys.readouterr().out
+
+    return run
+
+
+def invite(admin, person, email, role):
+    """The admin creates a link, and the invited person joins with it."""
+    admin.goto("/team")
+    admin.get_by_label("Email").fill(email)
+    admin.get_by_label("Role", exact=True).select_option(role)
+    admin.get_by_role("button", name="Create link").click()
+    person.goto(admin.get_by_label(f"Invitation link for {email}").input_value())
+    person.get_by_label("Your full name").fill(f"Alpha {TEAM_ROLES[role]}")
+    person.get_by_label("Choose a password").fill(PASSWORD)
+    person.get_by_role("button", name="Join").click()
+    expect(person.get_by_role("heading", name="Welcome")).to_be_visible()
+
+
+def test_stage_1_from_start_to_end(new_page, run_command):
+    # 1. The Super Admin is created on this PC. Different passwords are refused.
+    create = ("create-super-admin", "owner@platform.example")
+    with pytest.raises(SystemExit, match="passwords are different"):
+        run_command(*create, name="Omar Owner", passwords=[PASSWORD, "something-else"])
+    output = run_command(*create, name="Omar Owner", passwords=[PASSWORD, PASSWORD])
+    assert "Super Admin created" in output
+    assert PASSWORD not in output
+
+    # 2. Two companies register.
+    alpha, beta = new_page(), new_page()
+    register(alpha, "Alpha Foods", "admin@alpha.example")
+    register(beta, "Beta Motors", "admin@beta.example")
+
+    # 3. Alpha invites one person for every role.
+    people = {}
+    for role, label in TEAM_ROLES.items():
+        people[role] = new_page()
+        invite(alpha, people[role], f"{role}@alpha.example", role)
+        expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
+        admin_pages = ["Team", "Audit log"] if role == "company_admin" else []
+        assert menu(people[role]) == ["Home", *admin_pages, "My account"]
+
+    # 4. The server refuses each role, not only the menu.
+    for role, page in people.items():
+        expected = 200 if role == "company_admin" else 403
+        assert call(page, "GET", "/team")["status"] == expected
+        assert call(page, "GET", "/audit-log")["status"] == expected
+        assert call(page, "GET", "/companies")["status"] == 403
+
+    # 5. Beta sees nothing of Alpha, and cannot reach it with Alpha's own ids.
+    alpha.goto("/team")
+    alpha.get_by_label("Email").fill("waiting@alpha.example")
+    alpha.get_by_role("button", name="Create link").click()
+    expect(alpha.get_by_text("waiting@alpha.example, Viewer")).to_be_visible()
+    team = alpha.evaluate("fetch('/api/team').then((r) => r.json())")
+    waiting = alpha.evaluate("fetch('/api/team/invitations').then((r) => r.json())")
+    assert len(team) == 5 and len(waiting) == 1
+
+    for path in ("/team", "/audit-log"):
+        beta.goto(path)
+        expect(beta.locator("tbody tr").first).to_be_visible()
+        assert "alpha" not in beta.locator("body").inner_text().lower()
+    for path in ("/team", "/team/invitations", "/audit-log"):
+        assert "alpha" not in call(beta, "GET", path)["text"].lower()
+    for member in team:
+        path = f"/team/{member['id']}"
+        assert call(beta, "PATCH", path, {"role": "viewer"})["status"] == 404
+        assert call(beta, "DELETE", path)["status"] == 404
+        assert call(beta, "POST", f"{path}/reset-link")["status"] == 404
+    path = f"/team/invitations/{waiting[0]['id']}"
+    assert call(beta, "DELETE", path)["status"] == 404
+    after = alpha.evaluate("fetch('/api/team').then((r) => r.json())")
+    assert after == team
+    assert waiting == alpha.evaluate(
+        "fetch('/api/team/invitations').then((r) => r.json())"
+    )
+
+    # 6. The Super Admin sees company names, but no private data.
+    owner = new_page()
+    owner.goto("/login")
+    sign_in(owner, "owner@platform.example")
+    expect(owner.get_by_role("heading", name="Welcome, Omar Owner")).to_be_visible()
+    assert menu(owner) == ["Home", "Companies", "My account"]
+    for path in ("/team", "/team/invitations", "/audit-log"):
+        assert call(owner, "GET", path)["status"] == 403
+    assert "@" not in call(owner, "GET", "/companies")["text"]
+
+    # 7. Suspending Alpha locks out its whole team, and nobody at Beta.
+    owner.get_by_role("link", name="Companies", exact=True).click()
+    row = owner.get_by_role("row", name="Alpha Foods")
+    row.get_by_role("button", name="Suspend").click()
+    row.get_by_role("button", name="Yes").click()
+    expect(row.get_by_role("cell", name="Suspended")).to_be_visible()
+    for page in people.values():
+        page.reload()
+        on_login_page(page)
+    beta.goto("/")
+    expect(beta.get_by_text("Beta Motors")).to_be_visible()
+    row.get_by_role("button", name="Reopen").click()
+    expect(row.get_by_role("cell", name="Active")).to_be_visible()
+
+    # 8. A Company Admin who forgot the password gets a link from this PC.
+    output = run_command("reset-link", "admin@alpha.example")
+    link = re.search(r"/reset-password#token=\S+", output).group()
+    alpha.goto("about:blank")
+    alpha.goto(link)
+    alpha.get_by_label("New password").fill(NEW_PASSWORD)
+    alpha.get_by_role("button", name="Save new password").click()
+    alpha.get_by_role("link", name="Sign in").click()
+    sign_in(alpha, "admin@alpha.example")
+    expect(alpha.get_by_role("alert")).to_be_visible()  # the old password is dead
+    sign_in(alpha, "admin@alpha.example", NEW_PASSWORD)
+    expect(alpha.get_by_text("Alpha Foods")).to_be_visible()
+
+    # 9. The audit log tells the story, without passwords or links.
+    alpha.goto("/audit-log")
+    table = alpha.locator("table")
+    for text in (
+        "Company registered",
+        "Invited a team member",
+        "Joined the team",
+        "Created a password reset link",
+        "Set a new password with a link",
+        "Wrong password",
+        "Signed in",
+    ):
+        expect(table).to_contain_text(text)
+    log = call(alpha, "GET", "/audit-log")["text"]
+    for secret in (PASSWORD, NEW_PASSWORD, "token"):
+        assert secret not in log

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2026-12-31 (Stage 1, step 1E)
+Last updated: 2026-12-31 (Stage 1 finished)
 
 ## Product
 
@@ -85,7 +85,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Stage | Builds | Modules | Status |
 |---|---|---|---|
 | 0 | Setup: backend, frontend, MySQL connected | None | Done |
-| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | In progress: 1A to 1E done, 1F next |
+| 1 | Registration, login, five roles, company isolation, audit log | 1, 16 (part) | Done |
 | 2 | Business profile and brand guidelines | 1, 16 (part) | Not started |
 | 3 | Document upload, website reading, knowledge search | 2 | Not started |
 | 4 | Market and competitor research (mock) | 3, 4 | Not started |
@@ -105,7 +105,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `frontend/src/App.jsx`: all page addresses, and who may open them. Hiding a page is only for convenience; the backend checks access.
 - `frontend/src/api.js`: every backend call goes through `api`. `hooks.js`: `useAccount`, `useLoad` (read) and `useAction` (change).
   `ui.jsx`: shared fields, messages and buttons. `pages/`: one file per page. `/status` shows whether the backend and MySQL are connected.
-- `backend/tests/test_browser.py`: uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 workflow. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time, because both runs would use the same database.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
 - `backend/app/auth.py`: `POST /api/auth/register`, `login`, `logout` and `GET /api/auth/me`. Use `CurrentAccount` to get the signed-in user.
@@ -151,7 +151,7 @@ npm.cmd run dev
 cd frontend; npm.cmd run lint
 ```
 
-## Stage 1 plan (approved)
+## Stage 1 rules (approved and built)
 
 1A tables, 1B registration/login/logout/audit log, 1C roles and company isolation, 1D team/invites/Super Admin,
 1E React pages, 1F full workflow test.
