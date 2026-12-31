@@ -1,6 +1,7 @@
 // All approved topics of a month, with the content for each platform.
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
+import { api } from '../api.js'
 import {
   addDays,
   addMonths,
@@ -9,17 +10,31 @@ import {
   isDay,
   monthStart,
 } from '../dates.js'
-import { isBusy, useLoad, usePolling } from '../hooks.js'
+import {
+  canEditContent,
+  isBusy,
+  useAccount,
+  useLoad,
+  usePolling,
+} from '../hooks.js'
 import { CONTENT_STATUS, contentColour, PLATFORMS } from '../labels.js'
+import { ToReview } from '../Review.jsx'
 import { TopicStatus } from '../Topic.jsx'
 import { Badge, ErrorMessage, Page } from '../ui.jsx'
 
 function state(content) {
-  if (content.problems.length > 0) return ['bad', 'Has problems']
-  return [contentColour(content.status), CONTENT_STATUS[content.status]]
+  const { status, from_older_topic: isOld } = content
+  if (status === 'approved' && isOld) return ['bad', 'Needs a new approval']
+  if (content.problems.length > 0 && status !== 'rejected') {
+    return ['bad', 'Has problems']
+  }
+  return [contentColour(status), CONTENT_STATUS[status]]
 }
 
+const mainText = (content) => content.caption || content.description
+
 function Month({ start, onMove }) {
+  const canReview = canEditContent(useAccount().account)
   const period = `start=${start}&end=${addDays(addMonths(start, 1), -1)}`
   const topics = useLoad(`/topics?${period}`)
   const contents = useLoad(`/contents?${period}`)
@@ -36,6 +51,9 @@ function Month({ start, onMove }) {
         (topic) => topic.status === 'approved' || own(topic).length > 0,
       )
     : []
+  const inReview = (contents.data || []).filter(
+    ({ status }) => status === 'in_review',
+  )
 
   return (
     <>
@@ -93,6 +111,40 @@ function Month({ start, onMove }) {
           </li>
         ))}
       </ul>
+      {canReview && (
+        <ToReview
+          rows={inReview.map((content) => ({
+            id: content.id,
+            name: `${content.topic_title}, ${PLATFORMS[content.platform]}`,
+            link: `/content/${content.topic_id}`,
+            note: [
+              formatDate(content.planned_on),
+              content.is_sample && 'Sample',
+              content.from_older_topic && 'Written for an older topic',
+              ...content.warnings,
+            ]
+              .filter(Boolean)
+              .join('. '),
+            text: mainText(content),
+          }))}
+          onApprove={(ids) =>
+            api.post('/contents/decision', {
+              contents: inReview
+                .filter(({ id }) => ids.includes(id))
+                .map(({ id, version, topic_version }) => ({
+                  id,
+                  version,
+                  topic_version,
+                })),
+              action: 'approved',
+            })
+          }
+          onChanged={() => {
+            topics.reload()
+            contents.reload()
+          }}
+        />
+      )}
     </>
   )
 }
@@ -106,8 +158,8 @@ export default function Contents() {
   return (
     <Page title="Content">
       <p className="muted">
-        What to post on each platform. Open a topic to choose platforms and to
-        change its texts.
+        What to post on each platform. Open a topic to choose platforms, and to
+        change and review its texts. Only approved content can be posted.
       </p>
       <ErrorMessage>{planning.error}</ErrorMessage>
       {start && (

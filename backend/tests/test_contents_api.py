@@ -95,6 +95,17 @@ def use(client, content, *files):
     return client.put(f"/api/contents/{content['id']}/media", json=body)
 
 
+def send(client, content):
+    body = {"version": content["version"]}
+    return client.post(f"/api/contents/{content['id']}/submit", json=body)
+
+
+def judge(client, contents, action, comment=None):
+    chosen = [{k: c[k] for k in ("id", "version", "topic_version")} for c in contents]
+    body = {"contents": chosen, "action": action, "comment": comment}
+    return client.post("/api/contents/decision", json=body)
+
+
 def remove(client, content):
     url = f"/api/contents/{content['id']}"
     return client.delete(url, params={"version": content["version"]})
@@ -363,7 +374,7 @@ def test_removing_a_platform(editor, draft, topic, db, storage_dir):
     assert remove(editor, content).status_code == 204
     assert remove(editor, content).status_code == 404
     [left] = editor.get(f"/api/topics/{topic['id']}/contents").json()
-    assert left | {"rewrites": []} == other
+    assert left | {"rewrites": [], "reviews": []} == other
     for model, left in ((ContentRewrite, 0), (ContentMedia, 0), (Media, 1)):
         assert db.scalar(select(func.count(model.id))) == left
     assert len(stored_files(storage_dir)) == 1
@@ -373,6 +384,122 @@ def test_removing_a_platform(editor, draft, topic, db, storage_dir):
     # It can be chosen again, and starts from nothing.
     again = choose(editor, topic, "linkedin").json()[0]
     assert (again["status"], again["caption"]) == ("waiting", None)
+
+
+# Approving
+
+
+def test_from_a_request_for_changes_to_approval(editor, draft):
+    content = draft()
+    assert judge(editor, [content], "approved").status_code == 409  # not in review
+    content = send(editor, content).json()
+    assert (content["status"], content["is_decided"]) == ("in_review", False)
+    assert send(editor, content).status_code == 409
+    assert judge(editor, [content], "revision_requested", " ").status_code == 422
+    [content] = judge(editor, [content], "revision_requested", "Add prices").json()
+    assert content["status"] == "revision_requested"
+    assert (content["requested_changes"], content["is_decided"]) == ("Add prices", True)
+    assert send(editor, content).status_code == 409  # nothing was changed yet
+    same = change(editor, content).json()
+    assert same["version"] == content["version"]
+    content = change(editor, content, caption="With prices").json()
+    assert (content["status"], content["requested_changes"]) == ("draft", None)
+    content = send(editor, content).json()
+    [content] = judge(editor, [content], "approved", "Good").json()
+    assert content["status"] == "approved"
+    reviews = get(editor, content)["reviews"]
+    assert [(r["action"], r["comment"]) for r in reviews] == [
+        ("submitted", None),
+        ("revision_requested", "Add prices"),
+        ("submitted", None),
+        ("approved", "Good"),
+    ]
+    assert all(r["user_name"] and r["created_at"] for r in reviews)
+    assert remove(editor, content).status_code == 409
+
+
+def test_problems_stop_it_and_banned_words_only_warn(editor, draft, topic, db):
+    long = draft("x", caption="a" * 281)
+    response = send(editor, long)
+    assert response.status_code == 409
+    assert "281 of 280" in response.json()["detail"]
+    company_id = db.get(Content, long["id"]).company_id
+    db.add(BrandGuidelines(company_id=company_id, banned_words=["cheap"]))
+    db.commit()
+    content = send(editor, draft(caption="Cheap bread")).json()
+    assert content["warnings"]
+    assert judge(editor, [content], "approved").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["approved", "rejected", "revision_requested"])
+def test_the_ai_may_write_it_again(editor, draft, action):
+    content = send(editor, draft()).json()
+    [content] = judge(editor, [content], action, "Shorter").json()
+    answer = rewrite(editor, content)
+    if action == "revision_requested":  # the comment is known already
+        assert answer.status_code == 202
+        assert answer.json()["rewrites"][0]["comment"] == "Shorter"
+    elif action == "approved":
+        assert answer.status_code == 422
+        assert rewrite(editor, content, "Longer").json()["status"] == "waiting"
+    else:
+        assert answer.status_code == 409
+
+
+def test_approved_content_that_changes_is_a_draft(editor, draft, topic):
+    content = send(editor, draft()).json()
+    [content] = judge(editor, [content], "approved").json()
+    file = upload(editor, topic).json()
+    changed = use(editor, content, file).json()
+    assert (changed["status"], changed["media_ids"]) == ("draft", [file["id"]])
+    content = send(editor, changed).json()
+    changed = change(editor, content, caption="New").json()  # also during the review
+    assert changed["status"] == "draft"
+
+
+def test_rejected_content_is_closed(editor, draft, topic):
+    content = send(editor, draft()).json()
+    [content] = judge(editor, [content], "rejected").json()
+    file = upload(editor, topic).json()
+    answers = [
+        change(editor, content, caption="Again"),
+        use(editor, content, file),
+        rewrite(editor, content, "Again"),
+        send(editor, content),
+        judge(editor, [content], "approved"),
+        remove(editor, content),
+    ]
+    assert [answer.status_code for answer in answers] == [409] * 6
+    assert get(editor, content)["caption"] == "Text"
+
+
+def test_approving_several_together(editor, draft):
+    contents = [send(editor, draft(name)).json() for name in ("linkedin", "facebook")]
+    old = contents[0] | {"version": contents[0]["version"] - 1}
+    assert judge(editor, [old, contents[1]], "approved").status_code == 409
+    for action in ("rejected", "revision_requested"):
+        assert judge(editor, contents, action, "All").status_code == 422
+    assert judge(editor, [contents[0]] * 2, "approved").status_code == 422
+    assert judge(editor, [], "approved").status_code == 422
+    assert judge(editor, contents, "submitted").status_code == 422
+    assert {get(editor, c)["status"] for c in contents} == {"in_review"}
+    done = judge(editor, contents, "approved").json()
+    assert [content["status"] for content in done] == ["approved"] * 2
+
+
+def test_a_changed_topic_needs_both_approvals_again(editor, draft, topic):
+    content = send(editor, draft()).json()
+    [content] = judge(editor, [content], "approved").json()
+    assert not content["from_older_topic"]
+    changed = edit(editor, topic, text="Other").json()
+    content = get(editor, content)
+    assert (content["status"], content["from_older_topic"]) == ("approved", True)
+    assert send(editor, content).status_code == 409
+    act(editor, [changed], "approved")
+    content = send(editor, content).json()
+    assert judge(editor, [content | {"topic_version": 1}], "approved").status_code == 409
+    [content] = judge(editor, [content], "approved").json()
+    assert (content["status"], content["from_older_topic"]) == ("approved", False)
 
 
 # Who may do what
@@ -402,8 +529,11 @@ def test_roles(sign_in, two_companies, editor, draft, topic, role):
         upload(client, topic),
         client.delete(f"/api/media/{media['id']}"),
         remove(client, draft("facebook")),
+        send(client, facebook := draft("facebook")),
+        judge(client, [get(editor, facebook)], "approved"),
     ]
-    expected = [200, 200, 200, 202, 202, 201, 204, 204] if can_edit else [403] * 8
+    expected = [200, 200, 200, 202, 202, 201, 204, 204, 200, 200]
+    expected = expected if can_edit else [403] * 10
     assert [answer.status_code for answer in answers] == expected
 
 
@@ -417,6 +547,8 @@ def test_another_company_reaches_nothing(
     answers = [
         other.get(f"/api/topics/{topic['id']}/contents"),
         other.get(f"/api/topics/{topic['id']}/media"),
+        send(other, content),
+        judge(other, [content], "approved"),
         other.get(f"/api/contents/{content['id']}"),
         other.get(f"/api/media/{media['id']}/file"),
         change(other, content, caption="Stolen"),

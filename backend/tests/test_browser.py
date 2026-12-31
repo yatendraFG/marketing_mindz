@@ -18,11 +18,14 @@ from pathlib import Path
 import pytest
 from alembic import command
 from playwright.sync_api import expect, sync_playwright
+from sqlalchemy import select
 
 import manage
 import worker
 from app import content_flow, research_flow, strategy_flow, topic_flow
 from app.config import settings
+from app.contents import approved_contents
+from app.models import Company
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
@@ -1799,6 +1802,117 @@ def test_content_pages(new_page, work):
     expect(log).to_contain_text("Diwali, YouTube")
 
 
+def test_content_approval_pages(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Review Bakery", "admin@review.example")
+    invite(admin, viewer, "viewer@review.example", "viewer")
+    fill_in_profile(admin)
+    approve_strategy(admin, work)
+    topic = approve_topic(admin)
+    body = {"version": topic["version"] + 1, "platforms": ["linkedin", "x", "youtube"]}
+    contents_url = f"/topics/{topic['id']}/contents"
+    assert call(admin, "POST", contents_url, body)["status"] == 202
+    work()
+    url = f"/content/{topic['id']}"
+
+    def box(page, name):
+        return page.get_by_role("region", name=name, exact=True)
+
+    # 1. A draft with problems cannot be sent. One without problems can.
+    admin.goto(url)
+    x, linkedin, youtube = (box(admin, n) for n in ("X", "LinkedIn", "YouTube"))
+    status = x.get_by_role("status")
+    send = x.get_by_role("button", name="Send to review")
+    expect(youtube.get_by_role("button", name="Send to review")).to_be_disabled()
+    send.click()
+    expect(status).to_contain_text("In review")
+    expect(send).to_have_count(0)
+
+    # 2. A request for changes needs a comment, and everybody can read it.
+    ask = x.get_by_role("button", name="Ask for changes")
+    ask.click()
+    expect(x.get_by_role("alert")).to_contain_text("what should change")
+    x.get_by_label("Comment").fill("Say more about Diwali")
+    ask.click()
+    expect(status).to_contain_text("Changes requested")
+    expect(x).to_contain_text("Asked to change: Say more about Diwali")
+    expect(x.get_by_role("button", name="Take away")).to_have_count(0)
+    viewer.goto(url)
+    expect(box(viewer, "X")).to_contain_text("Say more about Diwali")
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+
+    # 3. The AI follows it without another comment.
+    x.get_by_role("button", name="Let the AI write it again").click()
+    expect(status).to_contain_text("Waiting")
+    work()
+    expect(x).to_contain_text("written again")
+    expect(status).to_contain_text("Draft")
+    send.click()
+    expect(status).to_contain_text("In review")
+
+    # 4. Editing during the review makes it a draft again.
+    x.get_by_role("button", name="Edit").click()
+    x.get_by_label("Caption").fill("Sweets for Diwali")
+    x.get_by_role("button", name="Save").click()
+    expect(status).to_contain_text("Draft")
+    send.click()
+    expect(status).to_contain_text("In review")
+    linkedin.get_by_role("button", name="Send to review").click()
+    expect(linkedin.get_by_role("status")).to_contain_text("In review")
+
+    # 5. Several are approved together in the overview.
+    month = f"/content?day={topic['planned_on']}"
+    viewer.goto(month)
+    expect(viewer.get_by_text("X: In review")).to_be_visible()
+    expect(viewer.get_by_role("region", name="To review")).to_have_count(0)
+    admin.goto(month)
+    review = admin.get_by_role("region", name="To review")
+    expect(review.get_by_role("listitem")).to_have_count(2)
+    expect(review).to_contain_text("Sweets for Diwali")
+    approve = review.get_by_role("button", name="Approve chosen")
+    expect(approve).to_be_disabled()
+    review.get_by_label("Choose Diwali, X").check()
+    review.get_by_label("Choose Diwali, LinkedIn").check()
+    approve.click()
+    expect(review).to_have_count(0)
+    expect(admin.get_by_text("X: Approved")).to_be_visible()
+    expect(admin.get_by_text("LinkedIn: Approved")).to_be_visible()
+
+    # 6. The history says who did what.
+    admin.goto(url)
+    x.get_by_text("Older texts and history").click()
+    history = x.get_by_role("region", name="History").get_by_role("listitem")
+    expect(history).to_have_count(5)
+    expect(history.last).to_contain_text("Approved")
+    expect(history.last).to_contain_text("Asha Admin")
+
+    # 7. When the topic changes, the approval does not count any more.
+    path = f"/topics/{topic['id']}"
+    now = json.loads(call(admin, "GET", path)["text"])
+    names = ("version", "planned_on", "kind", "title", "text", "reasoning")
+    changed = {name: now[name] for name in names} | {"text": "Other"}
+    assert call(admin, "PUT", path, changed)["status"] == 200
+    chosen = [{"id": topic["id"], "version": now["version"] + 1}]
+    decision = {"topics": chosen, "action": "approved"}
+    assert call(admin, "POST", "/topics/decision", decision)["status"] == 200
+    admin.reload()
+    expect(x).to_contain_text("The approval does not count any more.")
+    admin.goto(month)
+    expect(admin.get_by_text("X: Needs a new approval")).to_be_visible()
+    admin.goto(url)
+    send.click()
+    x.get_by_role("button", name="Approve").click()
+    expect(status).to_contain_text("Approved")
+    expect(x).not_to_contain_text("The topic was changed")
+
+    # 8. Rejected content is closed.
+    linkedin.get_by_role("button", name="Send to review").click()
+    linkedin.get_by_role("button", name="Reject").click()
+    linkedin.get_by_role("button", name="Yes").click()
+    expect(linkedin.get_by_role("status")).to_contain_text("Rejected")
+    expect(linkedin.get_by_role("button")).to_have_count(0)
+
+
 def test_stage_5_from_start_to_end(new_page, test_engine, start_worker):
     # 1. Two companies. The first has one person for every role.
     admin, rival, owner = new_page(), new_page(), new_page()
@@ -2384,6 +2498,228 @@ def test_stage_7_from_start_to_end(new_page, test_engine, start_worker, site_sto
         expect(row.filter(has_text=person).first).to_be_visible()
     log = call(admin, "GET", "/audit-log")["text"]
     assert "cardamom" not in log and "our own oven" not in log
+    assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
+
+
+def test_stage_8_from_start_to_end(new_page, test_engine, start_worker):
+    # 1. Two companies. The first has one person for every role.
+    admin, rival, owner = new_page(), new_page(), new_page()
+    register(admin, "Iota Bakery", "admin@stage8-bakery.example")
+    register(rival, "Rho Motors", "admin@stage8-motors.example")
+    people = {}
+    for role in ("marketing_manager", "social_media_manager", "viewer"):
+        people[role] = new_page()
+        invite(admin, people[role], f"{role}@stage8-bakery.example", role)
+    manager, social = people["marketing_manager"], people["social_media_manager"]
+    viewer = people["viewer"]
+
+    def read(page, path):
+        answer = call(page, "GET", path)
+        assert answer["status"] == 200, answer
+        return json.loads(answer["text"])
+
+    def work():
+        """Waits until the real worker has nothing left to do."""
+        for _ in range(180):
+            month = next_month_of(manager)
+            rows = [
+                row
+                for path in (
+                    "/research/market",
+                    "/strategies",
+                    f"/contents?start={month}&end={month}",
+                )
+                for row in read(manager, path)
+            ]
+            assert "failed" not in [row["status"] for row in rows], rows
+            if not {"waiting", "running", "writing"} & {row["status"] for row in rows}:
+                return
+            time.sleep(1)
+        raise AssertionError("The worker did not finish.")
+
+    # 2. The real worker writes three drafts. The AI decides nothing.
+    start_worker()
+    fill_in_profile(manager)
+    approve_strategy(manager, work)
+    topic = approve_topic(manager, title="Diwali sweets")
+    url, page_url = f"/topics/{topic['id']}", f"/content/{topic['id']}"
+    chosen = {
+        "version": topic["version"] + 1,
+        "platforms": ["linkedin", "facebook", "x", "youtube"],
+    }
+    assert call(social, "POST", f"{url}/contents", chosen)["status"] == 202
+    work()
+
+    def by_platform(page=admin):
+        return {c["platform"]: c for c in read(page, f"{url}/contents")}
+
+    def decision(contents, action, comment=None):
+        keys = ("id", "version", "topic_version")
+        chosen = [{key: c[key] for key in keys} for c in contents]
+        body = {"contents": chosen, "action": action, "comment": comment}
+        return ("POST", "/contents/decision", body)
+
+    written = by_platform()
+    assert {c["status"] for c in written.values()} == {"draft"}
+    # A draft cannot be approved without a review, and a problem stops it.
+    refused = call(manager, *decision([written["x"]], "approved"))
+    assert refused["status"] == 409
+    youtube = written["youtube"]
+    body = {"version": youtube["version"]}
+    refused = call(social, "POST", f"/contents/{youtube['id']}/submit", body)
+    assert refused["status"] == 409
+    assert "A video is missing" in refused["text"]
+
+    # 3. The Social Media Manager sends three platforms to review.
+    social.goto(page_url)
+    boxes = {
+        name: social.get_by_role("region", name=name, exact=True)
+        for name in ("LinkedIn", "Facebook", "X")
+    }
+    for box in boxes.values():
+        box.get_by_role("button", name="Send to review").click()
+        expect(box.get_by_role("status")).to_contain_text("In review")
+
+    # 4. The manager asks for changes to one. The AI follows the comment.
+    manager.goto(page_url)
+    x = manager.get_by_role("region", name="X", exact=True)
+    x.get_by_label("Comment").fill("Say more about cardamom")
+    x.get_by_role("button", name="Ask for changes").click()
+    expect(x.get_by_role("status")).to_contain_text("Changes requested")
+    before = by_platform()
+    social.reload()
+    expect(boxes["X"]).to_contain_text("Say more about cardamom")
+    boxes["X"].get_by_role("button", name="Let the AI write it again").click()
+    expect(boxes["X"]).to_contain_text("written again", timeout=120_000)
+    expect(boxes["X"].get_by_role("status")).to_contain_text("Draft")
+    now = by_platform()
+    assert all(now[name] == before[name] for name in ("linkedin", "facebook"))
+
+    # 5. Somebody who still has the old text on the screen cannot approve it.
+    boxes["X"].get_by_role("button", name="Send to review").click()
+    expect(boxes["X"].get_by_role("status")).to_contain_text("In review")
+    manager.reload()
+    approve = x.get_by_role("button", name="Approve")
+    expect(approve).to_be_visible()
+    old = by_platform()["x"]
+    boxes["X"].get_by_role("button", name="Edit").click()
+    boxes["X"].get_by_label("Caption").fill("Sweets from our own oven")
+    boxes["X"].get_by_role("button", name="Save").click()
+    expect(boxes["X"].get_by_role("status")).to_contain_text("Draft")
+    boxes["X"].get_by_role("button", name="Send to review").click()
+    expect(boxes["X"].get_by_role("status")).to_contain_text("In review")
+    approve.click()
+    expect(x.get_by_role("alert")).to_contain_text("Someone else changed this")
+    expect(x).to_contain_text("Sweets from our own oven")
+
+    # 6. Several together: all or none.
+    now = by_platform()
+    both = decision([now["linkedin"], old], "approved")
+    assert call(manager, *both)["status"] == 409
+    assert by_platform() == now
+    manager.goto(f"/content?day={topic['planned_on']}")
+    review = manager.get_by_role("region", name="To review")
+    expect(review.get_by_role("listitem")).to_have_count(3)
+    review.get_by_label("Choose Diwali sweets, X").check()
+    review.get_by_label("Choose Diwali sweets, LinkedIn").check()
+    review.get_by_role("button", name="Approve chosen").click()
+    expect(review.get_by_role("listitem")).to_have_count(1)
+    expect(manager.get_by_text("X: Approved")).to_be_visible()
+
+    # 7. The Social Media Manager may reject too. That closes it.
+    social.reload()
+    facebook = boxes["Facebook"]
+    facebook.get_by_role("button", name="Reject").click()
+    facebook.get_by_role("button", name="Yes").click()
+    expect(facebook.get_by_role("status")).to_contain_text("Rejected")
+    expect(facebook.get_by_role("button")).to_have_count(0)
+
+    def approved():
+        """What Stage 9 may post, as the program itself sees it."""
+        with CompanySession(test_engine) as db:
+            db.enter_company(company_id)
+            return {str(c.platform) for c in db.scalars(approved_contents())}
+
+    with test_engine.connect() as connection:
+        found = select(Company.id).where(Company.name == "Iota Bakery")
+        company_id = connection.scalar(found)
+    assert approved() == {"linkedin", "x"}
+
+    # 8. Changing approved content ends its approval, and only its own.
+    boxes["LinkedIn"].get_by_role("button", name="Edit").click()
+    boxes["LinkedIn"].get_by_label("Caption").fill("A new text")
+    boxes["LinkedIn"].get_by_role("button", name="Save").click()
+    expect(boxes["LinkedIn"].get_by_role("status")).to_contain_text("Draft")
+    assert approved() == {"x"}
+
+    # 9. A changed topic ends the approval, until both are approved again.
+    now = read(manager, url)
+    fields = ("version", "planned_on", "kind", "title", "text", "reasoning")
+    text = {name: now[name] for name in fields} | {"text": "Only sugar-free sweets"}
+    changed = json.loads(call(manager, "PUT", url, text)["text"])
+    assert approved() == set()
+    again = {"topics": [{k: changed[k] for k in ("id", "version")}]}
+    again |= {"action": "approved"}
+    assert call(admin, "POST", "/topics/decision", again)["status"] == 200
+    assert approved() == set()
+    admin.goto(page_url)
+    own = admin.get_by_role("region", name="X", exact=True)
+    expect(own).to_contain_text("The approval does not count any more.")
+    own.get_by_role("button", name="Send to review").click()
+    own.get_by_role("button", name="Approve").click()  # also their own request
+    expect(own.get_by_role("status")).to_contain_text("Approved")
+    assert approved() == {"x"}
+
+    # 10. The Viewer only reads. The other company sees and changes nothing.
+    everything = by_platform()
+    content = everything["x"]
+    linkedin = everything["linkedin"]
+    submit = f"/contents/{linkedin['id']}/submit"
+    changes = [
+        ("POST", submit, {"version": linkedin["version"]}),
+        *(decision([content], a, "Stolen") for a in ("approved", "rejected")),
+        ("PUT", f"/contents/{content['id']}", {"version": 1, "caption": "Stolen"}),
+    ]
+    viewer.goto(page_url)
+    expect(viewer.get_by_role("region", name="X", exact=True)).to_be_visible()
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+    for change in changes:
+        assert call(viewer, *change)["status"] == 403, change
+        assert call(rival, *change)["status"] == 404, change
+    assert call(rival, "GET", f"/contents/{content['id']}")["status"] == 404
+
+    # 11. The Super Admin has no access to content at all.
+    with CompanySession(test_engine) as db:
+        manage.create_super_admin(db, "owner@stage8.example", "Olga Owner", PASSWORD)
+    owner.goto("/login")
+    sign_in(owner, "owner@stage8.example")
+    expect(owner.get_by_role("heading", name="Welcome")).to_be_visible()
+    for change in changes:
+        assert call(owner, *change)["status"] == 403, change
+    assert by_platform() == everything
+
+    # 12. The history and the audit log say who did what.
+    reviews = read(viewer, f"/contents/{content['id']}")["reviews"]
+    social_name, manager_name = "Test Social Media Manager", "Test Marketing Manager"
+    assert [(r["user_name"], r["action"]) for r in reviews] == [
+        (social_name, "submitted"),
+        (manager_name, "revision_requested"),
+        (social_name, "submitted"),
+        (social_name, "submitted"),
+        (manager_name, "approved"),
+        ("Asha Admin", "submitted"),
+        ("Asha Admin", "approved"),
+    ]
+    admin.goto("/audit-log")
+    for action, person, details in (
+        ("Sent content to review", social_name, "Diwali sweets, Facebook"),
+        ("Asked for changes to content", manager_name, "Diwali sweets, X"),
+        ("Approved content", manager_name, "Diwali sweets, LinkedIn"),
+        ("Rejected content", social_name, "Diwali sweets, Facebook"),
+    ):
+        row = admin.get_by_role("row", name=action).filter(has_text=details)
+        expect(row.filter(has_text=person).first).to_be_visible()
+    assert "cardamom" not in call(admin, "GET", "/audit-log")["text"]
     assert "Diwali" not in call(rival, "GET", "/audit-log")["text"]
 
 

@@ -144,11 +144,21 @@ export const PLATFORMS = {
 export const CONTENT_STATUS = {
   waiting: 'Waiting to be written',
   writing: 'Being written…',
-  draft: 'Draft',
   failed: 'Did not work',
+  draft: 'Draft',
+  in_review: 'In review',
+  revision_requested: 'Changes requested',
+  rejected: 'Rejected',
+  approved: 'Approved',
 }
 
-const CONTENT_COLOURS = { waiting: 'busy', writing: 'busy', failed: 'bad' }
+const CONTENT_COLOURS = {
+  waiting: 'busy',
+  writing: 'busy',
+  failed: 'bad',
+  rejected: 'bad',
+  approved: 'good',
+}
 export const contentColour = (status) => CONTENT_COLOURS[status] || 'neutral'
 
 export const TOPICS_PER_WEEK = { 2: '2 a week', 3: '3 a week', 5: '5 a week' }

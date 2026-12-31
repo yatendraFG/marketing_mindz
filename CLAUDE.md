@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 8, step 8A)
+Last updated: 2027-01-01 (Stage 8, step 8D)
 
 ## Product
 
@@ -38,7 +38,9 @@ Each stage still builds its backend and pages together, instead of the whole bac
 
 ## Working rules from the user
 
-- Work stage by stage. Explain a stage, then wait for explicit approval before starting it.
+- Work stage by stage and follow the plan. Since 2027-01-01 the user does not want to be asked for permission at every step:
+  go on by yourself, and report the decisions you made. Still ask before spending money, installing packages, deleting
+  something, pushing to GitHub, or using real accounts and keys.
 - Do not add, remove or skip features without approval. Ask when a requirement is unclear.
 - Do not delete existing files or folders without approval, and do not overwrite existing configuration.
 - Local Windows PC only: no cloud deployment and no paid services without approval.
@@ -113,7 +115,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 5 | Marketing strategy | 5 | Done |
 | 6 | Topic planner and topic approval | 6, 7 | Done |
 | 7 | Platform selection, content studio, media upload | 8, 10 | Done |
-| 8 | Content approval | 11 | In progress: 8A done |
+| 8 | Content approval | 11 | Done |
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Not started |
 | 10 | Analytics and main dashboard | 14, 15 | Not started |
 | 11 | Remaining settings, full security and workflow testing | 16 | Not started |
@@ -132,8 +134,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
   Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
-- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 7 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
-  test database. Never run pytest twice at the same time, because both runs would use the same database.
+- `backend/tests/test_browser.py`: page tests and the full Stage 1 to 8 workflows. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
+  test database. Never run pytest twice at the same time on the same database (see "Tests" below).
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
   When the PC sleeps during a run, the browser test of that moment fails; run it again.
 - `backend/app/models.py`: account, session, invitation, password reset, login attempt and audit log tables.
@@ -224,7 +226,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - Approving content is in `backend/app/contents.py` too: `submit()` sends a draft to review, and only without `problems`. Every
   decision goes through `decide()` (one or several: all or none; it needs the version of the content and of its topic).
   Another text or other files make it a draft again. Stage 9 must get its content from `approved_contents()`: an approval counts
-  for one version of the topic only. Table `content_reviews`: who decided what about which version; rows are only added.
+  for one version of the topic only. API: `POST /api/contents/<id>/submit` and `/api/contents/decision` (one, or several to
+  approve together). `ToReview` in `Review.jsx` is the list that topics and content share. Table `content_reviews`: who decided what about which version; rows are only added.
 - `backend/app/contents.py`: the rules for making content. `choose_platforms()` only adds platforms without content yet, edits go
   through `open_for_editing()`, and `ask_ai_to_write_again()` first saves the old text with the comment in `content_rewrites`.
   What the worker runs must never import this file. Tables: `contents` (one for each topic and platform), `content_rewrites`,
@@ -280,6 +283,14 @@ npm.cmd run dev
 # Tests and checks
 .\venv\Scripts\python.exe -m pytest backend
 cd frontend; npm.cmd run lint
+```
+
+Tests: the whole suite takes about 14 minutes. In Git Bash its two halves can run at the same time, each with its own database:
+
+```bash
+./venv/Scripts/python.exe -m pytest backend/tests/test_browser.py -q &
+TEST_DATABASE=marketmind_test_2 ./venv/Scripts/python.exe -m pytest backend -q --ignore=backend/tests/test_browser.py &
+wait
 ```
 
 ## Stage 1 rules (approved and built)
@@ -388,7 +399,7 @@ history; 5D React pages; 5E full workflow test.
 - P8: a platform can be taken away after a confirmation, with its text and history, but not while the AI is writing. The files of
   the topic stay (approved on 2027-01-01).
 
-## Stage 8 plan (approved)
+## Stage 8 rules (approved and built)
 
 8A tables, statuses and approval rules; 8B API; 8C pages; 8D full workflow test.
 

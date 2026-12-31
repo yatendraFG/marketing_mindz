@@ -1,4 +1,4 @@
-"""Chooses platforms for a topic, and shows and changes the content for each one.
+"""Chooses platforms for a topic, and shows, changes and approves the content.
 
 The worker writes it: see content_flow.py. What may follow what is decided in
 contents.py. The company filter on every query is added by the session.
@@ -18,16 +18,21 @@ from app.contents import (
     ask_ai_to_write_again,
     choose_media,
     choose_platforms,
+    decide,
     open_for_editing,
     remove_platform,
+    submit,
 )
 from app.models import (
     BrandGuidelines,
     Content,
     ContentMedia,
+    ContentReview,
     ContentRewrite,
+    ContentStatus,
     Media,
     Platform,
+    ReviewAction,
     Topic,
     User,
 )
@@ -40,14 +45,17 @@ from app.platforms import (
     text_problems,
 )
 from app.schemas import (
+    ContentDecision,
     ContentDetails,
     ContentInfo,
     ContentMediaChoice,
     ContentRewriteInfo,
     ContentRewriteRequest,
     ContentUpdate,
+    ContentVersion,
     PlatformChoice,
     PlatformInfo,
+    ReviewInfo,
 )
 from app.tenancy import CompanySession
 from app.topics_api import check_period
@@ -55,6 +63,7 @@ from app.topics_api import check_period
 router = APIRouter(tags=["contents"])
 CanView = Depends(require(Permission.VIEW_INTELLIGENCE))
 Editor = Annotated[Account, Depends(require(Permission.EDIT_CONTENT))]
+Reviewer = Annotated[Account, Depends(require(Permission.REVIEW_CONTENT))]
 
 
 def _infos(db: CompanySession, query: Select) -> list[ContentInfo]:
@@ -71,25 +80,45 @@ def _infos(db: CompanySession, query: Select) -> list[ContentInfo]:
         .order_by(Media.id)
     ):
         files.setdefault(content_id, []).append(media)
+    decisions: dict[int, ContentReview] = {}  # only the last one is kept
+    for review in db.scalars(
+        select(ContentReview)
+        .where(
+            ContentReview.content_id.in_(ids),
+            ContentReview.action != ReviewAction.SUBMITTED,
+        )
+        .order_by(ContentReview.id)
+    ):
+        decisions[review.content_id] = review
     return [
-        _info(content, topic, files.get(content.id, []), banned)
+        _info(
+            content, topic, files.get(content.id, []), banned, decisions.get(content.id)
+        )
         for content, topic in rows
     ]
 
 
 def _info(
-    content: Content, topic: Topic, files: list[Media], banned: list[str]
+    content: Content,
+    topic: Topic,
+    files: list[Media],
+    banned: list[str],
+    decision: ContentReview | None,
 ) -> ContentInfo:
     platform = content.platform
     has_text = content.status in WITH_TEXT
     problems = []
     if has_text:
         problems = text_problems(platform, content) + media_problems(platform, files)
+    asked = content.status is ContentStatus.REVISION_REQUESTED and decision
     return ContentInfo(
         **{name: getattr(content, name) for name in ContentInfo.COLUMNS},
         topic_title=topic.title,
         planned_on=topic.planned_on,
+        topic_version=topic.version,
         from_older_topic=content.topic_version != topic.version,
+        is_decided=decision is not None,
+        requested_changes=decision.comment if asked else None,
         length=RULES[platform].count(posted_text(platform, content)),
         media_ids=[media.id for media in files],
         problems=problems,
@@ -118,6 +147,12 @@ def _details(db: CompanySession, content_id: int) -> ContentDetails:
         .where(ContentRewrite.content_id == content_id)
         .order_by(ContentRewrite.id)
     )
+    reviews = db.execute(
+        select(ContentReview, User.full_name)
+        .join(User, User.id == ContentReview.user_id)
+        .where(ContentReview.content_id == content_id)
+        .order_by(ContentReview.id)
+    )
     return ContentDetails(
         **found[0].model_dump(),
         rewrites=[
@@ -126,6 +161,16 @@ def _details(db: CompanySession, content_id: int) -> ContentDetails:
                 user_name=name_of_user,
             )
             for rewrite, name_of_user in rewrites
+        ],
+        reviews=[
+            ReviewInfo(
+                action=review.action,
+                comment=review.comment,
+                version=review.content_version,
+                user_name=name_of_user,
+                created_at=review.created_at,
+            )
+            for review, name_of_user in reviews
         ],
     )
 
@@ -261,7 +306,9 @@ def rewrite_content(
     request: Request,
     db: Db,
 ):
-    """Lets the AI write it again. After a failure no comment is needed."""
+    """Lets the AI write it again. After a failure, or a request for changes, no
+    comment is needed.
+    """
     ask_ai_to_write_again(
         db, request, content_id, data.version, data.comment, account.user.id
     )
@@ -274,3 +321,34 @@ def remove_content(
 ) -> None:
     """Takes the platform away, with its text and history. The files stay."""
     remove_platform(db, request, content_id, version, account.user.id)
+
+
+# Approving
+
+
+@router.post("/contents/decision", response_model=list[ContentInfo])
+def decide_contents(data: ContentDecision, account: Reviewer, request: Request, db: Db):
+    """Approves content for one or several platforms, or rejects one, or asks for
+    changes to one."""
+    decided = decide(
+        db,
+        request,
+        {
+            content.id: (content.version, content.topic_version)
+            for content in data.contents
+        },
+        ReviewAction(data.action),
+        account.user.id,
+        data.comment,
+    )
+    ids = [content.id for content in decided]
+    return _infos(db, CONTENT_AND_TOPIC.where(Content.id.in_(ids)).order_by(Content.id))
+
+
+@router.post("/contents/{content_id}/submit", response_model=ContentDetails)
+def submit_content(
+    content_id: int, data: ContentVersion, account: Editor, request: Request, db: Db
+):
+    """Sends a draft to review. Not possible as long as it has "problems"."""
+    submit(db, request, content_id, data.version, account.user.id)
+    return _details(db, content_id)

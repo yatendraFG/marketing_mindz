@@ -27,7 +27,7 @@ export const canEditStrategies = canEditProfile
 export const canEditTopics = ({ role }) =>
   canEditProfile({ role }) || role === 'social_media_manager'
 
-// EDIT_CONTENT: platforms, content and files.
+// EDIT_CONTENT and REVIEW_CONTENT: platforms, content, files and approvals.
 export const canEditContent = canEditTopics
 
 // Is the worker still busy with this research, strategy, topic or content?

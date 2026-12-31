@@ -32,6 +32,7 @@ import {
   TOPICS_PER_WEEK,
 } from '../labels.js'
 import { ProfileNeeded } from '../Research.jsx'
+import { ToReview } from '../Review.jsx'
 import { TopicForm } from '../Topic.jsx'
 import { Badge, ErrorMessage, Field, Options, Page } from '../ui.jsx'
 
@@ -138,78 +139,6 @@ function Calendar({ days, topics, today }) {
         )
       })}
     </ol>
-  )
-}
-
-function ToReview({ topics, onChanged }) {
-  const [chosen, setChosen] = useState([]) // IDs
-  const { busy, error, run } = useAction()
-  const selected = topics.filter(({ id }) => chosen.includes(id))
-  const all = selected.length === topics.length
-
-  const approve = () =>
-    run(async () => {
-      const versions = selected.map(({ id, version }) => ({ id, version }))
-      try {
-        await api.post('/topics/decision', {
-          topics: versions,
-          action: 'approved',
-        })
-        setChosen([])
-      } finally {
-        onChanged() // also shows what somebody else has changed
-      }
-    })
-
-  if (topics.length === 0) return null
-  return (
-    <section aria-label="To review">
-      <h2>To review</h2>
-      <ErrorMessage>{error}</ErrorMessage>
-      <div className="row">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setChosen(all ? [] : topics.map(({ id }) => id))}
-        >
-          {all ? 'Choose none' : 'Choose all'}
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || selected.length === 0}
-          onClick={approve}
-        >
-          Approve chosen ({selected.length})
-        </button>
-      </div>
-      <ul className="list choices">
-        {topics.map((topic) => (
-          <li key={topic.id}>
-            <input
-              type="checkbox"
-              aria-label={`Choose ${topic.title}`}
-              checked={chosen.includes(topic.id)}
-              disabled={busy}
-              onChange={(event) =>
-                setChosen(
-                  event.target.checked
-                    ? [...chosen, topic.id]
-                    : chosen.filter((id) => id !== topic.id),
-                )
-              }
-            />
-            <div className="text">
-              <Link to={`/topics/${topic.id}`}>{topic.title}</Link>
-              <small className="muted">
-                {formatDate(topic.planned_on)}, {TOPIC_KINDS[topic.kind]}
-              </small>
-              <p>{topic.text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 
@@ -336,7 +265,24 @@ function Planner({ planning, canEdit, required }) {
           />
         </section>
       )}
-      {canEdit && <ToReview topics={inReview} onChanged={reload} />}
+      {canEdit && <ToReview
+          rows={inReview.map((topic) => ({
+            id: topic.id,
+            name: topic.title,
+            link: `/topics/${topic.id}`,
+            note: `${formatDate(topic.planned_on)}, ${TOPIC_KINDS[topic.kind]}`,
+            text: topic.text,
+          }))}
+          onApprove={(ids) =>
+            api.post('/topics/decision', {
+              topics: inReview
+                .filter(({ id }) => ids.includes(id))
+                .map(({ id, version }) => ({ id, version })),
+              action: 'approved',
+            })
+          }
+          onChanged={reload}
+        />}
     </>
   )
 }

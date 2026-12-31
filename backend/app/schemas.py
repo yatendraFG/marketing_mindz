@@ -726,6 +726,25 @@ class ContentRewriteRequest(ContentVersion):
     comment: Comment | None = None
 
 
+class ChosenContent(ContentVersion):
+    id: int
+    topic_version: int  # an approval is for this version of the topic only
+
+
+class ContentDecision(BaseModel):
+    contents: Annotated[list[ChosenContent], Field(min_length=1, max_length=100)]
+    action: Literal["approved", "rejected", "revision_requested"]
+    comment: Comment | None = None
+
+    @model_validator(mode="after")
+    def only_approve_together(self) -> Self:
+        if len({content.id for content in self.contents}) != len(self.contents):
+            raise ValueError("Content is in the list twice")
+        if len(self.contents) > 1 and self.action != "approved":
+            raise ValueError("Content can only be approved together")
+        return self
+
+
 class ContentMediaChoice(ContentVersion):
     media_ids: Annotated[list[int], Field(max_length=20)]
 
@@ -757,7 +776,12 @@ class ContentInfo(ContentTexts):
     is_sample: bool | None  # empty: there is no text yet
     created_at: datetime
     changed_at: datetime
-    from_older_topic: bool  # the topic was edited after this was written
+    topic_version: int  # as the topic is now
+    # The topic was edited after this was written or approved. An approval does
+    # not count then.
+    from_older_topic: bool
+    is_decided: bool  # it cannot be taken away any more
+    requested_changes: str | None  # as long as they are still open
     length: int  # as the platform counts it
     media_ids: list[int]
     problems: list[str]  # why it cannot be posted as it is
@@ -784,6 +808,7 @@ class ContentRewriteInfo(ContentTexts):
 
 class ContentDetails(ContentInfo):
     rewrites: list[ContentRewriteInfo]  # oldest first
+    reviews: list[ReviewInfo]  # oldest first
 
 
 class MediaInfo(BaseModel):

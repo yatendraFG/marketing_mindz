@@ -1,6 +1,7 @@
 """Shared test setup. Tests use their own database, never the real one."""
 
 import itertools
+import os
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,9 @@ from app.models import Company, Membership, User
 from app.security import hash_password
 from app.tenancy import CompanySession
 
-TEST_DATABASE = "marketmind_test"
+# Two runs at the same moment need two databases: see "Tests" in CLAUDE.md.
+TEST_DATABASE = os.environ.get("TEST_DATABASE", "marketmind_test")
+assert TEST_DATABASE in ("marketmind_test", "marketmind_test_2")  # they are wiped
 PASSWORD = "correct-horse-battery"
 PASSWORD_HASH = hash_password(PASSWORD)
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
