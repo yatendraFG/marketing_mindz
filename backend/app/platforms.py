@@ -170,7 +170,7 @@ def text_problems(platform: Platform, content: ContentText) -> list[str]:
     return problems
 
 
-def _is_letter(sign: str) -> bool:
+def is_letter(sign: str) -> bool:
     """Also the vowel signs of Hindi, which Python's \\w leaves out."""
     return unicodedata.category(sign)[0] in "LMN" if sign else False
 
@@ -184,7 +184,7 @@ def banned_words_in(
     for word in words:
         for match in re.finditer(re.escape(word.casefold()), text):
             before, after = text[: match.start()][-1:], text[match.end() :][:1]
-            if not _is_letter(before) and not _is_letter(after):
+            if not is_letter(before) and not is_letter(after):
                 problems.append(f"“{word}” is a banned word in the brand guidelines.")
                 break
     return problems

@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (the simple design with Create post complete)
+Last updated: 2027-01-01 (a topic becomes a ready post)
 
 ## Product
 
@@ -227,6 +227,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   platform, and their posts: all or nothing. It uses `add_approved()` in `topics.py` and `contents.py`, and `add_post()` in `publishing.py`, so
   the limits, accounts and the worker are the same. `/check` gives the previews and saves nothing. The source is a topic of the monthly plan
   (`topic`) or one of My topics (`saved_idea_id`). `POST /api/media` uploads a file before its post exists; unused ones are removed after a day.
+- `backend/app/drafts.py`: `POST /api/quick-posts/draft` makes a ready post (title, text, hashtags, shorter texts where needed, next free day)
+  from a topic, without AI and without saving. Stage 12: the real AI can give the same answer. `version` 1, 2, ... are other versions.
 - "My topics" is the table `saved_ideas`, with `/api/ideas/saved` in `ideas.py`. A used one gets its `topic_id` and leaves the list.
   `/api/ideas/knowledge` shows products and parts of documents as ideas, without AI.
 - `frontend/src/pages/CreatePost.jsx` (`/create`, with `?idea=`, `?topic=` and `?day=`). `Day.jsx`: everything of one day, shared by `/calendar`
@@ -489,8 +491,8 @@ The user asked on 2027-01-01 to go on without approval of every step, so these w
 
 Asked for by the user on 2027-01-01: choose for each day what to post, from topics of the AI, of competitors and of the manager.
 
-- F1: ideas come from the websites of competitors, never from scraping their social media. Only the idea is used: the text field starts
-  empty, and a person writes it. The topic names the page that it came from.
+- F1: ideas come from the websites of competitors, never from scraping their social media. Only the idea is used, never their text
+  (see G8). The topic names the page that it came from.
 - F2: researching a subject searches the own documents and the competitors' pages, for $0. The internet follows with the real AI.
 - F3: several topics can be planned for one day. People approve one and reject others; nothing is rejected by itself.
 - F4: everyone sees the ideas; Company Admin, Marketing Manager and Social Media Manager make topics from them.
@@ -505,6 +507,11 @@ Asked for by the user on 2027-01-01. They approved G1 and G2, and gave the flow 
 - G2: a post made on "Create post" needs no strategy or separate approval. Pressing the button is the approval, saved with the name.
   What the AI plans for a month keeps all three approvals. The AI never posts by itself.
 - G3: topics from documents and products are their real text, without AI and for $0. The real AI can write better ones later.
+- G8: choosing a topic opens a ready post. Its sentences are only the company's own, except for the closing line. A competitor's words are
+  never used, and then the person writes the title. Notes on the page say where the text comes from and what is missing.
+- G9: the title is the first line of a post, except on YouTube and Pinterest. Hashtags go below every text, also a platform's own text.
+- G10: a ready post suggests the next day without a post, at 10:00. The person chooses the platforms, and presses the button.
+- G11: each product gives several topics: an introduction, one for each of the first two audiences, and questions.
 - G4: one text goes to all chosen platforms, and each one can get its own text. Problems are shown before posting.
 - G5: the same text for the same platform within 10 minutes is refused, so that a double click posts once.
 - G6: the chart counts posts by state. Performance numbers still come only from real platforms.

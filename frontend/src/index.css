@@ -826,6 +826,13 @@ tbody tr {
   margin: 0;
 }
 
+.list .clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .list li:has(> .idea-form) {
   flex-wrap: wrap;
 }

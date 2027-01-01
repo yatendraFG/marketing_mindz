@@ -13,7 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 
-from app import contents, publishing, topics
+from app import contents, drafts, publishing, topics
 from app.approved import approved_contents
 from app.auth import Account, Db
 from app.ideas import lock_saved
@@ -39,7 +39,14 @@ from app.platforms import (
     text_problems,
 )
 from app.posts_api import POSTS, moment_of, post_infos
-from app.schemas import PlatformCheck, PostInfo, QuickPost, QuickPostDraft
+from app.schemas import (
+    DraftInfo,
+    DraftRequest,
+    PlatformCheck,
+    PostInfo,
+    QuickPost,
+    QuickPostDraft,
+)
 from app.tenancy import CompanySession
 
 router = APIRouter(prefix="/quick-posts", tags=["create post"])
@@ -49,12 +56,15 @@ REASON = "Made with “Create post”, outside the monthly plan."
 SECOND_CLICK = timedelta(minutes=10)
 
 
-def _texts(data: QuickPostDraft) -> dict[Platform, dict[str, str | None]]:
+def _texts(data: QuickPostDraft) -> dict[Platform, dict[str, str | list | None]]:
     """What each platform gets, always in the same order."""
+    with_title = "\n\n".join(filter(None, (data.title, data.text)))
     return {
         platform: {
-            RULES[platform].main: data.own_texts.get(platform) or data.text,
+            RULES[platform].main: data.own_texts.get(platform)
+            or (data.text if RULES[platform].title_limit else with_title),
             "title": data.title if RULES[platform].title_limit else None,
+            "hashtags": data.hashtags,
         }
         for platform in Platform
         if platform in data.platforms
@@ -78,6 +88,12 @@ def _files(db: CompanySession, data: QuickPostDraft, topic: Topic | None = None)
     return files
 
 
+@router.post("/draft", response_model=DraftInfo)
+def draft(data: DraftRequest, account: Publisher, db: Db):
+    """A ready post for a topic, to read and change. Saves nothing."""
+    return drafts.write(db, data)
+
+
 @router.post("/check", response_model=list[PlatformCheck])
 def check(data: QuickPostDraft, account: Publisher, db: Db):
     """How it looks on each platform, and why it cannot be posted. Saves nothing."""
@@ -89,7 +105,7 @@ def check(data: QuickPostDraft, account: Publisher, db: Db):
         text, rules = ContentText(), RULES[platform]
         for name in ("caption", "title", "description", "call_to_action"):
             setattr(text, name, values.get(name))
-        text.hashtags = []  # they are part of the text here
+        text.hashtags = values["hashtags"]
         posted = posted_text(platform, text)
         answer.append(
             PlatformCheck(

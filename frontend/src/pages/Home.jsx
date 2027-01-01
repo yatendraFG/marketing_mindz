@@ -162,14 +162,14 @@ function GettingStarted({ account, missing, dashboard }) {
       path: canConnectAccounts(account) && '/accounts',
     },
     {
-      name: 'Select topics',
-      text: 'From your documents, your products, or your own search.',
+      name: 'Choose a topic',
+      text: 'The title, text and hashtags are written for you.',
       isDone: hasPost,
       path: '/ideas',
     },
     {
       name: 'Create your first post',
-      text: 'Post it now, or choose a day and time.',
+      text: 'Post it now, or choose a day and time in the calendar.',
       isDone: hasPost,
       path: '/create',
     },

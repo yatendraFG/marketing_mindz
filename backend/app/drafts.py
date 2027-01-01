@@ -1,0 +1,268 @@
+"""A ready post for a topic: title, text, hashtags, and the next free day.
+
+No AI is asked, so it costs nothing. Every fact is a sentence that the company
+wrote itself: in its products, documents, website or profile. Only the closing
+line is ours. What competitors write is never used. A person reads the draft and
+may change all of it; nothing is saved or posted here.
+
+Stage 12: the real AI can write it instead, with the same answer.
+"""
+
+import logging
+import re
+from collections.abc import Iterable
+from datetime import date, timedelta
+from typing import NamedTuple
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+
+from app import embeddings, planning
+from app.knowledge import search
+from app.models import (
+    BrandGuidelines,
+    BusinessProfile,
+    Company,
+    Platform,
+    Post,
+    Product,
+    SavedIdea,
+    Topic,
+    utc_now,
+)
+from app.platforms import NAMES, RULES, is_letter
+from app.schemas import DraftInfo, DraftRequest
+from app.tenancy import CompanySession
+
+QUESTIONS = "Your questions about "  # how a topic of ideas.py begins
+MAX_TEXT = 400  # characters, before the closing line
+MAX_TITLE = 100  # as on YouTube and Pinterest
+MAX_HASHTAGS = 6
+MAX_HASHTAG = 30  # characters
+LOOK_AHEAD = 62  # days
+
+_SENTENCE = re.compile(r"(?<=[.!?।])\s+")
+_BULLET = re.compile(r"^[#*•\-\s]+")
+# Words that say nothing as a hashtag.
+_COMMON = frozenset(
+    "about after also answer before best discover does every from have here into just"
+    " know made make meet more most much need only other ours over product questions service some such"
+    " than that their them then there these they this those topic very want what when"
+    " where which will with your yours".split()
+)
+
+logger = logging.getLogger(__name__)
+
+
+class _Source(NamedTuple):
+    title: str
+    text: str
+    evidence: list[dict]
+    planned_on: date | None = None
+
+
+def _source(db: CompanySession, data: DraftRequest) -> _Source:
+    if data.title:
+        return _Source(data.title, "", [])
+    if data.topic_id:
+        if topic := db.get(Topic, data.topic_id):
+            return _Source(topic.title, topic.text, topic.evidence, topic.planned_on)
+    elif idea := db.scalar(
+        select(SavedIdea).where(
+            SavedIdea.id == data.saved_idea_id, SavedIdea.topic_id.is_(None)
+        )
+    ):
+        return _Source(idea.title, idea.text, idea.evidence)
+    raise HTTPException(
+        status.HTTP_404_NOT_FOUND, "This topic does not exist any more."
+    )
+
+
+def sentences_of(text: str, title: str = "") -> list[tuple[int, str]]:
+    """Each sentence with the number of its line. Unfinished ones are left out."""
+    found = []
+    for number, line in enumerate(text.splitlines()):
+        line = " ".join(_BULLET.sub("", line).split())
+        found += [(number, part) for part in _SENTENCE.split(line) if part]
+    found = [
+        (number, part)
+        for number, part in found
+        if part.casefold() != title.casefold() and any(map(is_letter, part))
+    ]
+    whole = [item for item in found if not item[1].endswith("…")]
+    return whole or found
+
+
+def _joined(sentences: Iterable[tuple[int, str]]) -> str:
+    """Sentences of one line stay together."""
+    text, last = "", None
+    for number, sentence in sentences:
+        if text:
+            text += " " if number == last else "\n"
+        text, last = text + sentence, number
+    return text
+
+
+def _cut(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - 1].rsplit(' ', 1)[0].rstrip(' ,;:')}…"
+
+
+def _parts(sentences: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    """Pieces of at most MAX_TEXT, so that another version can use the next one."""
+    parts: list[list[tuple[int, str]]] = []
+    for number, sentence in sentences:
+        item = (number, _cut(sentence, MAX_TEXT))
+        if parts and len(_joined([*parts[-1], item])) <= MAX_TEXT:
+            parts[-1].append(item)
+        else:
+            parts.append([item])
+    return parts
+
+
+def _hashtag(phrase: str) -> str | None:
+    """ "rye bread" becomes "RyeBread". Longer names are no use as a hashtag."""
+    words = "".join(sign if is_letter(sign) else " " for sign in phrase).split()
+    name = "".join(word[0].upper() + word[1:] for word in words)
+    if not 1 <= len(words) <= 3 or not 3 <= len(name) <= MAX_HASHTAG or name.isdigit():
+        return None
+    return name
+
+
+def hashtags_for(
+    title: str, products: list[str], about: list[str], without: list[str]
+) -> list[str]:
+    """Product names and the best words of the title, then what the company is."""
+    lower = title.casefold()
+    named = [name for name in products if name.casefold() in lower]
+    for name in named:
+        lower = lower.replace(name.casefold(), " ")
+    words = "".join(sign if is_letter(sign) else " " for sign in lower).split()
+    words = [word for word in words if len(word) > 3 and word not in _COMMON]
+    found: dict[str, str] = {}
+    for phrase in [*named, *words[:3], *about]:
+        name = _hashtag(phrase)
+        if name and not any(
+            word.casefold() in phrase.casefold() or word.casefold() in name.casefold()
+            for word in without
+        ):
+            found.setdefault(name.casefold(), name)
+    return list(found.values())[:MAX_HASHTAGS]
+
+
+def _shorter(
+    platform: Platform, title: str, sentences: list[tuple[int, str]], tags: str
+) -> str | None:
+    """As many whole sentences as fit on this platform. None: nothing fits."""
+    rules = RULES[platform]
+    title = "" if rules.title_limit else title
+
+    def fits(text: str) -> bool:
+        return rules.count(f"{text}\n\n{tags}".strip()) <= rules.limit
+
+    def whole(number: int) -> str:
+        return "\n\n".join(filter(None, (title, _joined(sentences[:number]))))
+
+    for number in range(len(sentences), -1, -1):
+        if (text := whole(number)) and fits(text):
+            return text
+    text = title or _joined(sentences[:1])
+    while text and not fits(text):
+        text = _cut(text, len(text) - 1) if " " in text else ""
+    return text or None
+
+
+def _next_free_day(db: CompanySession, wanted: date | None) -> date:
+    """The day of the plan, or the first one after today without a post."""
+    today = planning.company_today(db)
+    if wanted and wanted > today:
+        return wanted
+    zone = planning.company_zone(db)
+    moments = db.scalars(
+        select(Post.scheduled_at).where(Post.is_active, Post.scheduled_at > utc_now())
+    )
+    taken = {moment.astimezone(zone).date() for moment in moments}
+    days = (today + timedelta(days=number) for number in range(1, LOOK_AHEAD))
+    return next((day for day in days if day not in taken), today + timedelta(days=1))
+
+
+def _own_knowledge(db: CompanySession, title: str) -> tuple[str, str] | None:
+    """What the company's documents say about it, with the name of the document."""
+    try:
+        found = search(db, title, 1)
+    except embeddings.ModelUnavailable as error:
+        logger.warning("Search model unavailable: %s", error)
+        return None
+    return (found[0].text, found[0].document_name) if found else None
+
+
+def write(db: CompanySession, data: DraftRequest) -> DraftInfo:
+    title, text, evidence, planned_on = _source(db, data)
+    profile = db.scalar(select(BusinessProfile))
+    brand = db.scalar(select(BrandGuidelines))
+    company = db.scalar(select(Company.name).where(Company.id == db.company_id))
+    products = list(db.scalars(select(Product.name).order_by(Product.id)))
+    rivals = [item["label"] for item in evidence if item["kind"] == "competitor"]
+    notes = []
+    if rivals:
+        text = ""  # never their words
+        notes.append(
+            f"The idea comes from {', '.join(rivals)}. Write the title in your own"
+            " words. The text below is only from your own information."
+        )
+    if not text.strip():
+        if own := _own_knowledge(db, title):
+            text = own[0]
+            notes.append(f"The text comes from your document “{own[1]}”.")
+        elif profile and profile.about:
+            text = profile.about
+            notes.append(
+                "Your documents say nothing about this, so the text is from your"
+                " business profile. Add what is special about this topic."
+            )
+        else:
+            notes.append(
+                "Your company’s information says nothing about this. Write the text"
+                " yourself, or add a document about it."
+            )
+    sentences = sentences_of(text, title)
+    parts = _parts(sentences) or [[]]
+    chosen = parts[data.version % len(parts)]
+    closings = ["Send us a message to find out more.", "What do you think? Tell us in the comments."]
+    if profile and profile.website:
+        closings.insert(0, f"Find out more: {profile.website}")
+    if title.startswith(QUESTIONS):
+        closings = ["What would you like to know? Ask us in the comments."]
+    closing = closings[data.version % len(closings)]
+
+    place = (profile and profile.location or "").partition(",")[0]
+    kinds = [profile.category, profile.industry] if profile else []
+    hashtags = hashtags_for(
+        title,
+        products,
+        [*filter(None, kinds), place, company],
+        [*(brand.banned_words if brand else []), *rivals],
+    )
+    headline = "" if rivals else _cut(" ".join(title.split()), MAX_TITLE)
+    body = "\n\n".join(filter(None, (_joined(chosen), closing if chosen else "")))
+    tags = " ".join(f"#{name}" for name in hashtags)
+    own_texts = {}
+    for platform, rules in RULES.items():
+        start = "" if rules.title_limit else headline
+        whole = "\n\n".join(filter(None, (start, body, tags)))
+        if rules.count(whole) > rules.limit and (
+            short := _shorter(platform, headline, chosen, tags)
+        ):
+            own_texts[platform] = short
+    if own_texts:
+        names = ", ".join(NAMES[platform] for platform in own_texts)
+        notes.append(f"A shorter text was made for {names}.")
+    return DraftInfo(
+        title=headline,
+        text=body,
+        hashtags=hashtags,
+        own_texts=own_texts,
+        notes=notes,
+        day=_next_free_day(db, planned_on),
+    )

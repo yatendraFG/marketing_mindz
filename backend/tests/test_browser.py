@@ -1799,23 +1799,36 @@ def test_from_a_topic_to_the_results(
     # 2. Topics from the own knowledge and from a search are collected in one place.
     open_from_menu(admin, "Find topics")
     own = admin.get_by_role("list", name="Topics from your knowledge base")
-    own.get_by_role("button", name="Select").first.click()
-    expect(own.get_by_text("Selected")).to_be_visible()
+    own.get_by_role("button", name="for later").first.click()
+    expect(own.get_by_text("Saved", exact=True)).to_be_visible()
     admin.get_by_role("searchbox", name="Subject").fill("Diwali offers")
     admin.get_by_role("button", name="Research").click()
-    admin.get_by_role("button", name="Select “Diwali offers”").click()
+    admin.get_by_role("button", name="Save “Diwali offers” for later").click()
     mine = admin.get_by_role("region", name="My topics")
     expect(mine.get_by_role("listitem")).to_have_count(2)
 
-    # 3. One of them becomes a post for two platforms, with a picture.
-    diwali = mine.get_by_role("listitem", name="Diwali offers")
-    diwali.get_by_role("link", name="Create post").click()
-    say = admin.get_by_role("region", name="What do you want to say?")
-    expect(say).to_contain_text("Diwali offers")
-    button = admin.get_by_role("button", name="Post now")
+    # 3. One press opens a ready post: title, text, hashtags and the next free day.
+    admin.get_by_role("button", name="Create post about “Diwali offers”").click()
+    expect(admin).to_have_url(re.compile(r"/create\?idea=\d+"))
+    title = admin.get_by_role("textbox", name="Title")
+    expect(title).to_have_value("Diwali offers")
+    field = admin.get_by_label("Text", exact=True)
+    expect(field).not_to_have_value("")
+    first = field.input_value()
+    expect(admin.get_by_role("textbox", name="Hashtags")).to_have_value(
+        re.compile("#Diwali #Offers")
+    )
+    expect(admin.get_by_role("radio", name="On a day")).to_be_checked()
+    expect(admin.get_by_role("textbox", name="Day and time")).to_have_value(
+        re.compile("T10:00$")
+    )
+    admin.get_by_role("button", name="Another version").click()
+    expect(field).not_to_have_value(first)
+    # All of it can be changed. Here it goes to two platforms, with a picture.
+    button = admin.get_by_role("button", name="Schedule")
     expect(button).to_be_disabled()
     text = "Fresh sweets for Diwali. " + "Order early. " * 21
-    admin.get_by_label("Text", exact=True).fill(text)
+    field.fill(text)
     picture = {"name": "sweets.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff\xe0 picture"}
     admin.get_by_label("Add a picture").set_input_files(picture)
     expect(admin.get_by_role("button", name="Remove sweets.jpg")).to_be_visible()
@@ -1827,7 +1840,6 @@ def test_from_a_topic_to_the_results(
     x.get_by_role("button", name="Another text").click()
     x.get_by_label("Text for X").fill("Fresh sweets for Diwali")
     expect(button).to_be_enabled()
-    admin.get_by_role("radio", name="On a day").check()
     month = next_month_of(admin)
     admin.get_by_role("textbox", name="Day and time").fill(f"{month}T18:30")
     admin.get_by_role("button", name="Schedule").click()
@@ -1859,6 +1871,9 @@ def test_from_a_topic_to_the_results(
     expect(
         admin.get_by_role("list", name="My topics").get_by_role("listitem")
     ).to_have_count(1)
+    admin.get_by_role("textbox", name="Title").fill("Open today")
+    admin.get_by_role("button", name="Write the post for me").click()
+    expect(admin.get_by_label("Text", exact=True)).not_to_have_value("")
     admin.get_by_label("Text", exact=True).fill("We are open today")
     admin.get_by_role("checkbox", name="Facebook").check()
     admin.get_by_role("radio", name="Now").check()
@@ -1881,7 +1896,7 @@ def test_from_a_topic_to_the_results(
     viewer.goto("/ideas")
     region = viewer.get_by_role("region", name="My topics")
     expect(region.get_by_role("listitem")).to_have_count(1)
-    expect(viewer.get_by_role("button", name="Select")).to_have_count(0)
+    expect(viewer.get_by_role("button", name="Create post")).to_have_count(0)
 
 
 def approve_topic(page, **values):

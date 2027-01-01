@@ -3,8 +3,8 @@ is known about a subject that somebody types in. People collect what they like i
 one list, "My topics", and make posts from it: see quick_posts.py.
 
 Everything here is real text that the worker has read before. No AI is asked, so
-it costs nothing. Only the idea is used: a person writes the topic in their own
-words, and approves it.
+it costs nothing. drafts.py makes a ready post from a topic of "My topics", and a
+person reads and approves it. Of competitors, only the idea is used.
 """
 
 import logging
@@ -18,8 +18,10 @@ from sqlalchemy import func, select
 
 from app import embeddings
 from app.auth import Account, Db
+from app.drafts import QUESTIONS
 from app.knowledge import NOT_READY, search, search_competitors
 from app.models import (
+    Audience,
     Company,
     Competitor,
     CompetitorSection,
@@ -46,6 +48,8 @@ from app.website import ARTICLE
 
 MAX_EXCERPT = 300
 MAX_TITLE = 100
+MAX_TEXT = 1000  # of an idea from the own knowledge
+AUDIENCES_OF_ONE = 2  # how many topics for audiences each product gets
 MAX_IDEAS = 40
 MAX_SAVED = 200
 # From one document: how many ideas, from how many sections at the beginning.
@@ -140,17 +144,38 @@ def _title(text: str) -> str:
     return title if len(title) <= MAX_TITLE else f"{title[: MAX_TITLE - 1]}…"
 
 
-def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
-    """Products first. Then the documents take turns, with one idea for each page."""
-    ideas = [
-        KnowledgeIdea(
-            product_id=product.id,
-            title=product.name,
-            text=_short(product.description or ""),
-            source=f"Your {product.kind}s",
-        )
+def _lines(text: str) -> str:
+    """The text of an idea, with its lines but without empty ones."""
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    text = "\n".join(line for line in lines if line)
+    return text if len(text) <= MAX_TEXT else f"{text[: MAX_TEXT - 1]}…"
+
+
+def _product_ideas(db: CompanySession) -> list[list[KnowledgeIdea]]:
+    """Several topics for each product. They claim nothing that nobody wrote."""
+    audiences = db.scalars(
+        select(Audience.name).order_by(Audience.id).limit(AUDIENCES_OF_ONE)
+    ).all()
+    return [
+        [
+            KnowledgeIdea(
+                product_id=product.id,
+                title=title[:200],
+                text=_lines(product.description or ""),
+                source=f"Your {product.kind}s",
+            )
+            for title in (
+                f"Meet our {product.kind}: {product.name}",
+                *(f"{product.name} for {audience}" for audience in audiences),
+                f"{QUESTIONS}{product.name}",
+            )
+        ]
         for product in db.scalars(select(Product).order_by(Product.id).limit(MAX_IDEAS))
     ]
+
+
+def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
+    """Products and documents take turns, with one idea for each page."""
     rows = db.execute(
         select(
             DocumentSection.id,
@@ -182,11 +207,13 @@ def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
             of_one[key] = KnowledgeIdea(
                 document_section_id=section_id,
                 title=title,
-                text=_short(rest),
+                text=_lines(rest),
                 source=location if is_page else ", ".join(filter(None, (name, location))),
             )
-    turns = zip_longest(*(of_one.values() for of_one in found.values()))
-    return (ideas + [idea for turn in turns for idea in turn if idea])[:MAX_IDEAS]
+    turns = zip_longest(
+        *_product_ideas(db), *(of_one.values() for of_one in found.values())
+    )
+    return [idea for turn in turns for idea in turn if idea][:MAX_IDEAS]
 
 
 def evidence_of(db: CompanySession, data: IdeaSource) -> list[dict[str, str]]:
@@ -273,8 +300,9 @@ def save_idea(data: SavedIdeaAdd, account: Editor, db: Db):
     db.commit()
     db.execute(select(Company.id).where(Company.id == db.company_id).with_for_update())
     key = next((f"{name}:{value}" for name, value in data.chosen().items()), None)
-    same = SavedIdea.source_key == key if key else SavedIdea.title == data.title
-    if found := _saved(db, same):
+    # One source can give several topics, such as a product.
+    source = SavedIdea.source_key == key if key else SavedIdea.source_key.is_(None)
+    if found := _saved(db, source, SavedIdea.title == data.title):
         return found[0]
     waiting = select(func.count(SavedIdea.id)).where(SavedIdea.topic_id.is_(None))
     if db.scalar(waiting) >= MAX_SAVED:

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { formatDate, isDay } from '../dates.js'
 import { canEditTopics, useAccount, useAction, useLoad } from '../hooks.js'
@@ -15,11 +15,9 @@ import {
   SuccessMessage,
 } from '../ui.jsx'
 
-// The same name for a source as in the backend, to see what was selected already.
-const keyOf = (source) => {
-  const [entry] = Object.entries(source)
-  return entry ? entry.join(':') : null
-}
+// Says whether a topic was saved already: the same title from the same source.
+const keyOf = (sourceKey, title) => `${sourceKey ?? ''} ${title.trim().toLowerCase()}`
+const keyOfIdea = ({ source, title }) => keyOf(Object.entries(source)[0]?.join(':'), title)
 
 // The form for a topic from one idea. Only the source is sent along: the text
 // has to be written by the person.
@@ -47,27 +45,46 @@ function NewTopic({ idea, day, today, onCancel, onSaved }) {
   )
 }
 
-// Puts an idea into "My topics".
+// Opens a ready post about an idea, or keeps the idea in "My topics" for later.
 function Select({ name, idea, planner }) {
   const { busy, error, run } = useAction()
+  const navigate = useNavigate()
   const { selected, onSelected } = planner
-  if (selected.has(keyOf(idea.source) ?? idea.title)) return <Badge kind="good">Selected</Badge>
+  const { title, text, source } = idea
+  const save = () => api.post('/ideas/saved', { title, text, ...source })
   return (
     <span className="actions">
       <button
         type="button"
-        aria-label={`Select “${name}”`}
+        className="primary"
+        aria-label={`Create post about “${name}”`}
         disabled={busy}
         onClick={() =>
           run(async () => {
-            const { title, text, source } = idea
-            await api.post('/ideas/saved', { title, text, ...source })
-            onSelected()
+            const { id } = await save() // the same one again, when it was saved
+            navigate(`/create?idea=${id}`)
           })
         }
       >
-        Select
+        Create post
       </button>
+      {selected.has(keyOfIdea(idea)) ? (
+        <Badge kind="good">Saved</Badge>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Save “${name}” for later`}
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await save()
+              onSelected()
+            })
+          }
+        >
+          Save for later
+        </button>
+      )}
       <ErrorMessage>{error}</ErrorMessage>
     </span>
   )
@@ -311,7 +328,7 @@ function MyTopics({ ideas, canEdit, onChanged }) {
       <h2>My topics</h2>
       {ideas.length === 0 && (
         <p className="muted">
-          Nothing here yet. Select topics below, and give each one a day and time.
+          Nothing here yet. Topics that you save for later are collected here.
         </p>
       )}
       <ErrorMessage>{error}</ErrorMessage>
@@ -322,7 +339,7 @@ function MyTopics({ ideas, canEdit, onChanged }) {
               <strong>{idea.title}</strong>
               <small className="muted">
                 {idea.evidence.length > 0 ? evidenceText(idea.evidence) : 'Own topic'},{' '}
-                selected by {idea.added_by}
+                saved by {idea.added_by}
               </small>
             </div>
             {canEdit && (
@@ -353,8 +370,8 @@ function KnowledgeIdeas({ ideas, planner }) {
     <section aria-label="From your knowledge base">
       <h2>From your knowledge base</h2>
       <p className="muted">
-        Your own products, <Link to="/documents">documents</Link> and website, as
-        topics to write about.
+        Topics for posts, from your own products,{' '}
+        <Link to="/documents">documents</Link> and website.
       </p>
       {ideas.length === 0 && (
         <p>
@@ -379,7 +396,7 @@ function KnowledgeIdeas({ ideas, planner }) {
             >
               <strong>{title}</strong>
               <small className="muted">{source}</small>
-              {text && <p>{text}</p>}
+              {text && <p className="clamp">{text}</p>}
             </Idea>
           )
         })}
@@ -413,7 +430,7 @@ export default function Ideas() {
       setOpen(key)
     },
     canSelect: canEdit && !isForDay && Boolean(mine.data),
-    selected: new Set((mine.data || []).map(({ source_key, title }) => source_key ?? title)),
+    selected: new Set((mine.data || []).map((idea) => keyOf(idea.source_key, idea.title))),
     onSelected: mine.reload,
     canAdd: canEdit && isForDay && Boolean(planning.data?.strategy_id),
     day,
@@ -431,7 +448,7 @@ export default function Ideas() {
       <p className="muted">
         {isForDay
           ? 'Find something for this day of your monthly plan. It then waits for approval.'
-          : 'Select what you want to post about. It is collected in “My topics”.'}
+          : 'Choose a topic. Its title, text and hashtags are written for you, and you choose where and when it is posted.'}
       </p>
       <ErrorMessage>
         {planning.error || pages.error || knowledge.error || mine.error}

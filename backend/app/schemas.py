@@ -767,17 +767,20 @@ def _text(max_length: int):
     ]
 
 
+Hashtags = Annotated[
+    list[Annotated[str, StringConstraints(max_length=100)]],
+    Field(max_length=60),
+    AfterValidator(clean_hashtags),
+]
+
+
 class ContentTexts(BaseModel):
     """Longer than most platforms allow, so that nobody loses text on saving."""
 
     caption: _text(10_000) = None
     title: _text(500) = None
     description: _text(10_000) = None
-    hashtags: Annotated[
-        list[Annotated[str, StringConstraints(max_length=100)]],
-        Field(max_length=60),
-        AfterValidator(clean_hashtags),
-    ] = []
+    hashtags: Hashtags = []
     call_to_action: _text(500) = None
     image_prompt: _text(10_000) = None
     video_prompt: _text(10_000) = None
@@ -847,7 +850,9 @@ class QuickPostDraft(BaseModel):
     """One text for all chosen platforms. See quick_posts.py."""
 
     text: _text(10_000) = None
-    title: _text(500) = None  # only for platforms that have one
+    # On platforms without a title, it is the first line of the text.
+    title: _text(500) = None
+    hashtags: Hashtags = []  # for every platform, also below another text
     platforms: Annotated[list[Platform], Field(min_length=1, max_length=6)]
     # Another text for some of them, such as a shorter one for X.
     own_texts: dict[Platform, _text(10_000)] = {}
@@ -869,6 +874,31 @@ class QuickPost(QuickPostDraft):
         if self.topic is not None and self.saved_idea_id is not None:
             raise ValueError("Choose one source")
         return self
+
+
+class DraftRequest(BaseModel):
+    """Exactly one topic to write about. See drafts.py."""
+
+    topic_id: int | None = None  # of the monthly plan
+    saved_idea_id: int | None = None
+    title: Name | None = None  # typed in by the person
+    version: Annotated[int, Field(ge=0, le=1000)] = 0  # 1 is another one than 0
+
+    @model_validator(mode="after")
+    def one_topic(self) -> Self:
+        chosen = (self.topic_id, self.saved_idea_id, self.title)
+        if sum(value is not None for value in chosen) != 1:
+            raise ValueError("Choose one topic")
+        return self
+
+
+class DraftInfo(BaseModel):
+    title: str
+    text: str
+    hashtags: list[str]
+    own_texts: dict[Platform, str]  # shorter ones, where the text does not fit
+    notes: list[str]  # what the person should know before posting
+    day: date  # the next free one
 
 
 class PlatformCheck(BaseModel):

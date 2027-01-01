@@ -1,5 +1,5 @@
 // One page to write a post and to post or schedule it.
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api.js'
@@ -12,7 +12,14 @@ import {
   useUnsaved,
 } from '../hooks.js'
 import { PLATFORMS } from '../labels.js'
-import { Badge, ErrorMessage, Field, Page, SuccessMessage } from '../ui.jsx'
+import {
+  Badge,
+  ConfirmButton,
+  ErrorMessage,
+  Field,
+  Page,
+  SuccessMessage,
+} from '../ui.jsx'
 import Upload from '../Upload.jsx'
 
 const IDEAS_SHOWN = 62 // days, as many as the calendar gives at once
@@ -62,7 +69,7 @@ function IdeaList({ today, onChosen }) {
             <button
               type="button"
               aria-label={`Use ${idea.title}`}
-              onClick={() => onChosen({ ...idea, body: { saved_idea_id: idea.id } })}
+              onClick={() => onChosen(fromSaved(idea))}
             >
               Use
             </button>
@@ -95,6 +102,13 @@ function IdeaList({ today, onChosen }) {
 const fromTopic = (topic) => ({
   ...topic,
   body: { topic: { id: topic.id, version: topic.version } },
+  draft: { topic_id: topic.id },
+})
+
+const fromSaved = (idea) => ({
+  ...idea,
+  body: { saved_idea_id: idea.id },
+  draft: { saved_idea_id: idea.id },
 })
 
 function Files({ files, onChange }) {
@@ -265,31 +279,89 @@ function Result({ posts, wasNow, onAgain }) {
   )
 }
 
+// Asks for a ready post each time that `wanted` changes.
+function useDraft(wanted, onWritten) {
+  const [state, setState] = useState({ wanted: null, error: null })
+  const use = useEffectEvent(onWritten)
+  useEffect(() => {
+    if (!wanted) return
+    let current = true
+    api.post('/quick-posts/draft', wanted).then(
+      (draft) => {
+        if (!current) return
+        use(draft)
+        setState({ wanted, error: null })
+      },
+      (error) => current && setState({ wanted, error: error.message }),
+    )
+    return () => {
+      current = false
+    }
+  }, [wanted])
+  return { isWriting: wanted !== state.wanted, error: state.error }
+}
+
+const withSign = (names) => names.map((name) => `#${name}`).join(' ')
+const withoutSign = (text) => text.split(/[\s,#]+/).filter(Boolean)
+
 function Editor({ accounts, rules, today, day, startIdea, onDone }) {
   const { account } = useAccount()
   const connected = accounts.filter((row) => row.is_connected)
   const [idea, setIdea] = useState(startIdea)
   const [choosing, setChoosing] = useState(false)
   const [text, setText] = useState('')
-  const [title, setTitle] = useState(startIdea?.title.slice(0, 100) ?? '')
+  const [title, setTitle] = useState('')
+  const [hashtags, setHashtags] = useState('')
+  const [written, setWritten] = useState(null) // what the app wrote, to see changes
+  const [wanted, setWanted] = useState(
+    startIdea ? { ...startIdea.draft, version: 0 } : null,
+  )
   const [files, setFiles] = useState([])
   const [platforms, setPlatforms] = useState(
     connected.length === 1 ? [connected[0].platform] : [],
   )
   const [ownTexts, setOwnTexts] = useState({})
-  const [when, setWhen] = useState(day ? 'later' : 'now')
+  const [when, setWhen] = useState(day || startIdea ? 'later' : 'now')
+  const [at, setAt] = useState(`${day || addDays(today, 1)}T10:00`)
   const { busy, error, run } = useAction()
   const markUnsaved = useUnsaved()
+  const isChanged =
+    written === null
+      ? Boolean(text || title || hashtags)
+      : text !== written.text ||
+        title !== written.title ||
+        hashtags !== withSign(written.hashtags)
   useEffect(() => {
-    markUnsaved(Boolean(text))
-  }, [text, markUnsaved])
+    markUnsaved(isChanged)
+  }, [isChanged, markUnsaved])
+  const writing = useDraft(wanted, (found) => {
+    setTitle(found.title)
+    setText(found.text)
+    setHashtags(withSign(found.hashtags))
+    setOwnTexts(found.own_texts)
+    setWritten(found)
+    if (!day && wanted.version === 0) setAt(`${found.day}T10:00`)
+  })
+  // A shorter text that the app made belongs to the text that it wrote.
+  const change = (set) => (event) => {
+    set(event.target.value)
+    setOwnTexts((texts) =>
+      Object.fromEntries(
+        Object.entries(texts).filter(
+          ([platform, own]) => own !== written?.own_texts[platform],
+        ),
+      ),
+    )
+  }
+  const writeAgain = () => setWanted({ ...wanted, version: wanted.version + 1 })
 
   const needsTitle = rules.some(
     (rule) => rule.title_limit && platforms.includes(rule.platform),
   )
   const draft = {
     text,
-    title: needsTitle ? title : null,
+    title,
+    hashtags: withoutSign(hashtags),
     platforms,
     own_texts: Object.fromEntries(
       Object.entries(ownTexts).filter(([name]) => platforms.includes(name)),
@@ -300,17 +372,18 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
   const hasProblem = check.found.some(({ problems }) => problems.length > 0)
   const choose = (chosen) => {
     setIdea(chosen)
-    setTitle(chosen.title.slice(0, 100))
     setChoosing(false)
+    setWhen('later')
+    setWanted({ ...chosen.draft, version: 0 })
   }
 
   function submit(event) {
     event.preventDefault()
-    const at = when === 'later' ? new FormData(event.target).get('at') : null
+    const time = when === 'later' ? at : null
     run(async () => {
-      const posts = await api.post('/quick-posts', { ...draft, ...idea?.body, at })
+      const posts = await api.post('/quick-posts', { ...draft, ...idea?.body, at: time })
       markUnsaved(false)
-      onDone({ posts, wasNow: at === null })
+      onDone({ posts, wasNow: time === null })
     })
   }
 
@@ -321,7 +394,6 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
           <div className="notice">
             <strong>{idea.title}</strong>{' '}
             {idea.is_sample && <Badge kind="sample">Sample</Badge>}
-            {idea.text && <p className="text">{idea.text}</p>}
             <div className="row">
               <button type="button" onClick={() => setIdea(null)}>
                 Without this topic
@@ -344,14 +416,68 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
         )}
         {choosing && !idea && <IdeaList today={today} onChosen={choose} />}
         <Field
+          label="Title"
+          required={needsTitle}
+          maxLength={500}
+          value={title}
+          onChange={change(setTitle)}
+          hint="The first line of your post. YouTube and Pinterest show it as the title, with at most 100 characters."
+        />
+        {!idea && (
+          <p>
+            <button
+              type="button"
+              disabled={!title.trim() || Boolean(text.trim()) || writing.isWriting}
+              onClick={() => setWanted({ title: title.trim().slice(0, 200), version: 0 })}
+            >
+              Write the post for me
+            </button>
+          </p>
+        )}
+        {writing.isWriting && <p role="status">Writing your post…</p>}
+        <ErrorMessage>{writing.error}</ErrorMessage>
+        {written?.notes.map((note) => (
+          <p key={note} className="notice">
+            {note}
+          </p>
+        ))}
+        <Field
           label="Text"
           multiline
-          rows={6}
+          rows={8}
           maxLength={10000}
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          hint="In your own words. Hashtags can be part of the text."
+          onChange={change(setText)}
         />
+        <Field
+          label="Hashtags"
+          required={false}
+          maxLength={1000}
+          value={hashtags}
+          onChange={change(setHashtags)}
+          hint="They go below the text."
+        />
+        {written && (
+          <div className="row">
+            {isChanged ? (
+              <ConfirmButton
+                question="Your changes are lost. Go on?"
+                disabled={writing.isWriting}
+                onConfirm={writeAgain}
+              >
+                Another version
+              </ConfirmButton>
+            ) : (
+              <button type="button" disabled={writing.isWriting} onClick={writeAgain}>
+                Another version
+              </button>
+            )}
+            <small className="muted">
+              Put together from your own information, without AI. Read it before you
+              post.
+            </small>
+          </div>
+        )}
       </Step>
 
       <Step number={2} title="Picture or video">
@@ -391,15 +517,6 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
               </label>
             ))}
           </fieldset>
-        )}
-        {needsTitle && (
-          <Field
-            label="Title"
-            maxLength={500}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            hint="Only YouTube and Pinterest show it. At most 100 characters."
-          />
         )}
         <ErrorMessage>{check.error}</ErrorMessage>
         {platforms.length > 0 && !text.trim() && (
@@ -450,15 +567,16 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
             label="Day and time"
             name="at"
             type="datetime-local"
-            defaultValue={`${day || addDays(today, 1)}T10:00`}
-            hint={`In the time zone of your company: ${account.company.time_zone}`}
+            value={at}
+            onChange={(event) => setAt(event.target.value)}
+            hint={`In the time zone of your company: ${account.company.time_zone}. Look at the calendar to see your other posts.`}
           />
         )}
         <ErrorMessage>{error}</ErrorMessage>
         <div className="row">
           <button
             className="primary big"
-            disabled={busy || !check.isCurrent || Boolean(check.error) || hasProblem}
+            disabled={busy || writing.isWriting || !check.isCurrent || Boolean(check.error) || hasProblem}
           >
             {when === 'now' ? 'Post now' : 'Schedule'}
           </button>
@@ -484,7 +602,7 @@ function useStartIdea(parameters) {
   const saved = data.find(({ id }) => String(id) === savedId)
   return {
     isReady: true,
-    idea: saved ? { ...saved, body: { saved_idea_id: saved.id } } : null,
+    idea: saved ? fromSaved(saved) : null,
   }
 }
 

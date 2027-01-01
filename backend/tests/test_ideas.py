@@ -6,6 +6,7 @@ from sqlalchemy import delete, select, update
 import worker
 from app import embeddings, planning
 from app.models import (
+    Audience,
     Competitor,
     CompetitorSection,
     DocumentSection,
@@ -223,13 +224,18 @@ def test_ideas_from_products_and_documents(social, db, two_companies):
     long = " and much more about it" * 3
     add_document(db, company, [f"# How we bake\nSlowly{long}", "Too short"], [None] * 2)
     add_document(db, two_companies[1], [f"Secret\nplan{long}"], [None])
-    rye, bake = social.get("/api/ideas/knowledge").json()
-    assert (rye["title"], rye["text"], rye["source"]) == ("Rye", "Dark", "Your products")
+    db.add(Audience(company_id=company.id, name="Families"))
+    db.commit()
+    rye, bake, family, questions = social.get("/api/ideas/knowledge").json()
+    assert rye["title"] == "Meet our product: Rye"
+    assert (rye["text"], rye["source"]) == ("Dark", "Your products")
+    assert family["title"] == "Rye for Families"
+    assert questions["title"] == "Your questions about Rye"
     assert bake["title"] == "How we bake" and bake["text"].startswith("Slowly")
     assert "Handbook.pdf" in bake["source"]
     db.execute(update(DocumentSection).values(is_used=False))
     db.commit()
-    assert len(social.get("/api/ideas/knowledge").json()) == 1
+    assert len(social.get("/api/ideas/knowledge").json()) == 3
 
 
 def save(client, title="Rye bread", **source):
@@ -250,6 +256,10 @@ def test_collecting_topics(social, db, two_companies):
     assert first.json()["evidence"] == [{"kind": "profile", "label": "Rye"}]
     assert first.json()["source_key"] == f"product_id:{product.id}"
     assert save(social, **source).json() == first.json()  # a second click
+    # Another topic about the same product is not the same.
+    another = save(social, "Rye for families", **source).json()
+    assert another["id"] != first.json()["id"]
+    social.delete(f"/api/ideas/saved/{another['id']}")
     own = save(social, "My own subject").json()
     assert (own["evidence"], own["source_key"]) == ([], None)
     assert [idea["id"] for idea in saved(social)] == [own["id"], first.json()["id"]]

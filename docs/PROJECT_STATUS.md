@@ -71,8 +71,9 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 1. Register a company. Home shows the first steps.
 2. Add products in the business profile, or upload a document, so that topics appear.
 3. Under Accounts, connect a mock account for Facebook.
-4. Under Find topics, select some topics, or search for a subject. They are collected in My topics.
-5. Press Create post at one of them. Write the text, add a picture, choose Facebook, and choose a day and time.
+4. Under Find topics, press Create post at a topic, or search for a subject first. Save for later collects topics in My topics.
+5. The title, text and hashtags are filled in, from your own information and without AI. Read and change them, add a picture,
+   choose Facebook, and check the suggested day and time.
 6. Open Calendar and choose the day, to move, cancel or publish the post. The worker must be running.
 7. See the chart and the list of posts in Analytics.
 
@@ -99,7 +100,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 ## Known limitations
 
 - Everything that the AI writes is a sample, and all posts are mocks. Samples are not based on the content of your documents.
-- Topics from your documents are parts of their text, not finished posts. A person writes the post.
+- A ready post on Create post is put together from sentences of your own information, without AI. Its text is as good as that information, and in the same language.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
 - Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
 - There is no email service. Invitations and password links are copied and sent by hand.
