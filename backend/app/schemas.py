@@ -976,6 +976,7 @@ class DraftRequest(BaseModel):
     version: Annotated[int, Field(ge=0, le=1000)] = 0  # 1 is another one than 0
     # Titles of other posts about it, so that the AI finds another angle.
     already_written: Annotated[list[Name], Field(max_length=20)] = []
+    post_title: Name | None = None  # one of PostTitles, which the person selected
 
     @model_validator(mode="after")
     def one_topic(self) -> Self:
@@ -983,6 +984,14 @@ class DraftRequest(BaseModel):
         if sum(value is not None for value in chosen) != 1:
             raise ValueError("Choose one topic")
         return self
+
+
+class PostTitles(BaseModel):
+    """Titles of possible posts about one topic. Nothing is saved."""
+
+    titles: list[str]
+    is_by_ai: bool
+    note: str | None  # why there are fewer, or no AI
 
 
 class DraftInfo(BaseModel):

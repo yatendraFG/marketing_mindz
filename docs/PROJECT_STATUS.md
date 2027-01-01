@@ -83,6 +83,12 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 6. Open Calendar and choose the day, to move, cancel or publish the post. The worker must be running.
 7. See the chart and the list of posts in Analytics.
 
+## Try five titles for each topic
+
+1. Save some topics on Find topics, and open Create post. Each topic shows five titles. Without the AI there can be fewer.
+2. Tick the posts that you want, choose the platforms, and press Write selected posts. Titles without a tick are not written or posted.
+3. Read the posts. Reject or change some, and press Schedule.
+
 ## Try a whole week at once
 
 1. Connect an account under Accounts, and have some products, documents or your website, so that there are topics.

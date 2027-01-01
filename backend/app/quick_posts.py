@@ -44,6 +44,7 @@ from app.schemas import (
     DraftRequest,
     PlatformCheck,
     PostInfo,
+    PostTitles,
     QuickPost,
     QuickPostDraft,
 )
@@ -86,6 +87,12 @@ def _files(db: CompanySession, data: QuickPostDraft, topic: Topic | None = None)
             "One of the files is not there any more. Take it out, and upload it again.",
         )
     return files
+
+
+@router.post("/titles", response_model=PostTitles)
+def titles(data: DraftRequest, account: Publisher, db: Db):
+    """Five titles for a topic, of which the person selects some. Saves nothing."""
+    return drafts.titles(db, data)
 
 
 @router.post("/draft", response_model=DraftInfo)

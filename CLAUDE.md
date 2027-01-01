@@ -285,6 +285,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `/quick-posts/draft` for each one in turn, and sends each post that was selected to `POST /api/quick-posts`. So there is no new table, and the
   rules are those of Create post. What is not scheduled is lost when the page closes; its topics stay in My topics.
   `PostFiles.jsx` and `postDraft.js` have what it shares with Create post.
+- `frontend/src/PostMaker.jsx`: writes, shows and schedules ready posts. My week and Create post share it, each with its own first view (`Start`).
+  `PostTitles.jsx` is the one of Create post. `POST /api/quick-posts/titles` (`titles()` in `drafts.py`) gives the titles and saves nothing; the page
+  keeps them until it is loaded again. The five newest topics get them by themselves, others with a button, because the free AI is limited.
+  Without the AI, titles are the company's own sentences. `/create?own=1` opens the editor for one post.
 - `backend/app/ideas.py`: `/api/ideas/competitors` (pages of confirmed, real competitors as ideas) and `/api/ideas/search` (what documents
   and competitors say about a subject). No AI. `POST /api/topics` takes `competitor_url` or `document_section_id`; `evidence_of()` looks it
   up and saves it. Evidence of a competitor's page has a `url`. `knowledge.search_competitors()` searches their pages, apart from `search()`.
@@ -571,6 +575,9 @@ Asked for by the user on 2027-01-01. They approved G1 and G2, and gave the flow 
   2027-01-01). Without the AI there are only as many as the own text and up to
   five sections of the documents have parts (`is_repeat` in `drafts.py`), and the page says so. The topic
   stays in My topics until its last post on the page is scheduled (`keep_idea` in `quick_posts.py`).
+- G14: Create post first shows five titles for each of My topics (asked for by the user on 2027-01-01). Only posts with a ticked title
+  are written. They come back already selected, unless something must be looked at: a doubtful statement, a missing picture, or the AI
+  that stopped. The press on "Schedule" stays the approval. Topics of the monthly plan are not in this view, because one of them gives one post.
 - G2: a post made on "Create post" needs no strategy or separate approval. Pressing the button is the approval, saved with the name.
   What the AI plans for a month keeps all three approvals. The AI never posts by itself.
 - G3: topics from documents and products are their real text, without AI and for $0. The real AI can write better ones later.

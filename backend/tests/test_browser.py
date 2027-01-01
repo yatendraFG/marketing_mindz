@@ -3849,7 +3849,7 @@ def test_a_whole_week_at_once(new_page, test_engine, site_storage, monkeypatch):
     admin.goto("/week")
     admin.get_by_role("radio", name="3 posts").check()
     admin.get_by_role("button", name="Prepare 3 posts").click()
-    posts = admin.get_by_role("list", name="Posts of my week").locator("> li")
+    posts = admin.get_by_role("list", name="Ready posts").locator("> li")
     first, second, third = (
         admin.get_by_role("listitem", name=f"Post {n}", exact=True) for n in (1, 2, 3)
     )
@@ -3938,7 +3938,7 @@ def test_several_posts_about_one_topic(new_page, test_engine, site_storage, monk
     admin.get_by_label("A topic of your own").fill("")
     admin.get_by_role("radio", name="3 posts").check()
     admin.get_by_role("button", name="Prepare 3 posts").click()
-    posts = admin.get_by_role("list", name="Posts of my week").locator("> li")
+    posts = admin.get_by_role("list", name="Ready posts").locator("> li")
     expect(admin.get_by_text("fewer posts than you asked for")).to_be_visible()
     expect(posts).to_have_count(2)
     expect(posts.nth(0)).to_contain_text("It is dark and")
@@ -3955,6 +3955,63 @@ def test_several_posts_about_one_topic(new_page, test_engine, site_storage, monk
     assert titles == ["Left alone", "Our rye bread"]
     posts.nth(0).get_by_role("button", name="Reject").click()
     expect(posts).to_have_count(1)
+
+
+def test_five_titles_for_each_topic(new_page, test_engine, site_storage, monkeypatch):
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    admin = new_page()
+    register(admin, "Title Bakery", "admin@titles.example")
+    fill_in_profile(admin)
+    path = "/accounts/facebook/connect"
+    assert call(admin, "POST", path, {"name": "Title Page"})["status"] == 200
+    text = "Dark and soft. Baked at seven. Keeps for a week. Good with soup. Try it."
+    for values in ({"title": "Our cakes", "text": text}, {"title": "Our bread", "text": text}):
+        assert call(admin, "POST", "/ideas/saved", values)["status"] == 201
+
+    # 1. Each topic has five titles. Two are selected for one, none for the other.
+    open_from_menu(admin, "Create post")
+    topics = admin.get_by_role("list", name="My topics")
+    bread = topics.get_by_role("listitem", name="Our bread")
+    expect(bread.get_by_role("checkbox")).to_have_count(5)
+    cakes = topics.get_by_role("listitem", name="Our cakes")
+    expect(cakes.get_by_role("checkbox")).to_have_count(5)
+    write = admin.get_by_role("button", name=re.compile("^Write \\d+ selected"))
+    expect(write).to_be_disabled()
+    bread.get_by_role("checkbox", name="Dark and soft").check()
+    bread.get_by_role("checkbox", name="Good with soup").check()
+    expect(bread).to_contain_text("2 selected")
+    expect(cakes).to_contain_text("No post")
+    expect(write).to_have_text("Write 2 selected posts")
+    write.click()
+
+    # 2. The posts are selected already, and one of them is taken out again.
+    posts = admin.get_by_role("list", name="Ready posts").locator("> li")
+    expect(posts).to_have_count(2)
+    plan = admin.get_by_role("button", name=re.compile("^Schedule"))
+    expect(plan).to_have_text("Schedule 2 selected posts")
+    expect(posts.nth(0)).to_contain_text("Dark and soft")
+    expect(posts.nth(0)).to_contain_text("Baked at seven.")
+    posts.nth(1).get_by_role("button", name="Reject").click()
+    expect(plan).to_have_text("Schedule 1 selected post")
+    plan.click()
+    expect(admin.get_by_text("1 post is scheduled")).to_be_visible()
+    [made] = json.loads(call(admin, "GET", "/posts?group=upcoming")["text"])
+    assert made["topic_title"] == "Dark and soft"
+
+    # 3. The other topic is still there, and a new one gets titles as well.
+    expect(topics.get_by_role("listitem", name="Our bread")).to_have_count(0)
+    expect(cakes.get_by_role("checkbox")).to_have_count(5)
+    admin.get_by_label("Add a topic").fill("Diwali offers")
+    admin.get_by_role("button", name="Add", exact=True).click()
+    diwali = topics.get_by_role("listitem", name="Diwali offers")
+    expect(diwali.get_by_role("checkbox", name="Diwali offers")).to_be_visible()
+    admin.set_viewport_size({"width": 360, "height": 740})
+    assert admin.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    cakes.get_by_role("button", name="Remove topic").click()
+    cakes.get_by_role("button", name="Yes").click()
+    expect(cakes).to_have_count(0)
+    admin.get_by_role("link", name="Write a post yourself").click()
+    expect(admin.get_by_label("Text", exact=True)).to_be_visible()
 
 
 def test_every_page_fits_on_a_phone(new_page, work):

@@ -20,6 +20,8 @@ import {
   SuccessMessage,
 } from '../ui.jsx'
 import { Files, Media } from '../PostFiles.jsx'
+import PostMaker from '../PostMaker.jsx'
+import PostTitles from '../PostTitles.jsx'
 import { useCheck, withoutSign, withSign } from '../postDraft.js'
 
 const IDEAS_SHOWN = 62 // days, as many as the calendar gives at once
@@ -223,7 +225,7 @@ function useDraft(wanted, onWritten) {
   return { isWriting: wanted !== state.wanted, error: state.error }
 }
 
-function Editor({ accounts, rules, today, day, startIdea, onDone }) {
+function Editor({ accounts, rules, today, day, startIdea, hasTopics, onDone }) {
   const { account } = useAccount()
   const connected = accounts.filter((row) => row.is_connected)
   const [idea, setIdea] = useState(startIdea)
@@ -308,6 +310,16 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
 
   return (
     <form onSubmit={submit}>
+      <p>
+        {hasTopics ? (
+          <Link to="/create">Select from 5 titles for each of my topics</Link>
+        ) : (
+          <>
+            Collect topics on <Link to="/ideas">Find topics</Link>, and get 5 titles of
+            posts for each one here.
+          </>
+        )}
+      </p>
       <Step number={1} title="What do you want to say?">
         {idea ? (
           <div className="notice">
@@ -522,6 +534,7 @@ function useStartIdea(parameters) {
   const saved = data.find(({ id }) => String(id) === savedId)
   return {
     isReady: true,
+    hasTopics: data.length > 0,
     idea: saved ? fromSaved(saved) : null,
   }
 }
@@ -537,6 +550,7 @@ export default function CreatePost() {
   const today = planning.data?.today
   const wanted = parameters.get('day')
   const day = wanted && isDay(wanted) && wanted >= today ? wanted : null
+  const isForTitles = start.hasTopics && parameters.size === 0
 
   return (
     <Page title="Create post">
@@ -553,7 +567,13 @@ export default function CreatePost() {
         />
       ) : (
         start.isReady &&
-        loads.every((load) => load.data) && (
+        loads.every((load) => load.data) &&
+        (isForTitles ? (
+          <PostMaker
+            connected={accounts.data.filter((row) => row.is_connected)}
+            Start={PostTitles}
+          />
+        ) : (
           <Editor
             key={parameters.toString()}
             accounts={accounts.data}
@@ -561,12 +581,13 @@ export default function CreatePost() {
             today={today}
             day={day}
             startIdea={start.idea}
+            hasTopics={start.hasTopics ?? true}
             onDone={(answer) => {
               setResult(answer)
               window.scrollTo(0, 0)
             }}
           />
-        )
+        ))
       )}
     </Page>
   )

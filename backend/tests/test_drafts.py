@@ -206,3 +206,46 @@ def test_more_posts_come_from_the_documents(social, bakery, monkeypatch):
     assert second["text"].startswith("Rye needs time. More.")  # nothing twice
     assert "The text comes from your document “rye.txt”." in second["notes"]
     assert [p["is_repeat"] for p in (first, second, third)] == [False, False, True]
+
+
+def titles(client, **values):
+    return client.post(f"{URL}/titles", json=values)
+
+
+def test_titles_of_possible_posts(social, sign_in, two_companies, bakery):
+    text = "Dark and soft. Baked at 7 every day. Keeps for a week. Good with soup."
+    idea = save(social, "Our rye bread", text=f"{text} Ask for a slice. Try it.")
+    found = titles(social, saved_idea_id=idea).json()
+    assert found["titles"] == [
+        "Our rye bread",
+        "Dark and soft",
+        "Baked at 7 every day",
+        "Keeps for a week",
+        "Good with soup",
+    ]
+    assert (found["is_by_ai"], found["note"]) == (False, None)
+    more = titles(social, saved_idea_id=idea, already_written=found["titles"]).json()
+    assert more["titles"] == ["Ask for a slice", "Try it"] and "no more" in more["note"]
+    # The post has the chosen title, and goes on after that sentence.
+    chosen = {"saved_idea_id": idea, "post_title": "Keeps for a week"}
+    draft = write(social, **chosen).json()
+    assert draft["title"] == "Keeps for a week"
+    assert draft["text"].startswith("Good with soup. Ask for a slice. Try it.")
+    assert not draft["is_repeat"]
+    assert write(social, version=1, **chosen).json()["is_repeat"]
+    other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
+    assert titles(other, saved_idea_id=idea).status_code == 404
+
+
+def test_titles_never_have_a_competitor_or_banned_word(social, bakery, db):
+    add_competitor(db, bakery)
+    db.add(BrandGuidelines(company_id=bakery.id, banned_words=["cheap"]))
+    db.commit()
+    url = f"{SITE}/blog/diwali"
+    idea = save(social, "Diwali boxes by Delta", competitor_url=url)
+    assert titles(social, saved_idea_id=idea).json()["titles"] == []
+    idea = save(social, "Our bread", text="Cheap and good. Dark and soft.")
+    assert titles(social, saved_idea_id=idea).json()["titles"] == [
+        "Our bread",
+        "Dark and soft",
+    ]

@@ -1580,3 +1580,8 @@ details .history {
 .choose-topics span {
   overflow-wrap: anywhere;
 }
+
+.titles {
+  flex-direction: column;
+  align-items: stretch;
+}

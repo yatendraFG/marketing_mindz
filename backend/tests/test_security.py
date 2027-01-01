@@ -74,6 +74,7 @@ NOT_VIEWER = {
     "DELETE /ideas/saved/{idea_id}",
     "POST /quick-posts/check",
     "POST /quick-posts/draft",
+    "POST /quick-posts/titles",
     "PUT /contents/{content_id}",
     "PUT /contents/{content_id}/media",
     "DELETE /contents/{content_id}",

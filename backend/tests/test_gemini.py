@@ -11,7 +11,7 @@ from pydantic import SecretStr, ValidationError
 from app import ai, claims, gemini, research_flow, web_search
 from app.config import settings
 from app.content_tasks import TASKS as CONTENT_TASKS
-from app.drafts import quick_post
+from app.drafts import post_titles, quick_post
 from app.models import ResearchKind
 from app.research_tasks import (
     NO_CLAIMS,
@@ -136,7 +136,7 @@ def test_a_model_that_hangs(web):
 
 @pytest.mark.parametrize(
     "task",
-    [marketing_strategy, monthly_topics, topic_again, quick_post, *CONTENT_TASKS.values()],
+    [marketing_strategy, monthly_topics, topic_again, quick_post, post_titles, *CONTENT_TASKS.values()],
     ids=lambda task: task.name,
 )
 def test_what_is_written_for_the_company_claims_nothing(task):
@@ -166,6 +166,7 @@ def test_without_a_key(web, monkeypatch):
         monthly_topics,
         topic_again,
         quick_post,
+        post_titles,
         *CONTENT_TASKS.values(),
     ],
     ids=lambda task: task.name,
@@ -298,6 +299,18 @@ def test_the_ai_writes_a_ready_post(web, social, bakery):  # noqa: F811
     assert (draft["title"], draft["hashtags"]) == ("Fresh rye", ["Rye"])
     facts = json.loads(web.sent[0][1]["input"])
     assert facts["industry"] == "Food" and "Rye bread" in facts["products"]
+
+
+def test_the_ai_gives_titles_and_writes_the_chosen_one(web, social, bakery):  # noqa: F811
+    web.answers = [says({"titles": ["Why rye?", "why rye?", "At seven", "x" * 120]})]
+    found = social.post("/api/quick-posts/titles", json={"title": "Rye"}).json()
+    assert found == {"titles": ["Why rye?", "At seven"], "is_by_ai": True, "note": None}
+    web.answers = [says(POST), says({"unsupported": []})]
+    draft = write(social, title="Rye", post_title="Why rye?").json()
+    assert (draft["title"], draft["text"]) == ("Why rye?", POST["text"])
+    web.answers = [(401, {})]
+    found = social.post("/api/quick-posts/titles", json={"title": "Rye"}).json()
+    assert not found["is_by_ai"] and "Without AI" in found["note"]
 
 
 @pytest.mark.parametrize("answer", [(401, {}), says("{")])
