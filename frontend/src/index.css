@@ -1277,6 +1277,74 @@ details .history {
   font-size: 1.5rem;
 }
 
+/* Business reports */
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0 1.5rem;
+  margin-top: 1rem;
+}
+
+.columns {
+  position: relative;
+  display: flex;
+  height: 9rem;
+}
+
+/* The line of zero, which is not at the bottom when a value is below it. */
+.columns::after {
+  content: '';
+  position: absolute;
+  top: var(--zero);
+  width: 100%;
+  border-top: 1px solid var(--muted);
+}
+
+/* The whole height reacts to the pointer, not only the column itself. */
+.columns > span {
+  position: relative;
+  flex: 1 1 0;
+}
+
+.columns > span > span {
+  position: absolute;
+  left: 50%;
+  width: min(1.25rem, 100% - 2px);
+  transform: translateX(-50%);
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+
+.columns .below {
+  border-radius: 0 0 4px 4px;
+}
+
+.columns .open {
+  border: 2px solid var(--accent);
+  background: none;
+}
+
+.columns > span:hover {
+  background: var(--soft);
+}
+
+.chart > p {
+  margin: 0.5rem 0;
+}
+
+.chart .ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.number-column {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
 /* Status page */
 
 .status {

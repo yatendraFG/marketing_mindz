@@ -16,6 +16,7 @@ import Accounts from './pages/Accounts.jsx'
 import Analytics from './pages/Analytics.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import BrandGuidelines from './pages/BrandGuidelines.jsx'
+import Business from './pages/Business.jsx'
 import BusinessProfile from './pages/BusinessProfile.jsx'
 import Companies from './pages/Companies.jsx'
 import Competitor from './pages/Competitor.jsx'
@@ -143,6 +144,7 @@ const router = createBrowserRouter(
             <Route path="/documents" element={<Documents />} />
             <Route path="/documents/:id" element={<DocumentText />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/business" element={<Business />} />
             <Route path="/market" element={<MarketResearch />} />
             <Route path="/competitors" element={<Competitors />} />
             <Route path="/competitors/:id" element={<Competitor />} />

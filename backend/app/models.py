@@ -2,6 +2,7 @@
 
 import enum
 from datetime import UTC, date, datetime, time
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     MetaData,
+    Numeric,
     String,
     Text,
     TypeDecorator,
@@ -217,6 +219,33 @@ class Metric(enum.StrEnum):
     SHARES = "shares"
     SAVES = "saves"
     CLICKS = "clicks"  # on a link
+
+
+class How(enum.StrEnum):
+    """How the rows of a period become one number."""
+
+    TOTAL = "total"  # sales, orders
+    AVERAGE = "average"  # a price, a rating
+
+
+class Better(enum.StrEnum):
+    """Which direction is good news."""
+
+    MORE = "more"
+    LESS = "less"  # costs, complaints
+    NEITHER = "neither"
+
+
+class InsightKind(enum.StrEnum):
+    """The parts of a business report, in this order."""
+
+    CHANGE = "change"
+    OPPORTUNITY = "opportunity"
+    RISK = "risk"
+    COMPETITOR = "competitor"
+    EVENT = "event"
+    CUSTOMER = "customer"
+    RECOMMENDATION = "recommendation"
 
 
 class UtcDateTime(TypeDecorator):
@@ -979,3 +1008,69 @@ class PostMetric(CompanyOwned, Base):
     metric: Mapped[Metric] = mapped_column(_enum(Metric, "metric"))
     value: Mapped[int] = mapped_column(BigInteger)
     measured_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class BusinessMetric(CompanyOwned, Base):
+    """A number that the company keeps an eye on, such as sales."""
+
+    __tablename__ = "business_metrics"
+    __table_args__ = (UniqueConstraint("company_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    how: Mapped[How] = mapped_column(_enum(How, "how"))
+    better: Mapped[Better] = mapped_column(_enum(Better, "better"))
+
+
+class BusinessImport(CompanyOwned, Base):
+    """A table that somebody brought in. Only its numbers are kept, not the file."""
+
+    __tablename__ = "business_imports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    first_day: Mapped[date] = mapped_column()
+    last_day: Mapped[date] = mapped_column()
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class BusinessPoint(CompanyOwned, Base):
+    """The rows of one day and one group, such as a product, added up."""
+
+    __tablename__ = "business_points"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(
+        ForeignKey("business_imports.id", ondelete="CASCADE"), index=True
+    )
+    metric_id: Mapped[int] = mapped_column(
+        ForeignKey("business_metrics.id", ondelete="CASCADE"), index=True
+    )
+    day: Mapped[date] = mapped_column()
+    group_name: Mapped[str | None] = mapped_column(String(200))
+    total: Mapped[Decimal] = mapped_column(Numeric(24, 4))
+    cells: Mapped[int] = mapped_column()  # how many numbers were added up
+
+
+class BusinessReport(CompanyOwned, Base):
+    """What the AI says about a period, with the numbers as they were then."""
+
+    __tablename__ = "business_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    period: Mapped[ResearchPeriod] = mapped_column(_enum(ResearchPeriod, "period"))
+    status: Mapped[ResearchStatus] = mapped_column(
+        _enum(ResearchStatus, "status"), default=ResearchStatus.WAITING, index=True
+    )
+    # Why it did not work, in words for the user.
+    error: Mapped[str | None] = mapped_column(String(500))
+    summary: Mapped[str | None] = mapped_column(Text)
+    insights: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    numbers: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    gaps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    model: Mapped[str | None] = mapped_column(String(100))
+    is_sample: Mapped[bool | None] = mapped_column()
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

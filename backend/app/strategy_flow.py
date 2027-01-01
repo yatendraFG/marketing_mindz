@@ -15,7 +15,7 @@ from typing import Any, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, func, select
 
-from app import ai, research_flow, suggested
+from app import ai, business_numbers, planning, research_flow, suggested
 from app.config import settings
 from app.models import (
     BrandGuidelines,
@@ -23,6 +23,7 @@ from app.models import (
     Priority,
     ResearchFinding,
     ResearchKind,
+    ResearchPeriod,
     ResearchRun,
     ResearchStatus,
     ReviewAction,
@@ -149,6 +150,13 @@ def strategy_facts(
     """All that the AI may know, and what each ID stands for."""
     facts, sources = company_knowledge(db)
     facts["months"] = strategy.months
+    # Only here, and not for topics and posts: sales figures are not for customers.
+    metrics = business_numbers.numbers(
+        db, ResearchPeriod.MONTH, planning.company_today(db)
+    )
+    facts["business_numbers"] = business_numbers.for_ai(metrics, ResearchPeriod.MONTH)
+    for metric in facts["business_numbers"]:
+        sources[metric["id"]] = {"kind": "numbers", "label": metric["name"]}
     if strategy.based_on_id is not None:
         facts |= _previous(db, strategy.based_on_id)
     facts["sources"] = [{"id": key} | value for key, value in sources.items()]

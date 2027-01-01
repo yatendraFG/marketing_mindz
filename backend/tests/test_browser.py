@@ -24,7 +24,7 @@ from sqlalchemy import insert, select, text, update
 
 import manage
 import worker
-from app import content_flow, publisher, research_flow, strategy_flow, topic_flow
+from app import business_flow, content_flow, publisher, research_flow, strategy_flow, topic_flow
 from app.approved import approved_contents
 from app.config import settings
 from app.models import Base, Company, Metric, Post, PostMetric, utc_now
@@ -557,7 +557,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Find topics", "Create post", "Calendar", "Analytics"]
         pages += ["Accounts", "Business profile", "Brand guidelines", "Documents"]
-        pages += ["Search", "Market research", "Competitors", "Strategy"]
+        pages += ["Search", "Business reports", "Market research", "Competitors", "Strategy"]
         pages += ["Monthly plan", "Content", "Publishing"]
         if role == "viewer":
             pages.remove("Create post")
@@ -1108,6 +1108,9 @@ def work(test_engine, monkeypatch):
         worker, "run_strategy", lambda *ids: strategy_flow.answer(test_engine, *ids)
     )
     monkeypatch.setattr(
+        worker, "run_report", lambda *ids: business_flow.answer(test_engine, *ids)
+    )
+    monkeypatch.setattr(
         worker, "run_topics", lambda *args: topic_flow.answer(test_engine, *args)
     )
     monkeypatch.setattr(
@@ -1175,6 +1178,101 @@ def test_market_research(new_page, work):
     admin.goto("/audit-log")
     row = admin.get_by_role("row", name="Asked for market research").first
     expect(row).to_contain_text("Quarterly")
+
+
+def add_numbers(page, file):
+    """Three complete months until now, and a running one."""
+    now = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    months = [now.replace(day=1)]
+    while len(months) < 4:
+        months.append((months[-1] - timedelta(days=1)).replace(day=1))
+    values = zip(months, (70, 1250, 1000, 800), strict=True)
+    rows = [f"{month},Bread,{value},{value / 100}\n" for month, value in values]
+    table = "Month,Product,Sales,Average price\n" + "".join(rows)
+    page.goto("/business")
+    page.get_by_label("A table with numbers").set_input_files(
+        file | {"buffer": table.encode()}
+    )
+    page.get_by_role("button", name="Add these numbers").click()
+    expect(page.get_by_text("Added Average price, Sales.")).to_be_visible()
+
+
+def test_business_reports(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Report Bakery", "admin@report.example")
+    invite(admin, viewer, "viewer@report.example", "viewer")
+
+    # 1. Nothing is made up when there are no numbers.
+    open_from_menu(admin, "Business reports")
+    expect(admin.get_by_text("There are no numbers yet")).to_be_visible()
+    write = admin.get_by_role("button", name="Write a monthly report")
+    expect(write).to_be_disabled()
+    wrong = {"name": "a.csv", "mimeType": "", "buffer": b"Name,City\nAsha,Pune\n"}
+    chosen = admin.get_by_label("A table with numbers")
+    chosen.set_input_files(wrong)
+    expect(admin.get_by_role("alert")).to_contain_text("No column with dates")
+    admin.get_by_role("button", name="Choose another file").click()
+
+    # 2. The preview guesses what the columns mean, and a person decides.
+    table = b"Day,Cost\n01/02/2026,5\n02/02/2026,6\n"
+    chosen.set_input_files({"name": "b.csv", "mimeType": "", "buffer": table})
+    expect(admin.get_by_label("How are the dates written?")).to_have_value("true")
+    expect(admin.get_by_label("Good news")).to_have_value("less")
+    admin.get_by_role("checkbox").uncheck()
+    admin.get_by_role("button", name="Add these numbers").click()
+    expect(admin.get_by_role("alert")).to_contain_text("at least one number")
+    admin.get_by_role("button", name="Cancel").click()
+
+    # 3. Numbers, with a chart and a table.
+    add_numbers(admin, {"name": "sales.csv", "mimeType": ""})
+    sales = admin.get_by_role("region", name="Sales")
+    expect(sales.locator(".numbers strong")).to_have_text("1,250")
+    expect(sales).to_contain_text("Up 25%")
+    expect(sales).to_contain_text("Up 2 months in a row.")
+    expect(sales.locator(".chart")).to_contain_text("70 (not complete)")
+    sales.locator(".columns > span").first.hover()
+    expect(sales.locator(".chart > p").first).to_contain_text("800")
+    sales.get_by_text("Show as a table").click()
+    expect(sales.get_by_role("row")).to_have_count(5)
+    price = admin.get_by_role("region", name="Average price")
+    expect(price.locator(".numbers strong")).to_have_text("12.5")
+    with admin.expect_download() as file:
+        admin.get_by_role("link", name="Download as Excel").click()
+    assert file.value.suggested_filename.endswith(".xlsx")
+
+    # 4. Monthly numbers cannot tell about weeks, and the page says so.
+    admin.get_by_label("Period", exact=True).select_option("Weekly")
+    expect(sales).to_contain_text("so there is no view for each week")
+    expect(sales.locator(".columns")).to_have_count(0)
+    admin.get_by_label("Period", exact=True).select_option("Monthly")
+
+    # 5. The report, as a sample and as a Word file.
+    fill_in_profile(admin)
+    admin.reload()
+    write.click()
+    expect(admin.get_by_text("Waiting to start")).to_be_visible()
+    work()
+    report = admin.get_by_role("region", name="Report")
+    expect(report).to_contain_text("These texts are not real.")
+    # Without research, nothing is said about competitors and events.
+    expect(report.get_by_role("listitem")).to_have_count(5)
+    expect(report.get_by_text("Nothing found in the")).to_have_count(2)
+    expect(report).to_contain_text("Based on: Your numbers")
+    with admin.expect_download() as file:
+        admin.get_by_role("link", name="Download as Word").click()
+    assert file.value.suggested_filename.endswith(".docx")
+
+    # 6. A Viewer reads everything and changes nothing.
+    open_from_menu(viewer, "Business reports")
+    expect(viewer.get_by_role("region", name="Sales")).to_contain_text("Up 25%")
+    expect(viewer.get_by_role("region", name="Your tables")).to_contain_text("sales.csv")
+    expect(viewer.get_by_role("main").get_by_role("button")).to_have_count(0)
+
+    # 7. Removing the table removes its numbers.
+    tables = admin.get_by_role("region", name="Your tables")
+    tables.get_by_role("button", name="Remove").click()
+    tables.get_by_role("button", name="Yes").click()
+    expect(admin.get_by_text("There are no numbers yet")).to_be_visible()
 
 
 def test_real_findings_show_their_source(new_page):
@@ -3753,7 +3851,11 @@ def test_every_page_fits_on_a_phone(new_page, work):
     path = f"/contents/{content['id']}/post"
     assert call(page, "POST", path, body)["status"] == 201
 
+    add_numbers(page, {"name": "a_long_name" * 12 + ".csv", "mimeType": ""})
+    assert fits()
     for path in (
+        "/business",
+        "/business?period=week",
         "/ideas",
         f"/ideas?day={month}",
         f"/create?day={month}",

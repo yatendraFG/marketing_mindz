@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (step 2 of `docs/GAP_REPORT.md`: for whom, why, where and how; top five; language)
+Last updated: 2027-01-01 (step 3 of `docs/GAP_REPORT.md`: business numbers, charts, reports and downloads)
 
 ## Product
 
@@ -134,6 +134,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 11 | Remaining settings, full security and workflow testing | 16 | Done |
 | Ideas | Topics from competitors' pages, research a subject, choosing for each day | 4, 6, 7 | Done |
 | Plan V2, 1 and 2 | Free real AI with a check of its statements; audience, objective, platform, type, time, priority, top five, language | 3, 4, 5, 6, 10 | Done |
+| Plan V2, 3 | Business reports: numbers from CSV and XLSX, charts, a report of the AI, Word and Excel downloads | 14, 15 | Done |
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
 | 12 | Real AI, then Facebook and Instagram (first choice of the user), then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
@@ -205,6 +206,18 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   keeps the language of the company's own text.
 - `backend/app/ai.py`: the only place that talks to an AI, through `ask(task, facts)`. `AI_MODE=mock` gives samples; `anthropic` is
   refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
+- `backend/app/business.py`: `/api/business`, the company's own numbers. A table comes twice: `/preview`, and `/imports` with `ImportChoices` as JSON
+  in the address. The file is deleted before anything is saved. Tables: `business_metrics`, `business_imports`, `business_points` (one row for each
+  day, group and number) and `business_reports`. For the same number, a newer table replaces everything between its first and last day.
+  Points are saved with `bulk_insert_mappings`, which goes around `tenancy.py`, so the company is filled in there.
+- `backend/app/tables.py`: reads a CSV or XLSX file as a separate program like `extraction.py`. Rows without a day, days in the future and cells that
+  are not a number are left out and counted. When 3/4 can be April or March, a person is asked.
+- `backend/app/business_numbers.py`: the arithmetic, without AI. Only complete periods are compared, missing ones are not 0, and `notes` say in words
+  what cannot be said. `for_ai()` gives the numbers to reports and strategies, never to topics or posts: sales figures are not for customers.
+- `backend/app/business_flow.py` and `business_tasks.py`: the AI's report, as a separate program like `strategy_flow.py`. An insight is left out without a
+  fitting source (`NEEDED`), or when it has a number that is not in the facts; whole numbers up to 10 are allowed. It cannot see a right number
+  with a wrong meaning. `business_files.py`: the Word and Excel files; text in Excel is never a formula.
+- `frontend/src/pages/Business.jsx` (`/business`, behind "More") and `AddNumbers.jsx`: the numbers with charts, adding a table, and reports.
 - `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`
   and `research_findings`; `is_sample` on a run says that nothing in it is real.
 - `backend/app/research.py`: `/api/research/market` (start, and list of all runs), `/api/research/runs/<id>` (with findings) and
@@ -548,6 +561,18 @@ Asked for by the user on 2027-01-01. They approved G1 and G2, and gave the flow 
 - G5: the same text for the same platform within 10 minutes is refused, so that a double click posts once.
 - G6: the chart counts posts by state. Performance numbers still come only from real platforms.
 - G7: Company Admin, Marketing Manager and Social Media Manager create posts; Viewer only looks.
+
+## Business report rules (built)
+
+Step 3 of `docs/GAP_REPORT.md`, built on 2027-01-01 and reported to the user.
+
+- H1: the numbers and charts are calculated by the code. The AI only writes the text of a report, and samples are labelled.
+- H2: with too little history the page says so. Nothing is guessed: a trend needs three complete periods, and a comparison two.
+- H3: a change from 10% counts as important. It is shown as good or bad only as the person chose: more, less or neither is better.
+- H4: tables are CSV or XLSX, with a date in each row: 5 MB, 50,000 rows, 20 numbers and 100,000 saved values a company.
+- H5: Company Admin and Marketing Manager add numbers and ask for reports; everyone in the company sees and downloads them.
+- H6: removing a table removes its numbers. Older numbers that it replaced do not come back.
+- H7: with the free AI, the page warns that only test numbers may be used, because reports and strategies send them to Google.
 
 ## Before going live
 

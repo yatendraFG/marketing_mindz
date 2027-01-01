@@ -24,6 +24,7 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 | 12 Social media calendar | Works | |
 | 13 Publishing manager | Mock, with Create post as the short way | Real posting, Facebook and Instagram first |
 | 14 Analytics | The chart of post status works. There are no performance numbers yet | Reading numbers from real platforms |
+| 14 Business reports | Works: numbers from CSV and XLSX, charts, Word and Excel downloads. The text of a report uses the free AI, for test data | Numbers of social media |
 | 15 Main dashboard | Works | |
 | 16 Settings and administration | Works | |
 
@@ -95,6 +96,13 @@ These pages are behind "More" in the menu.
 8. Publish one now, and schedule another one. See both in Calendar and Publishing.
 9. See Home and Analytics. Invite somebody as Viewer, and check that they can only read.
 
+## Try a business report
+
+1. Open More, Business reports. Choose a CSV or XLSX file: the first row has the names of the columns, and every other row has a date.
+   For example `Date,Product,Sales` and below it `2026-11-01,Bread,1200`.
+2. Check what each column means, and press Add these numbers. See the charts for weeks, months and quarters.
+3. Press Write a monthly report. The worker must be running. Download the report as Word, and the numbers as Excel.
+
 ## Tests
 
 `CLAUDE.md` says how to run them. They cover sign-in, roles, company isolation, every module, the approvals, scheduling, publishing,
@@ -106,6 +114,9 @@ errors, and starting again after a crash. The page tests use the real pages in M
 - The suggested time of a topic is a guess of the AI, not measured. It can only be measured with real posts.
 - On the free plan, content for one platform took up to two minutes when Google was busy.
 - A second question to the AI compares topics and posts with your own information. In tests it found the made-up claims, but it can miss one. Strategies are not compared.
+- A business report is checked for numbers that the AI made up, but not for a right number in a wrong sentence. The charts are calculated by the code.
+- Numbers need a table with a date in each row. Tables with a column for every month cannot be read.
+- With the free AI, reports and strategies send the business numbers to Google: use test numbers only.
 - Research depends on what the search finds. The links are real pages, but a summary can still be wrong: open the link before using a fact.
 - A ready post on Create post is put together from sentences of your own information, without AI. Its text is as good as that information, and in the same language.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.

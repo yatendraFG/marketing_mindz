@@ -23,11 +23,14 @@ from pydantic import (
 from typing_extensions import TypedDict  # pydantic needs this one on Python 3.11
 
 from app.models import (
+    Better,
     CompanyStatus,
     ContentStatus,
     DocumentKind,
     DocumentStatus,
     FindingCategory,
+    How,
+    InsightKind,
     MediaKind,
     Metric,
     Platform,
@@ -1240,3 +1243,146 @@ class Connections(BaseModel):
     search_is_connected: bool  # of the internet
     social_is_mock: bool
     search_model: str
+
+
+Column = Annotated[int, Field(ge=0, lt=30)]
+
+
+class TableColumn(BaseModel):
+    position: int
+    name: str
+    kind: Literal["date", "number", "text"]
+    examples: list[str]
+    # Is 3/4 the 3rd of April? Empty: the table does not show it, so ask.
+    day_first: bool | None
+
+
+class TablePreview(BaseModel):
+    columns: list[TableColumn]
+    rows: int
+
+
+class MetricChoice(BaseModel):
+    column: Column
+    name: Name
+    how: How
+    better: Better
+
+
+class ImportChoices(BaseModel):
+    """What a person chose after the preview."""
+
+    date: Column
+    day_first: bool = True
+    group: Column | None = None
+    metrics: Annotated[list[MetricChoice], Field(min_length=1, max_length=10)]
+
+    @model_validator(mode="after")
+    def every_column_once(self) -> Self:
+        used = [self.date, *(metric.column for metric in self.metrics)]
+        if self.group is not None:
+            used.append(self.group)
+        if len(set(used)) < len(used):
+            raise ValueError("Use every column only once")
+        return self
+
+
+class ImportInfo(BaseModel):
+    id: int
+    file_name: str
+    first_day: date
+    last_day: date
+    metrics: list[str]  # empty: a newer table replaced all of its numbers
+    uploaded_by: str
+    created_at: datetime
+
+
+class ImportResult(ImportInfo):
+    notes: list[str]  # what was left out
+
+
+class PeriodValue(BaseModel):
+    start: date
+    name: str
+    value: float | None  # empty: no data, which is not 0
+    is_complete: bool
+
+
+class GroupChange(BaseModel):
+    name: str
+    current: float
+    previous: float
+    change: float
+    percent: float | None
+
+
+class MetricNumbers(BaseModel):
+    """See analyse() in business_numbers.py."""
+
+    id: int
+    name: str
+    how: How
+    better: Better
+    step: str
+    first_day: date
+    last_day: date
+    points: list[PeriodValue]
+    current: PeriodValue | None
+    previous: float | None
+    change: float | None
+    percent: float | None
+    last_year_percent: float | None
+    streak: int
+    is_important: bool
+    is_good: bool | None
+    groups: list[GroupChange]
+    notes: list[str]
+
+
+class BusinessNumbers(BaseModel):
+    period: ResearchPeriod
+    metrics: list[MetricNumbers]
+    # The free AI may read and keep what it gets, so only test numbers may go in.
+    is_free_ai: bool
+
+
+class BusinessReportRequest(BaseModel):
+    period: ResearchPeriod
+
+
+class Insight(BaseModel):
+    kind: InsightKind
+    title: str
+    text: str
+    action: str | None
+    evidence: list[Evidence]
+
+
+class BusinessReportInfo(BaseModel):
+    COLUMNS: ClassVar = (
+        "id",
+        "period",
+        "status",
+        "error",
+        "model",
+        "is_sample",
+        "created_at",
+        "finished_at",
+    )
+
+    id: int
+    period: ResearchPeriod
+    status: ResearchStatus
+    error: str | None
+    model: str | None
+    is_sample: bool | None
+    created_at: datetime
+    finished_at: datetime | None
+    requested_by: str
+
+
+class BusinessReportDetails(BusinessReportInfo):
+    summary: str | None
+    insights: list[Insight]
+    numbers: list[MetricNumbers]
+    gaps: list[str]

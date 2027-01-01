@@ -107,9 +107,29 @@ export const GAPS = {
   ...MISSING,
   competitor_website: "Text from the competitor's website",
   competitor_research: 'Research about competitors',
+  market_research: 'Market research',
+  business_numbers: 'Your own numbers',
 }
 
 export const PERIODS = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' }
+
+// The parts of a business report, in this order.
+export const INSIGHTS = {
+  change: 'Important changes',
+  opportunity: 'Opportunities',
+  risk: 'Risks',
+  competitor: 'Competitors',
+  event: 'Market events',
+  customer: 'Customers',
+  recommendation: 'Recommendations',
+}
+
+export const REPORT_STATUS = {
+  waiting: 'Waiting to start',
+  running: 'Writing the report…',
+  ready: 'Ready',
+  failed: 'Did not work',
+}
 
 export const RESEARCH_STATUS = {
   waiting: 'Waiting to start',
@@ -347,6 +367,7 @@ const EVIDENCE = {
   finding: 'Market research',
   competitor: 'Competitor',
   strategy: 'Strategy',
+  numbers: 'Your numbers',
 }
 const PROFILE_PARTS = {
   products: 'Products and services',
@@ -408,6 +429,9 @@ const ACTIONS = {
   competitor_suggestions_requested: 'Asked for competitor suggestions',
   competitor_research_requested: 'Asked for research about a competitor',
   market_research_requested: 'Asked for market research',
+  business_numbers_added: 'Added business numbers',
+  business_numbers_removed: 'Removed business numbers',
+  business_report_requested: 'Asked for a business report',
   finding_switched_off: 'Switched off a finding',
   finding_switched_on: 'Switched on a finding',
   strategy_requested: 'Asked for a strategy',

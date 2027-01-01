@@ -1,6 +1,6 @@
 """Background work, in its own program: reads the documents and websites that are
-waiting, does the research that was asked for, writes strategies, topics and
-content, and publishes the posts that are due.
+waiting, does the research that was asked for, writes business reports, strategies,
+topics and content, and publishes the posts that are due.
 
     .\\venv\\Scripts\\python.exe backend\\worker.py
 
@@ -26,6 +26,7 @@ from app import publisher, storage
 from app.database import engine
 from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import (
+    BusinessReport,
     Competitor,
     CompetitorSection,
     Content,
@@ -50,6 +51,7 @@ SECONDS_BETWEEN_CHECKS = 5
 SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
+SECONDS_PER_REPORT = 300
 SECONDS_PER_STRATEGY = 300
 SECONDS_PER_TOPICS = 360  # two answers, and each is checked
 SECONDS_PER_CONTENT = 360
@@ -102,6 +104,16 @@ def run_research(run_id: int, company_id: int) -> dict:
         SECONDS_PER_RESEARCH,
         too_slow="The research took too long. Please start it again.",
         crashed="The research stopped unexpectedly. Please start it again.",
+    )
+
+
+def run_report(report_id: int, company_id: int) -> dict:
+    """Runs business_flow.py, which saves the report itself."""
+    return _run(
+        ["app.business_flow", str(report_id), str(company_id)],
+        SECONDS_PER_REPORT,
+        too_slow="Writing the report took too long. Please start it again.",
+        crashed="Writing the report stopped unexpectedly. Please start it again.",
     )
 
 
@@ -158,6 +170,7 @@ def _run(command: list[str], seconds: float, too_slow: str, crashed: str) -> dic
 def _next(
     model: type[Document]
     | type[ResearchRun]
+    | type[BusinessReport]
     | type[Strategy]
     | type[TopicPlan]
     | type[Topic]
@@ -346,6 +359,33 @@ def do_research(run_id: int, company_id: int) -> None:
     logger.info("Research %s: %s", run_id, "failed" if error else "ready")
 
 
+def write_report(report_id: int, company_id: int) -> None:
+    """From here on, the session can only reach this company's data."""
+    with CompanySession(engine) as db:
+        db.enter_company(company_id)
+        report = db.get(BusinessReport, report_id)
+        if report is None:
+            return
+        report.status = ResearchStatus.RUNNING
+        db.commit()
+    error = run_report(report_id, company_id).get("error")
+    if error:
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            report = db.scalar(
+                select(BusinessReport)
+                .where(BusinessReport.id == report_id)
+                .with_for_update()
+            )
+            # It may have been saved just before the program stopped.
+            if report is not None and report.status is ResearchStatus.RUNNING:
+                report.status = ResearchStatus.FAILED
+                report.error = error
+                report.finished_at = utc_now()
+                db.commit()
+    logger.info("Business report %s: %s", report_id, "failed" if error else "ready")
+
+
 def write_strategy(strategy_id: int, company_id: int) -> None:
     """From here on, the session can only reach this company's data."""
     with CompanySession(engine) as db:
@@ -449,6 +489,7 @@ def _pick_up_leftovers() -> None:
         for model, busy in (
             (Document, DocumentStatus.READING),
             (ResearchRun, ResearchStatus.RUNNING),
+            (BusinessReport, ResearchStatus.RUNNING),
             (Strategy, StrategyStatus.WRITING),
             (TopicPlan, ResearchStatus.RUNNING),
             (Topic, TopicStatus.WRITING),
@@ -479,6 +520,8 @@ def do_waiting_work() -> None:
                 pause = SECONDS_WITHOUT_MODEL
             while found := _next(ResearchRun):
                 do_research(*found)
+            while found := _next(BusinessReport):
+                write_report(*found)
             while found := _next(Strategy):
                 write_strategy(*found)
             while found := _next(TopicPlan):

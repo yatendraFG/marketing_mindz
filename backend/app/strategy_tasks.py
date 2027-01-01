@@ -85,6 +85,8 @@ marketing_strategy = Task(
     + "; ".join(f"{section.value} ({what})" for section, what in _WHAT.items())
     + ". Use only the given facts, and never general advice that would fit any"
     " company. For every item, name the IDs of the sources that it is based on."
+    " business_numbers were calculated from the company's own tables: use them to choose"
+    " what matters most, and respect their limits."
     f" Never invent numbers or results.{suggested.RULES} Give a period: when to do"
     " it, such as \"Weeks 1 to 4\". In top_rank, number the five best opportunities of"
     " all items from 1 to 5, the best one first. Leave it empty for the others. If there is a previous strategy, improve it"

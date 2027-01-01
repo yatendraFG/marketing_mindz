@@ -308,7 +308,7 @@ def test_the_ai_programs_cannot_decide():
     names = ("platforms", "publisher", "social", "approved")
     programs += [APP / f"app/{name}.py" for name in names]
     programs += [*APP.glob("app/*_flow.py"), *APP.glob("app/*_tasks.py")]
-    assert len(programs) == 15
+    assert len(programs) == 17
     for name in programs:
         tree = ast.parse(name.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

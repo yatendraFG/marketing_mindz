@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CalendarDays,
   ChartColumn,
+  ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -62,6 +63,7 @@ const morePages = ({ company, role }) =>
         {
           title: 'Research',
           pages: [
+            ['/business', 'Business reports', ChartNoAxesCombined],
             ['/market', 'Market research', TrendingUp],
             ['/competitors', 'Competitors', Swords],
           ],
