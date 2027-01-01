@@ -59,6 +59,11 @@ function Select({ name, idea, planner }) {
   const { selected, onSelected } = planner
   const { title, text, source } = idea
   const save = () => api.post('/ideas/saved', { title, text, ...source })
+  const open = (page) => () =>
+    run(async () => {
+      const { id } = await save() // the same one again, when it was saved
+      navigate(`${page}?idea=${id}`)
+    })
   return (
     <span className="actions">
       <button
@@ -66,14 +71,17 @@ function Select({ name, idea, planner }) {
         className="primary"
         aria-label={`Create post about “${name}”`}
         disabled={busy}
-        onClick={() =>
-          run(async () => {
-            const { id } = await save() // the same one again, when it was saved
-            navigate(`/create?idea=${id}`)
-          })
-        }
+        onClick={open('/create')}
       >
         Create post
+      </button>
+      <button
+        type="button"
+        aria-label={`Several posts about “${name}”`}
+        disabled={busy}
+        onClick={open('/week')}
+      >
+        Several posts
       </button>
       {selected.has(keyOfIdea(idea)) ? (
         <Badge kind="good">Saved</Badge>
@@ -354,6 +362,9 @@ function MyTopics({ ideas, canEdit, onChanged }) {
               <span className="actions">
                 <Link className="button primary" to={`/create?idea=${idea.id}`}>
                   Create post
+                </Link>
+                <Link className="button" to={`/week?idea=${idea.id}`}>
+                  Several posts
                 </Link>
                 <ConfirmButton
                   question="Take it out?"

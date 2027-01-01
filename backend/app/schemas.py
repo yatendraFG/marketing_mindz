@@ -955,6 +955,10 @@ class QuickPost(QuickPostDraft):
     # Where the idea came from: at most one of these.
     topic: ChosenTopic | None = None  # of the monthly plan
     saved_idea_id: int | None = None
+    # "My week" can make several posts about one idea. Each is named after its own
+    # title, and the idea stays in "My topics" until the last one.
+    is_one_of_several: bool = False
+    keep_idea: bool = False
 
     @model_validator(mode="after")
     def one_source(self) -> Self:
@@ -970,6 +974,8 @@ class DraftRequest(BaseModel):
     saved_idea_id: int | None = None
     title: Name | None = None  # typed in by the person
     version: Annotated[int, Field(ge=0, le=1000)] = 0  # 1 is another one than 0
+    # Titles of other posts about it, so that the AI finds another angle.
+    already_written: Annotated[list[Name], Field(max_length=20)] = []
 
     @model_validator(mode="after")
     def one_topic(self) -> Self:
@@ -986,6 +992,7 @@ class DraftInfo(BaseModel):
     own_texts: dict[Platform, str]  # shorter ones, where the text does not fit
     notes: list[str]  # what the person should know before posting
     is_by_ai: bool
+    is_repeat: bool  # without AI: the same sentences as in an earlier version
     day: date  # the next free one
     time: str  # such as "10:00"
 

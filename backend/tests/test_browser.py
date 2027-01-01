@@ -3848,7 +3848,7 @@ def test_a_whole_week_at_once(new_page, test_engine, site_storage, monkeypatch):
     # 1. Three ready posts, each on its own day.
     admin.goto("/week")
     admin.get_by_role("radio", name="3 posts").check()
-    admin.get_by_role("button", name="Prepare my week").click()
+    admin.get_by_role("button", name="Prepare 3 posts").click()
     posts = admin.get_by_role("list", name="Posts of my week").locator("> li")
     first, second, third = (
         admin.get_by_role("listitem", name=f"Post {n}", exact=True) for n in (1, 2, 3)
@@ -3861,37 +3861,37 @@ def test_a_whole_week_at_once(new_page, test_engine, site_storage, monkeypatch):
     plan = admin.get_by_role("button", name=re.compile("^Schedule"))
     expect(plan).to_be_disabled()
 
-    # 2. Instagram needs a picture, so there is no OK without it.
+    # 2. Instagram needs a picture, so it cannot be selected without it.
     expect(first).to_contain_text("Instagram: A picture or video is missing.")
-    ok = first.get_by_role("button", name="OK", exact=True)
-    expect(ok).to_be_disabled()
+    select = first.get_by_role("button", name="Select", exact=True)
+    expect(select).to_be_disabled()
     first.get_by_role("button", name="Change or add a picture").click()
     picture = {"name": "a.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff\xe0 x"}
     first.get_by_label("Add a picture").set_input_files(picture)
     first.get_by_label("Title").fill("My own title")
-    expect(ok).to_be_enabled()
-    ok.click()
-    expect(first.get_by_role("status").first).to_contain_text("OK")
+    expect(select).to_be_enabled()
+    select.click()
+    expect(first.get_by_role("status").first).to_contain_text("Selected")
     expect(first).to_contain_text("My own title")
-    expect(plan).to_have_text("Schedule 1 post")
+    expect(plan).to_have_text("Schedule 1 selected post")
 
-    # 3. A change needs a new OK.
+    # 3. A changed post must be selected again.
     first.get_by_role("button", name="Change or add a picture").click()
     first.get_by_label("Title").fill("Another title")
     expect(plan).to_be_disabled()
-    ok.click()
+    select.click()
 
     # 4. Another topic for the second one, only for Facebook. The third is refused.
     second.get_by_role("button", name="Another topic").click()
     expect(second).to_contain_text("Our bread number 4.")
     second.get_by_role("button", name="Change or add a picture").click()
     second.get_by_role("checkbox", name="Instagram").uncheck()
-    second.get_by_role("button", name="OK", exact=True).click()
+    second.get_by_role("button", name="Select", exact=True).click()
     third.get_by_role("button", name="Reject").click()
     expect(posts).to_have_count(2)
 
     # 5. One button plans them all, and nothing else.
-    expect(plan).to_have_text("Schedule 2 posts")
+    expect(plan).to_have_text("Schedule 2 selected posts")
     plan.click()
     expect(admin.get_by_text("2 posts are scheduled")).to_be_visible()
     made = json.loads(call(admin, "GET", "/posts?group=upcoming")["text"])
@@ -3904,6 +3904,57 @@ def test_a_whole_week_at_once(new_page, test_engine, site_storage, monkeypatch):
     # Topics that were used or refused do not fill My topics. The others stay.
     left = json.loads(call(admin, "GET", "/ideas/saved")["text"])
     assert [idea["title"] for idea in left] == ["Collected 3", "Collected 2"]
+
+
+# Too long for one post, so that there are two.
+BREAD = f"It is dark and {'very ' * 50}soft.\nWe bake it {'slowly ' * 40}at seven."
+
+
+def test_several_posts_about_one_topic(new_page, test_engine, site_storage, monkeypatch):
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    admin = new_page()
+    register(admin, "Many Bakery", "admin@many.example")
+    fill_in_profile(admin)
+    path = "/accounts/facebook/connect"
+    assert call(admin, "POST", path, {"name": "Many Page"})["status"] == 200
+    idea = {"title": "Our rye bread", "text": BREAD}
+    for values in (idea, {"title": "Left alone", "text": "Another one."}):
+        assert call(admin, "POST", "/ideas/saved", values)["status"] == 201
+
+    # 1. Three are asked for, but the own text has only two different ones.
+    admin.goto("/ideas")
+    row = admin.get_by_role("region", name="My topics").get_by_role(
+        "listitem", name="Our rye bread"
+    )
+    row.get_by_role("link", name="Several posts").click()
+    expect(admin.get_by_role("checkbox", name="Our rye bread")).to_be_checked()
+    expect(admin.get_by_role("checkbox", name="Left alone")).not_to_be_checked()
+    admin.get_by_label("A topic of your own").fill("Typed topic")
+    admin.get_by_role("radio", name="5 posts").check()
+    expect(admin.get_by_role("button", name="Prepare 10 posts")).to_be_enabled()
+    admin.get_by_role("checkbox", name="Left alone").check()
+    expect(admin.get_by_text("At most 14 are possible")).to_be_visible()
+    admin.get_by_role("checkbox", name="Left alone").uncheck()
+    admin.get_by_label("A topic of your own").fill("")
+    admin.get_by_role("radio", name="3 posts").check()
+    admin.get_by_role("button", name="Prepare 3 posts").click()
+    posts = admin.get_by_role("list", name="Posts of my week").locator("> li")
+    expect(admin.get_by_text("fewer posts than you asked for")).to_be_visible()
+    expect(posts).to_have_count(2)
+    expect(posts.nth(0)).to_contain_text("It is dark and")
+    expect(posts.nth(1)).to_contain_text("We bake it slowly")
+
+    # 2. Only the selected one is scheduled, and the topic stays for the other one.
+    plan = admin.get_by_role("button", name=re.compile("^Schedule"))
+    posts.nth(1).get_by_role("button", name="Select", exact=True).click()
+    expect(plan).to_have_text("Schedule 1 selected post")
+    plan.click()
+    expect(admin.get_by_text("1 post is scheduled")).to_be_visible()
+    assert len(json.loads(call(admin, "GET", "/posts?group=upcoming")["text"])) == 1
+    titles = [i["title"] for i in json.loads(call(admin, "GET", "/ideas/saved")["text"])]
+    assert titles == ["Left alone", "Our rye bread"]
+    posts.nth(0).get_by_role("button", name="Reject").click()
+    expect(posts).to_have_count(1)
 
 
 def test_every_page_fits_on_a_phone(new_page, work):

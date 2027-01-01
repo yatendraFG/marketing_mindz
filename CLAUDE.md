@@ -138,7 +138,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Plan V2, 3 | Business reports: numbers from CSV and XLSX, charts, a report of the AI, Word and Excel downloads | 14, 15 | Done |
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
 | Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Built; the first real post is still to be tried |
-| My week | Ready posts for a whole week, each with an OK, scheduled together | 6, 10 to 13 | Done |
+| My week | Ready posts for a week, also several about the same topic; the selected ones are scheduled together | 6, 10 to 13 | Done |
 | 12 | Paid AI, an own Meta app, then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
@@ -281,8 +281,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `/api/ideas/knowledge` shows products and parts of documents as ideas, without AI.
 - `frontend/src/pages/CreatePost.jsx` (`/create`, with `?idea=`, `?topic=` and `?day=`). `Day.jsx`: everything of one day, shared by `/calendar`
   and `/topics` (named "Monthly plan"). `/ideas` is named "Find topics"; with `?day=` it adds topics to the monthly plan instead.
-- `frontend/src/pages/MyWeek.jsx` (`/week`): asks `GET /api/ideas/week` (`suggest_week()` in `ideas.py`) for topics and free days, then
-  `/quick-posts/draft` for each one in turn, and sends each post with an OK to `POST /api/quick-posts`. So there is no new table, and the
+- `frontend/src/pages/MyWeek.jsx` (`/week`): asks `GET /api/ideas/week` (`suggest_week()` in `ideas.py`) for free days and topics (or the person chooses them: `?idea=`), then
+  `/quick-posts/draft` for each one in turn, and sends each post that was selected to `POST /api/quick-posts`. So there is no new table, and the
   rules are those of Create post. What is not scheduled is lost when the page closes; its topics stay in My topics.
   `PostFiles.jsx` and `postDraft.js` have what it shares with Create post.
 - `backend/app/ideas.py`: `/api/ideas/competitors` (pages of confirmed, real competitors as ideas) and `/api/ideas/search` (what documents
@@ -564,8 +564,13 @@ Asked for by the user on 2027-01-01: choose for each day what to post, from topi
 Asked for by the user on 2027-01-01. They approved G1 and G2, and gave the flow under "Product".
 
 - G1: the menu has Home, Find topics, Create post, Calendar, Analytics and Accounts. Everything else is behind "More"; nothing was removed.
-- G12: My week is the seventh everyday page (the user chose it on 2027-01-01). 3, 5 or 7 posts, on free days spread over the next seven.
-  Each post needs its own OK, a change takes the OK away, and one button schedules only those with an OK. That press is the approval.
+- G12: My week is the seventh everyday page (the user chose it on 2027-01-01). 3, 5 or 7 posts about different topics, on free days
+  spread over the next seven. Each post must be selected, a change takes that away, and one button schedules only the selected ones.
+  That press is the approval.
+- G13: the person can also choose the topics, with 1, 2, 3 or 5 different posts about each, at most 14 at once (asked for by the user on
+  2027-01-01). Without the AI there are only as many as the own text and up to
+  five sections of the documents have parts (`is_repeat` in `drafts.py`), and the page says so. The topic
+  stays in My topics until its last post on the page is scheduled (`keep_idea` in `quick_posts.py`).
 - G2: a post made on "Create post" needs no strategy or separate approval. Pressing the button is the approval, saved with the name.
   What the AI plans for a month keeps all three approvals. The AI never posts by itself.
 - G3: topics from documents and products are their real text, without AI and for $0. The real AI can write better ones later.

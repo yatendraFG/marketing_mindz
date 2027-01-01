@@ -398,6 +398,6 @@ def test_days_with_a_post_are_left_out(social, monkeypatch):
 
 def test_who_sees_the_week(social, sign_in, two_companies):
     save(social, "Only ours")
-    assert week(social, 4).status_code == 422
+    assert week(social, 0).status_code == week(social, 15).status_code == 422
     other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
     assert week(other).json()["topics"] == []

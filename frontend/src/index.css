@@ -1560,3 +1560,23 @@ details .history {
 .post-text p {
   white-space: pre-line;
 }
+
+/* Three buttons are too wide for a phone. */
+.list .actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.list .actions > * + * {
+  margin-left: 0;
+}
+
+.choose-topics {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.choose-topics span {
+  overflow-wrap: anywhere;
+}

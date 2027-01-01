@@ -157,14 +157,16 @@ def _topic(db: CompanySession, data: QuickPost, day, user_id: int) -> Topic:
         added_by_id=user_id,
         planned_on=day,
         kind=TopicKind.BUSINESS,
-        title=idea.title if idea else _short(first_line),
+        title=idea.title
+        if idea and not data.is_one_of_several
+        else _short(first_line),
         text=data.text,
         reasoning=REASON,
         evidence=idea.evidence if idea else [],
         is_sample=False,
     )
     topics.add_approved(db, topic, user_id)
-    if idea:
+    if idea and not data.keep_idea:
         idea.topic_id = topic.id  # takes it out of "My topics"
     return topic
 

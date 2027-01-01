@@ -10,11 +10,10 @@ person reads and approves it. Of competitors, only the idea is used.
 import logging
 import re
 from itertools import zip_longest
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BeforeValidator
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 
 from app import embeddings
@@ -60,6 +59,7 @@ MAX_TEXT = 1000  # of an idea from the own knowledge
 AUDIENCES_OF_ONE = 2  # how many topics for audiences each product gets
 MAX_IDEAS = 40
 MAX_SAVED = 200
+MAX_POSTS = 14  # of "My week" at once, because the free AI is slow
 SPARE_TOPICS = 15  # of "My week", to choose another one
 # From one document: how many ideas, from how many sections at the beginning.
 IDEAS_OF_ONE, SECTIONS_OF_ONE = 6, 60
@@ -377,12 +377,8 @@ def list_website_ideas(db: Db):
     return website_ideas(db)
 
 
-# A web address contains text, so the number is made from it first.
-PostsAWeek = Annotated[Literal[3, 5, 7], BeforeValidator(int)]
-
-
 @router.get("/week", response_model=WeekSuggestion, dependencies=[CanView])
-def suggest_week(db: Db, count: PostsAWeek = 5):
+def suggest_week(db: Db, count: Annotated[int, Query(ge=1, le=MAX_POSTS)] = 5):
     """Topics and free days for "My week". Changes nothing, and asks no AI.
 
     What people collected comes first, the oldest before the others. Then the own

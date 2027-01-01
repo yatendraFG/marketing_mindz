@@ -86,9 +86,12 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 ## Try a whole week at once
 
 1. Connect an account under Accounts, and have some products, documents or your website, so that there are topics.
-2. Open My week, choose 3, 5 or 7 posts and the platforms, and press Prepare my week. With the free AI, this can take a few minutes.
-3. Read each post. Press OK, change it, ask for another topic, or reject it. Instagram needs a picture first.
-4. Press Schedule. Only the posts with your OK go into the calendar.
+2. Open My week, choose 3, 5 or 7 posts and the platforms, and press Prepare. With the free AI, this can take a few minutes.
+3. Read each post. Select it, change it, ask for another version or topic, or reject it. Instagram needs a picture first.
+4. Press Schedule. Only the selected posts go into the calendar.
+
+For several posts about one topic, press "Several posts" beside it on Find topics, or choose "Topics that I choose" on My week. Then say
+how many posts you want about each topic. Without the AI there may be fewer, because only your own sentences are used.
 
 ## Try the whole workflow with the AI's plan
 

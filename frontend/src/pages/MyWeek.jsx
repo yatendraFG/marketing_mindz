@@ -1,6 +1,7 @@
-// Ready posts for a whole week. A person says OK to each one, and then plans them all.
+// Ready posts for a week: about different topics, or several about the same one.
+// A person selects or rejects each one, and then schedules the selected ones.
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { formatLocalTime } from '../dates.js'
 import {
@@ -16,6 +17,8 @@ import { Files, Media } from '../PostFiles.jsx'
 import { Badge, ErrorMessage, Field, Page, SuccessMessage } from '../ui.jsx'
 
 const COUNTS = [3, 5, 7]
+const FOR_EACH = [1, 2, 3, 5] // posts about one topic
+const MAX_POSTS = 14 // as in ideas.py
 
 function Platforms({ legend, accounts, chosen, onChange }) {
   return (
@@ -54,20 +57,23 @@ const toDraft = (post) => ({
   media_ids: post.files.map(({ id }) => id),
 })
 
+const NO_OTHER =
+  'Your information about this topic has no other post, and the AI is not available.'
+
 const STATES = {
   waiting: ['neutral', 'Waiting'],
   writing: ['busy', 'Writing'],
   failed: ['bad', 'Not written'],
   ready: ['neutral', 'Your decision'],
-  ok: ['good', 'OK'],
+  ok: ['good', 'Selected'],
   planned: ['good', 'Scheduled'],
 }
 
-function Ready({ post, accounts, onChange, onOk, disabled }) {
+function Ready({ post, accounts, onChange, onSelect, disabled }) {
   const [isEditing, setIsEditing] = useState(false)
   const check = useCheck(toDraft(post))
   const problems = check.found.filter((found) => found.problems.length > 0)
-  const canSayOk =
+  const canSelect =
     check.isCurrent && !check.error && problems.length === 0 && Boolean(post.at)
   // The shorter texts that the app made belong to the text that it wrote.
   const write = (name) => (event) =>
@@ -165,19 +171,19 @@ function Ready({ post, accounts, onChange, onOk, disabled }) {
       <div className="row">
         {post.state === 'ok' ? (
           <button type="button" disabled={disabled} onClick={() => onChange({})}>
-            Not OK yet
+            Take out again
           </button>
         ) : (
           <button
             type="button"
             className="primary"
-            disabled={disabled || !canSayOk}
+            disabled={disabled || !canSelect}
             onClick={() => {
               setIsEditing(false)
-              onOk()
+              onSelect()
             }}
           >
-            OK
+            Select
           </button>
         )}
         <button
@@ -193,7 +199,7 @@ function Ready({ post, accounts, onChange, onOk, disabled }) {
   )
 }
 
-function Post({ post, number, hasSpare, disabled, onOther, onReject, ...actions }) {
+function Post({ post, number, hasSpare, disabled, onOther, onVersion, onReject, ...actions }) {
   const [kind, state] = STATES[post.state]
   return (
     <li className="panel" aria-label={`Post ${number}`}>
@@ -212,6 +218,9 @@ function Post({ post, number, hasSpare, disabled, onOther, onReject, ...actions 
       {post.state === 'failed' && <ErrorMessage>{post.error}</ErrorMessage>}
       {['ready', 'ok', 'failed'].includes(post.state) && (
         <div className="row">
+          <button type="button" disabled={disabled} onClick={onVersion}>
+            {post.state === 'failed' ? 'Try again' : 'Another version'}
+          </button>
           {hasSpare && (
             <button type="button" disabled={disabled} onClick={onOther}>
               Another topic
@@ -231,9 +240,74 @@ function Post({ post, number, hasSpare, disabled, onOther, onReject, ...actions 
   )
 }
 
-function Start({ connected, onStart, busy, error }) {
+function Choice({ legend, name, options, value, onChange }) {
+  return (
+    <fieldset className="options">
+      <legend>{legend}</legend>
+      {options.map(([option, label]) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name={name}
+            checked={value === option}
+            onChange={() => onChange(option)}
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+// Which topics of My topics, or a new one.
+function ChooseTopics({ saved, chosen, onChange, own, onOwn }) {
+  return (
+    <>
+      {saved.length > 0 && (
+        <fieldset className="options choose-topics">
+          <legend>My topics</legend>
+          {saved.map(({ id, title }) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(id)}
+                onChange={(event) =>
+                  onChange(
+                    event.target.checked
+                      ? [...chosen, id]
+                      : chosen.filter((other) => other !== id),
+                  )
+                }
+              />
+              <span>{title}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <Field
+        label="A topic of your own"
+        required={false}
+        maxLength={200}
+        value={own}
+        onChange={(event) => onOwn(event.target.value)}
+        placeholder="Such as: Diwali gift packs"
+      />
+      <p className="muted">
+        You can collect more on <Link to="/ideas">Find topics</Link>.
+      </p>
+    </>
+  )
+}
+
+function Start({ connected, saved, onStart, busy, error }) {
   const { account } = useAccount()
+  const [parameters] = useSearchParams()
+  const wanted = saved.filter(({ id }) => String(id) === parameters.get('idea'))
+  const [isOwnChoice, setIsOwnChoice] = useState(wanted.length > 0)
+  const [chosen, setChosen] = useState(wanted.map(({ id }) => id))
+  const [own, setOwn] = useState('')
   const [count, setCount] = useState(5)
+  const [forEach, setForEach] = useState(3)
   const [platforms, setPlatforms] = useState(connected.map((row) => row.platform))
   if (connected.length === 0) {
     return (
@@ -248,26 +322,55 @@ function Start({ connected, onStart, busy, error }) {
       </p>
     )
   }
+  const topics = saved.filter(({ id }) => chosen.includes(id))
+  const total = isOwnChoice
+    ? (topics.length + (own.trim() ? 1 : 0)) * forEach
+    : count
   return (
     <section className="panel step" aria-label="Prepare the posts">
       <p>
-        MarketMind chooses topics from My topics, your website, products and documents,
-        and writes the posts. Nothing goes out before you say OK.
+        MarketMind writes the posts from your own information. Nothing goes out before
+        you select it.
       </p>
-      <fieldset className="options">
-        <legend>How many posts?</legend>
-        {COUNTS.map((number) => (
-          <label key={number}>
-            <input
-              type="radio"
-              name="count"
-              checked={count === number}
-              onChange={() => setCount(number)}
-            />
-            <span>{number} posts</span>
-          </label>
-        ))}
-      </fieldset>
+      <Choice
+        legend="What should they be about?"
+        name="about"
+        options={[
+          [false, 'Different topics, chosen for me'],
+          [true, 'Topics that I choose'],
+        ]}
+        value={isOwnChoice}
+        onChange={setIsOwnChoice}
+      />
+      {isOwnChoice ? (
+        <>
+          <ChooseTopics
+            saved={saved}
+            chosen={chosen}
+            onChange={setChosen}
+            own={own}
+            onOwn={setOwn}
+          />
+          <Choice
+            legend="How many posts about each topic?"
+            name="each"
+            options={FOR_EACH.map((number) => [
+              number,
+              `${number} ${number === 1 ? 'post' : 'posts'}`,
+            ])}
+            value={forEach}
+            onChange={setForEach}
+          />
+        </>
+      ) : (
+        <Choice
+          legend="How many posts?"
+          name="count"
+          options={COUNTS.map((number) => [number, `${number} posts`])}
+          value={count}
+          onChange={setCount}
+        />
+      )}
       <Platforms
         legend="Where should they go?"
         accounts={connected}
@@ -276,29 +379,45 @@ function Start({ connected, onStart, busy, error }) {
       />
       {platforms.includes('instagram') && (
         <p className="notice">
-          Instagram needs a picture or video for every post. You add it before you say
-          OK.
+          Instagram needs a picture or video for every post. You add it before you
+          select the post.
+        </p>
+      )}
+      {total > MAX_POSTS && (
+        <p className="message error">
+          These are {total} posts. At most {MAX_POSTS} are possible at once.
         </p>
       )}
       <ErrorMessage>{error}</ErrorMessage>
       <button
         type="button"
         className="primary big"
-        disabled={busy || platforms.length === 0}
-        onClick={() => onStart(count, platforms)}
+        disabled={busy || platforms.length === 0 || total === 0 || total > MAX_POSTS}
+        onClick={() =>
+          onStart({
+            count: total,
+            platforms,
+            topics: isOwnChoice ? topics : null,
+            own: isOwnChoice ? own.trim() : '',
+            forEach,
+          })
+        }
       >
-        Prepare my week
+        {total === 1 ? 'Prepare 1 post' : `Prepare ${total || ''} posts`}
       </button>
     </section>
   )
 }
 
 function Week({ connected }) {
+  const saved = useLoad('/ideas/saved')
   const { account } = useAccount()
   const [posts, setPosts] = useState([])
   const [spare, setSpare] = useState([])
   const [isPlanning, setIsPlanning] = useState(false)
   const [notEnough, setNotEnough] = useState(false)
+  const [repeated, setRepeated] = useState(new Set()) // topics without another post
+  const titles = useRef(new Map()) // what was written about each topic
   const { busy, error, run } = useAction()
   const markUnsaved = useUnsaved()
   // Stops writing when the person leaves the page.
@@ -328,7 +447,8 @@ function Week({ connected }) {
     )
 
   // The topic is kept in My topics, so that the post names where it came from.
-  async function write({ key, topic }) {
+  // With "before", it is another version of a post that is there already.
+  async function write({ key, topic, before }) {
     change(key, { state: 'writing', topic })
     try {
       let { saved_idea_id: id } = topic
@@ -340,7 +460,22 @@ function Week({ connected }) {
         change(key, { addedIdea: id })
       }
       change(key, { topic: { ...topic, saved_idea_id: id } })
-      const found = await api.post('/quick-posts/draft', { saved_idea_id: id })
+      const others = titles.current.get(id) ?? []
+      const found = await api.post('/quick-posts/draft', {
+        saved_idea_id: id,
+        version: others.length,
+        already_written: others.filter(Boolean).slice(-20),
+      })
+      if (found.is_repeat && before?.text) {
+        change(key, { ...before, state: 'ready', error: NO_OTHER })
+        return
+      }
+      if (found.is_repeat) {
+        setRepeated((all) => new Set([...all, topic.title]))
+        setPosts((all) => all.filter((post) => post.key !== key))
+        return
+      }
+      titles.current.set(id, [...others, found.title])
       change(key, {
         state: 'ready',
         title: found.title,
@@ -352,14 +487,32 @@ function Week({ connected }) {
         error: null,
       })
     } catch (problem) {
-      change(key, { state: 'failed', error: problem.message })
+      change(key, before?.text
+        ? { ...before, state: 'ready', error: problem.message }
+        : { state: 'failed', error: problem.message })
     }
   }
 
-  const prepare = (count, platforms) =>
+  const prepare = ({ count, platforms, topics, own, forEach }) =>
     run(async () => {
+      let chosen = topics?.map(({ id, title, evidence }) => ({
+        saved_idea_id: id,
+        title,
+        source: evidence.map(({ label }) => label).join(', ') || 'My topics',
+      }))
+      if (own) {
+        const { id, title } = await api.post('/ideas/saved', { title: own })
+        // It can be one of My topics that was chosen as well.
+        if (!chosen.some((topic) => topic.saved_idea_id === id))
+          chosen.push({ saved_idea_id: id, title, source: 'My topics' })
+        saved.reload()
+      }
       const found = await api.get(`/ideas/week?count=${count}`)
-      const made = found.topics.slice(0, count).map((topic, index) => {
+      // The topics take turns, so that the same one is not on days in a row.
+      chosen = chosen
+        ? Array.from({ length: forEach }, () => chosen).flat()
+        : found.topics.slice(0, count)
+      const made = chosen.map((topic, index) => {
         const at = `${found.days[index].day}T${found.days[index].time}`
         return {
           key: `${Date.now()}-${index}`,
@@ -378,8 +531,10 @@ function Week({ connected }) {
           error: null,
         }
       })
-      setNotEnough(made.length < count)
-      setSpare(found.topics.slice(count))
+      titles.current = new Map()
+      setRepeated(new Set())
+      setNotEnough(!topics && made.length < count)
+      setSpare(topics ? [] : found.topics.slice(count))
       setPosts(made)
       // One after the other, because the free AI allows only a few at once.
       for (const post of made) {
@@ -409,19 +564,28 @@ function Week({ connected }) {
   // Each one is all or nothing. When one is refused, the others still go on.
   async function plan() {
     setIsPlanning(true)
+    const done = new Set(planned.map(({ key }) => key))
     for (const post of agreed) {
+      const same = posts.filter(
+        ({ topic }) => topic.saved_idea_id === post.topic.saved_idea_id,
+      )
       try {
         await api.post('/quick-posts', {
           ...toDraft(post),
           saved_idea_id: post.topic.saved_idea_id,
+          is_one_of_several: same.length > 1,
+          // The others on this page still need the topic.
+          keep_idea: same.some(({ key }) => key !== post.key && !done.has(key)),
           at: post.at,
         })
+        done.add(post.key)
         change(post.key, { state: 'planned', error: null })
       } catch (problem) {
         change(post.key, { state: 'ready', error: problem.message })
       }
     }
     setIsPlanning(false)
+    saved.reload()
     window.scrollTo(0, 0)
   }
 
@@ -440,13 +604,27 @@ function Week({ connected }) {
           </Link>
         </SuccessMessage>
       )}
-      {open.length === 0 && !isWriting && (
-        <Start connected={connected} busy={busy} error={error} onStart={prepare} />
+      {open.length === 0 && <ErrorMessage>{saved.error}</ErrorMessage>}
+      {open.length === 0 && !isWriting && saved.data && (
+        <Start
+          connected={connected}
+          saved={saved.data}
+          busy={busy}
+          error={error}
+          onStart={prepare}
+        />
       )}
       {notEnough && (
         <p className="notice">
           There are not enough new topics for the whole week. Add products, documents or
           your website, or select some on <Link to="/ideas">Find topics</Link>.
+        </p>
+      )}
+      {repeated.size > 0 && (
+        <p className="notice">
+          There are fewer posts than you asked for about {[...repeated].join(', ')}.
+          Without the AI, posts use only your own sentences, and there are no more. Add a
+          document about it, or try again later when the AI is available.
         </p>
       )}
       {posts.length > 0 && (
@@ -465,14 +643,17 @@ function Week({ connected }) {
                 hasSpare={spare.length > 0 && !isWriting}
                 disabled={isPlanning || (busy && !isWriting)}
                 onChange={(changes) =>
-                  // A change needs a new OK.
+                  // A changed post must be selected again.
                   change(post.key, (old) => ({
                     ...(typeof changes === 'function' ? changes(old) : changes),
                     state: 'ready',
                   }))
                 }
-                onOk={() => change(post.key, { state: 'ok', error: null })}
+                onSelect={() => change(post.key, { state: 'ok', error: null })}
                 onOther={() => other(post)}
+                onVersion={() =>
+                  run(() => write({ key: post.key, topic: post.topic, before: post }))
+                }
                 onReject={() => reject(post)}
               />
             ))}
@@ -487,10 +668,10 @@ function Week({ connected }) {
               >
                 {isPlanning
                   ? 'Scheduling…'
-                  : `Schedule ${agreed.length} ${agreed.length === 1 ? 'post' : 'posts'}`}
+                  : `Schedule ${agreed.length} selected ${agreed.length === 1 ? 'post' : 'posts'}`}
               </button>
               <p className="muted">
-                Only posts with your OK are scheduled. With this button you approve them,
+                Only selected posts are scheduled. With this button you approve them,
                 and your name is saved. Times are in the time zone of your company:{' '}
                 {account.company.time_zone}.
               </p>

@@ -1,6 +1,7 @@
 """A ready post for a topic: only from what the company wrote itself."""
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -170,3 +171,38 @@ def test_hindi_hashtags_and_sentences():
 def test_an_unfinished_sentence_is_left_out():
     assert drafts.sentences_of("Whole one. Half of…") == [(0, "Whole one.")]
     assert drafts.sentences_of("Half of…") == [(0, "Half of…")]
+
+
+def test_several_posts_about_one_topic(social, bakery, monkeypatch):
+    monkeypatch.setattr(drafts, "MAX_TEXT", 30)  # so that the text has several parts
+    idea = save_product_idea(social)
+    found = [write(social, saved_idea_id=idea, version=n).json() for n in range(4)]
+    assert [draft["is_repeat"] for draft in found] == [False, False, False, True]
+    assert len({draft["text"].partition("\n")[0] for draft in found[:3]}) == 3
+    sent = {"saved_idea_id": idea, "is_one_of_several": True, "at": LATER}
+    [first] = make(social, text="One", title="First", keep_idea=True, **sent).json()
+    assert [i["id"] for i in social.get("/api/ideas/saved").json()] == [idea]
+    [second] = make(social, text="Two", title="Second", **sent).json()
+    assert (first["topic_title"], second["topic_title"]) == ("First", "Second")
+    assert social.get("/api/ideas/saved").json() == []  # the last one used it up
+    topic = social.get(f"/api/topics/{first['topic_id']}").json()
+    assert topic["evidence"] == [{"kind": "profile", "label": "Rye bread"}]
+
+
+def test_more_posts_come_from_the_documents(social, bakery, monkeypatch):
+    def found(db, title, limit):
+        sections = [("Baked at 7 every day.", "old.txt"), ("Rye needs time.", "rye.txt")]
+        return [
+            SimpleNamespace(text=f"{text} More.", document_name=name)
+            for text, name in sections
+        ]
+
+    monkeypatch.setattr(drafts, "search", found)
+    idea = save(social, "Our rye bread", text="Dark and soft. Baked at 7 every day.")
+    first, second, third = (
+        write(social, saved_idea_id=idea, version=n).json() for n in range(3)
+    )
+    assert first["text"].startswith("Dark and soft.")
+    assert second["text"].startswith("Rye needs time. More.")  # nothing twice
+    assert "The text comes from your document “rye.txt”." in second["notes"]
+    assert [p["is_repeat"] for p in (first, second, third)] == [False, False, True]
