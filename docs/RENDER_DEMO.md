@@ -51,5 +51,7 @@ To end the demo, delete the service on Render and the instance on TiDB Cloud.
 
 ## Tested
 
-On the Windows PC with MySQL: the built pages, registration, research, upload and search.
-Not tested yet: TiDB itself, and Render itself. CHECK rules of the database are off on TiDB; the backend checks the same things.
+On 2027-01-01 from the Windows PC with the real TiDB Cloud (Starter, Singapore): all database changes, the built pages,
+registration, research, strategy, topics, approval, content, upload, search, a mock post, a planned post, the same post sent
+twice at once, and that one company cannot see another one. The test data was removed afterwards.
+Not tested yet: Render itself. CHECK rules of the database are off on TiDB; the backend checks the same things.
