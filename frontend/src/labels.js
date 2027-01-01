@@ -460,6 +460,7 @@ const ACTIONS = {
   post_cancelled: 'Cancelled a post',
   post_published: 'Published',
   post_by_hand: 'Posted it themselves',
+  post_not_by_hand: 'Said that it is not posted yet',
   post_failed: 'Publishing did not work',
   post_missed: 'Missed the time of a post',
   content_approved: 'Approved content',

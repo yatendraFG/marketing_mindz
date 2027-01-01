@@ -265,3 +265,22 @@ def posted_by_hand(
     _record(db, request, "post_by_hand", user_id, content)
     db.commit()
     return post
+
+
+def not_posted_by_hand(
+    db: CompanySession, request: Request, post_id: int, version: int, user_id: int
+) -> Post:
+    """It is not there after all. The post waits for a decision again."""
+    db.commit()
+    post = _lock_post(db, post_id, version, {S.PUBLISHED})
+    if not post.is_by_hand:
+        raise _conflict("This post was not posted by a person.")
+    post.status = S.FAILED
+    post.is_by_hand, post.published_at = False, None
+    post.is_mock = db.get(SocialAccount, post.account_id).is_mock
+    post.title, post.text, post.files = None, None, []
+    post.error = "It was not posted yet. Try again, or post it yourself."
+    content = db.get(Content, post.content_id)
+    _record(db, request, "post_not_by_hand", user_id, content)
+    db.commit()
+    return post

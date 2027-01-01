@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (step 4 of `docs/GAP_REPORT.md`: Facebook and Instagram through Buffer, not yet tried with a real account; and the page My week)
+Last updated: 2027-01-01 (step 4 of `docs/GAP_REPORT.md`: Facebook and Instagram through Buffer, with a first real post on a Facebook Page; Instagram is not tried yet)
 
 ## Product
 
@@ -137,7 +137,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Plan V2, 1 and 2 | Free real AI with a check of its statements; audience, objective, platform, type, time, priority, top five, language | 3, 4, 5, 6, 10 | Done |
 | Plan V2, 3 | Business reports: numbers from CSV and XLSX, charts, a report of the AI, Word and Excel downloads | 14, 15 | Done |
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
-| Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Built; the first real post is still to be tried |
+| Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Done for Facebook; Instagram is still to be tried |
 | My week | Ready posts for a week, also several about the same topic; the selected ones are scheduled together | 6, 10 to 13 | Done |
 | 12 | Paid AI, an own Meta app, then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
@@ -613,8 +613,9 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.
 - I5: ask the user before the first real post.
 - I6: "Post on Facebook myself" (also Instagram; approved by the user on 2027-01-01) is for people without a connected account. It copies the
-  text and opens the website; the person posts there and presses "I posted it". We believe them: `is_by_hand` on a post, which then counts as
+  text and opens the website; the person posts there and says that the post is there, which can be taken back. We believe them: `is_by_hand` on a post, which then counts as
   real, without numbers. It is not offered while a real post still goes out by itself, and never for samples. `ByHand.jsx`, `by_hand()` in `publishing.py`.
+- I8: a real account can take the place of a mock with one button. Posts that were planned for the mock are then refused, never sent.
 - I7: no browser automation and no stored logins of Facebook or Instagram, also not through an MCP server.
 
 ## Before going live

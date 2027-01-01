@@ -18,7 +18,7 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 | 6 Topic planner | Works with the free AI, for test data. Topics from your documents, products and competitors' websites, and My topics, are real | Searching the internet for a subject |
 | 7 Topic approval | Works | |
 | 8 Platform selection | Works | |
-| 9 Social account management | Facebook and Instagram through Buffer are built, not yet tried with a real account. The others are mocks | The first real account |
+| 9 Social account management | Facebook and Instagram through Buffer work; a first real post went to a Facebook Page. Instagram is not tried yet. The others are mocks | A real Instagram account |
 | 10 AI content studio | Works with the free AI, for test data | Pictures and videos are uploaded by people |
 | 11 Content approval | Works | |
 | 12 Social media calendar | Works | |
@@ -92,7 +92,7 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 ## Post on Facebook or Instagram yourself
 
 Works without a real connected account. Schedule a post, and press "Post on Facebook myself" beside it on Create post, Calendar or Publishing.
-The text is copied and Facebook opens in your browser. Paste it, post it, come back, and press "I posted it".
+The text is copied and Facebook opens in your browser. Paste it, post it, come back, and press "I have posted it on Facebook".
 
 ## Try a whole week at once
 
@@ -128,7 +128,7 @@ These pages are behind "More" in the menu.
 
 ## Connect a real Facebook Page or Instagram account
 
-Not yet tried with a real account. Instagram must be a business or creator account; that is free in the Instagram app.
+Tried with a real Facebook Page (text only). Instagram and pictures are not tried for real yet. Instagram must be a business or creator account; that is free in the Instagram app.
 
 1. Make a free account on buffer.com, and connect the Page or Instagram account there.
 2. Create a key with all permissions on https://publish.buffer.com/settings/api. Put it in `.env` behind `BUFFER_API_KEY=`, never in a chat.

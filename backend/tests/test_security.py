@@ -86,6 +86,7 @@ NOT_VIEWER = {
     "POST /posts/{post_id}/cancel",
     "GET /posts/{post_id}/by-hand",
     "POST /posts/{post_id}/by-hand",
+    "POST /posts/{post_id}/not-by-hand",
 }
 ADMIN_AND_SOCIAL = {
     "GET /accounts/{platform}/channels",

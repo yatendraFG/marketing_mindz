@@ -1234,6 +1234,15 @@ def test_choosing_a_real_account(new_page):
     facebook.get_by_role("button", name="Save").click()
     expect(facebook.get_by_role("status")).to_contain_text("Connected Real")
     expect(facebook.get_by_role("status")).not_to_contain_text("Mock")
+    # A mock from before is replaced with one button.
+    row["is_mock"] = True
+    page.reload()
+    expect(facebook).to_contain_text("nothing is posted on Facebook")
+    row["is_mock"] = False
+    facebook.get_by_role("button", name="Connect real account").click()
+    facebook.get_by_role("button", name="Save").click()
+    expect(facebook.get_by_role("status")).to_contain_text("Connected Real")
+    assert sent.pop() == {"channel_id": "1"}
     assert sent == [{"channel_id": "1"}]
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
@@ -4037,11 +4046,15 @@ def test_posting_on_facebook_by_hand(new_page, test_engine, site_storage, monkey
     assert admin.evaluate("navigator.clipboard.readText()") == "Fresh bread today"
     admin.set_viewport_size({"width": 360, "height": 740})
     assert admin.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    mine.get_by_role("button", name="I posted it").click()
+    mine.get_by_role("button", name="I have posted it on Facebook").click()
+    mine.get_by_role("button", name="Yes").click()
     expect(mine.get_by_text("Posted by you")).to_be_visible()
     admin.goto("/publishing")
     expect(admin.get_by_text("A person posted it themselves")).to_be_visible()
     expect(admin.get_by_role("button", name="Post on Facebook myself")).to_have_count(0)
+    admin.get_by_role("button", name="It is not on Facebook yet").click()
+    expect(admin.get_by_text("It was not posted yet.")).to_be_visible()
+    expect(admin.get_by_role("button", name="Post on Facebook myself")).to_be_visible()
 
 
 def test_every_page_fits_on_a_phone(new_page, work):

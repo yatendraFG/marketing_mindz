@@ -559,6 +559,22 @@ def test_posting_by_hand(editor, account, approved, own_words, clock, run, db):
     assert action == "post_by_hand"
 
 
+def test_it_was_not_posted_by_hand_after_all(
+    editor, account, approved, own_words, clock, run
+):
+    post = schedule(editor, own_words(approved())).json()
+    url = f"/api/posts/{post['id']}/not-by-hand"
+    assert editor.post(url, json={"version": post["version"]}).status_code == 409
+    done = by_hand(editor, post, post["version"]).json()
+    back = editor.post(url, json={"version": done["version"]}).json()
+    assert (back["status"], back["is_by_hand"], back["is_mock"]) == ("failed", False, True)
+    assert back["published_local"] is None and "not posted yet" in back["error"]
+    again(editor, back, None)
+    run()
+    [post] = posts(editor, "history")
+    assert editor.post(url, json={"version": post["version"]}).status_code == 409
+
+
 def test_a_mock_can_still_be_posted_by_hand(editor, account, approved, own_words, clock, run):
     schedule(editor, own_words(approved()), None)
     run()

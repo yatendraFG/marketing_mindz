@@ -114,7 +114,11 @@ def connect(
     request: Request,
     db: Db,
 ):
-    """Connects a mock account or one of the real ones, or connects it again."""
+    """Connects a mock account or one of the real ones, or connects it again.
+
+    A real one may take the place of a mock. What was planned for the mock is not
+    posted there: the publisher refuses it, and a person decides.
+    """
     try:
         is_mock = social.accounts_are_mock(platform)
     except social.NotPosted as problem:
@@ -134,7 +138,8 @@ def connect(
             raise HTTPException(status.HTTP_409_CONFLICT, chosen.problem)
         name, channel_id = chosen.name, chosen.id
     row = _lock(db, platform)
-    if row is not None and row.status is AccountStatus.CONNECTED:
+    is_upgrade = row is not None and row.is_mock and not is_mock
+    if row and row.status is AccountStatus.CONNECTED and not is_upgrade:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             f"An account for {NAMES[platform]} is connected already.",

@@ -105,7 +105,8 @@ function Platform({ row, canEdit, onChanged }) {
         )}
         {row.is_connected && row.is_mock && row.can_be_real && (
           <p className="notice">
-            A real account is possible here. Disconnect the mock account first.
+            This is only a mock: nothing is posted on {name}. Connect your real account
+            to post there.
           </p>
         )}
         <ErrorMessage>{error}</ErrorMessage>
@@ -132,6 +133,15 @@ function Platform({ row, canEdit, onChanged }) {
         )}
         {canEdit && !connecting && (
           <div className="row">
+            {row.is_connected && row.is_mock && row.can_be_real && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setConnecting(true)}
+              >
+                Connect real account
+              </button>
+            )}
             {row.is_connected ? (
               <ConfirmButton
                 question={

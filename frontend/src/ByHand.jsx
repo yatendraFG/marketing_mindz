@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api } from './api.js'
 import { canPublish, useAccount, useAction } from './hooks.js'
 import { PLATFORMS } from './labels.js'
-import { ErrorMessage, Field } from './ui.jsx'
+import { ConfirmButton, ErrorMessage, Field } from './ui.jsx'
 
 const ADDRESSES = {
   facebook: 'https://www.facebook.com/',
@@ -23,8 +23,28 @@ export default function ByHand({ post, onChanged }) {
   const [found, setFound] = useState(null)
   const [copied, setCopied] = useState(null) // true, or false when it did not work
   const { busy, error, run } = useAction()
-  if (!canPublish(account) || !isPossible(post)) return null
+  if (!canPublish(account)) return null
   const name = PLATFORMS[post.platform]
+  if (post.is_by_hand)
+    return (
+      <>
+        <ErrorMessage>{error}</ErrorMessage>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            run(async () =>
+              onChanged(
+                await api.post(`/posts/${post.id}/not-by-hand`, { version: post.version }),
+              ),
+            )
+          }
+        >
+          It is not on {name} yet
+        </button>
+      </>
+    )
+  if (!isPossible(post)) return null
 
   const copy = () =>
     Promise.resolve(navigator.clipboard?.writeText(found.text))
@@ -69,6 +89,9 @@ export default function ByHand({ post, onChanged }) {
           It may have been posted already. Look at {name} first.
         </p>
       )}
+      <p className="notice">
+        MarketMind does not post it for you here. You post it on {name} yourself.
+      </p>
       <ol>
         {found.files.length > 0 && (
           <li>
@@ -95,7 +118,10 @@ export default function ByHand({ post, onChanged }) {
           </div>
         </li>
         <li>Paste the text there, add the files, and post it.</li>
-        <li>Come back and press “I posted it”, so that it does not go out again.</li>
+        <li>
+          When you see your post on {name}, come back and press “I have posted it on{' '}
+          {name}”. Then it does not go out again.
+        </li>
       </ol>
       {copied === true && <p role="status">The text is copied.</p>}
       {copied === false && (
@@ -104,9 +130,13 @@ export default function ByHand({ post, onChanged }) {
       <Field label="Text to copy" multiline rows={5} readOnly value={found.text} />
       <ErrorMessage>{error}</ErrorMessage>
       <div className="row">
-        <button type="button" className="primary" disabled={busy} onClick={say}>
-          I posted it
-        </button>
+        <ConfirmButton
+          question={`Can you see the post on ${name}?`}
+          disabled={busy}
+          onConfirm={say}
+        >
+          I have posted it on {name}
+        </ConfirmButton>
         <button type="button" disabled={busy} onClick={() => setFound(null)}>
           Back
         </button>

@@ -68,8 +68,10 @@ def channels(platform: Platform, company_id: int) -> list[buffer.Channel]:
 def publish(post: Post, *, is_mock: bool) -> Posted:
     if is_mock is not accounts_are_mock(post.platform):
         raise NotPosted(
-            "Accounts changed between mock and real. Connect the account again, and"
-            " then schedule the post again."
+            "Nothing was posted, because this post belongs to a mock account. Open"
+            " Accounts, connect your real account, and then schedule the post again."
+            if is_mock
+            else "Nothing was posted, because real accounts are switched off now."
         )
     if is_mock:
         return Posted(url=None)

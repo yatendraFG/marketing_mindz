@@ -339,7 +339,22 @@ def test_a_mock_post_never_becomes_real(
     monkeypatch.setattr(httpx, "post", never)
     monkeypatch.setattr(settings, "social_mode_default", "buffer")
     run()
-    assert "between mock and real" in the_post(db).error
+    assert "belongs to a mock account" in the_post(db).error
+
+
+def test_a_real_account_takes_the_place_of_a_mock(
+    real, editor, approved, clock, run, db, monkeypatch
+):
+    monkeypatch.setattr(settings, "social_mode_default", "mock")
+    connect(editor, "facebook")
+    schedule(editor, approved("facebook"), None)
+    monkeypatch.setattr(settings, "social_mode_default", "buffer")
+    assert choose(editor).status_code == 200
+    page = accounts(editor)["facebook"]
+    assert (page["name"], page["is_mock"]) == ("Gamma Bakery", False)
+    run()
+    assert the_post(db).status is PostStatus.FAILED and real.posts == []
+    assert choose(editor).status_code == 409  # not in the place of a real one
 
 
 def test_a_sample_is_never_posted_for_real(real, editor, approved, clock, run, db):

@@ -168,6 +168,14 @@ def say_posted_by_hand(
     return _one(db, post_id)
 
 
+@router.post("/posts/{post_id}/not-by-hand", response_model=PostInfo)
+def take_back_posted_by_hand(
+    post_id: int, data: ContentVersion, account: Publisher, request: Request, db: Db
+):
+    publishing.not_posted_by_hand(db, request, post_id, data.version, account.user.id)
+    return _one(db, post_id)
+
+
 # Calendar
 
 STATE_OF_POST = {
