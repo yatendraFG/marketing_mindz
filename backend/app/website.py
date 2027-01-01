@@ -2,7 +2,7 @@
 
 The worker runs this file as a separate program, like extraction.py:
 
-    python -m app.website <address>
+    python -m app.website <address> <number of pages> [articles]
 
 The address comes from a user, and links and redirects come from strangers. So
 every connection goes through _connect(), which only opens public internet
@@ -49,6 +49,12 @@ _TRACKING = re.compile(r"utm_|gclid$|fbclid$|msclkid$", re.IGNORECASE)
 _NOT_A_PAGE = re.compile(
     r"\.(7z|avi|bmp|css|csv|docx?|epub|exe|gif|gz|ico|jpe?g|js|json|mov|mp[34]|ods|odt"
     r"|pdf|png|pptx?|rar|rss|svg|tar|tiff?|txt|wav|webm|webp|woff2?|xlsx?|xml|zip)$",
+    re.IGNORECASE,
+)
+# Addresses of blog posts and news, such as /blog/diwali or /2027/01/new-shop.
+ARTICLE = re.compile(
+    r"/(blogs?|news|articles?|stories|posts?|insights|journal|guides?|recipes?"
+    r"|events?|offers?|campaigns?)(/|$)|/20\d\d/\d\d?/",
     re.IGNORECASE,
 )
 
@@ -394,15 +400,20 @@ def _read_page(answer: Answer) -> tuple[Part, list[str]]:
     return Part(answer.url, text or "", " ".join(title.split())), links
 
 
-def read_pages(start: str, max_pages: int) -> Iterator[Part]:
-    """The first page, then the pages that it links to, and so on."""
+def read_pages(start: str, max_pages: int, articles: bool = False) -> Iterator[Part]:
+    """The first page, then the pages that it links to, and so on.
+
+    With articles, every second page is a blog post or news, if there are any.
+    """
     url = clean_address(start)
     if url is None:
         raise UnreadableWebsite("This web address cannot be opened.")
     reader = Reader(url)
     waiting, seen, pages, requests = deque([url]), {_same_page(url)}, 0, 0
-    while waiting and pages < max_pages and requests < MAX_REQUESTS:
-        url = waiting.popleft()
+    preferred = deque()
+    while (waiting or preferred) and pages < max_pages and requests < MAX_REQUESTS:
+        is_their_turn = preferred and (pages % 2 or not waiting)
+        url = (preferred if is_their_turn else waiting).popleft()
         requests += 1
         try:
             answer = reader.get(url)
@@ -429,12 +440,15 @@ def read_pages(start: str, max_pages: int) -> Iterator[Part]:
                 and not _NOT_A_PAGE.search(urlsplit(link).path)
             ):
                 seen.add(_same_page(link))
-                waiting.append(link)
+                is_article = articles and ARTICLE.search(urlsplit(link).path)
+                (preferred if is_article else waiting).append(link)
 
 
-def read(start: str, max_pages: int = MAX_PAGES) -> list[dict]:
+def read(
+    start: str, max_pages: int = MAX_PAGES, articles: bool = False
+) -> list[dict]:
     sections, texts, length = [], set(), 0
-    for part in read_pages(start, max_pages):
+    for part in read_pages(start, max_pages, articles):
         length += len(part.text)
         if length > MAX_TEXT:
             break
@@ -453,7 +467,7 @@ def read(start: str, max_pages: int = MAX_PAGES) -> list[dict]:
 def main() -> None:
     logging.disable()  # libraries may quote the website
     try:
-        answer = {"sections": read(sys.argv[1], int(sys.argv[2]))}
+        answer = {"sections": read(sys.argv[1], int(sys.argv[2]), "articles" in sys.argv[3:])}
     except UnreadableWebsite as error:
         answer = {"error": str(error)}
     except Exception as error:

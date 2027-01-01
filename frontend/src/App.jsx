@@ -25,6 +25,7 @@ import DocumentText from './pages/DocumentText.jsx'
 import Documents from './pages/Documents.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
+import Ideas from './pages/Ideas.jsx'
 import Login from './pages/Login.jsx'
 import MarketResearch from './pages/MarketResearch.jsx'
 import MyAccount from './pages/MyAccount.jsx'
@@ -146,6 +147,7 @@ const router = createBrowserRouter(
             <Route path="/competitors/:id" element={<Competitor />} />
             <Route path="/strategies" element={<Strategies />} />
             <Route path="/strategies/:id" element={<StrategyPage />} />
+            <Route path="/ideas" element={<Ideas />} />
             <Route path="/topics" element={<Topics />} />
             <Route path="/topics/:id" element={<TopicPage />} />
             <Route path="/content/:id" element={<TopicContent />} />

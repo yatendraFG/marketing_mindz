@@ -15,14 +15,14 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 | 3 Market intelligence | Works with samples | Real AI and sources; search trends if a source is allowed |
 | 4 Competitor intelligence | Works with samples | Real AI. Competitor websites are really read |
 | 5 AI marketing strategy | Works with samples | Real AI |
-| 6 Topic planner | Works with samples | Real AI |
+| 6 Topic planner | Works with samples. Ideas from competitors' websites and the choice for each day are real | Real AI; searching the internet for a subject |
 | 7 Topic approval | Works | |
 | 8 Platform selection | Works | |
 | 9 Social account management | Mock | Real sign-in at each platform |
 | 10 AI content studio | Works with samples | Real AI. Pictures and videos are uploaded by people |
 | 11 Content approval | Works | |
 | 12 Social media calendar | Works | |
-| 13 Publishing manager | Mock | Real posting, YouTube first |
+| 13 Publishing manager | Mock | Real posting, Facebook and Instagram first |
 | 14 Analytics | Works, but there are no numbers yet | Reading numbers from real platforms |
 | 15 Main dashboard | Works | |
 | 16 Settings and administration | Works | |
@@ -73,6 +73,7 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 3. Start a market research. Ask for competitors, confirm one, and research it.
 4. Create a strategy, read it, send it to review and approve it.
 5. Let the AI plan topics for next month, and approve some.
+   Open Topic ideas to use a competitor's page or your own subject. Open a day in Topics to approve or reject what is planned for it.
 6. Open an approved topic under Content, choose platforms, and approve the content.
 7. Connect mock accounts for these platforms.
 8. Publish one now, and schedule another one. See both in Calendar and Publishing.
@@ -87,6 +88,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 
 - Everything that the AI writes is a sample, and all posts are mocks. Samples are not based on the content of your documents.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
+- Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
 - There is no email service. Invitations and password links are copied and sent by hand.
 - One login belongs to one company.
 - Scanned PDFs, files with a password, and websites built only by JavaScript cannot be read.
@@ -99,7 +101,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 | Decision | Why it matters |
 |---|---|
 | API key and budget for the real AI | Stage 12 cannot start without it |
-| Google account and project for YouTube | First real platform |
+| Facebook Page, Instagram professional account and Meta developer account | First real platforms |
+| Hosting for pictures | Instagram only takes them from a public web address |
 | Packages for old XLS and DOC files | They are not installed |
-| Saving the project on GitHub | Until then the only copy is on this PC |
 | Final product name | "MarketMind" is a working name |

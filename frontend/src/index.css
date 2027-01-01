@@ -791,6 +791,34 @@ tbody tr {
   font-weight: 600;
 }
 
+.calendar .day {
+  min-height: 0;
+  width: 100%;
+  margin-bottom: 0.35rem;
+  padding: 0.15rem 0.35rem;
+  border-color: transparent;
+  background: none;
+  justify-content: flex-start;
+}
+
+.calendar .day:hover,
+.calendar .day[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.calendar .day time {
+  margin: 0;
+}
+
+.list li:has(> .idea-form) {
+  flex-wrap: wrap;
+}
+
+.idea-form {
+  flex-basis: 100%;
+}
+
 .calendar .topic {
   display: block;
   margin-top: 0.35rem;

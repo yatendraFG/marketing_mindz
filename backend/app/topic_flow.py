@@ -281,8 +281,11 @@ def write_again(engine: Engine, topic_id: int, company_id: int) -> None:
         topic = db.scalar(select(Topic).where(Topic.id == topic_id).with_for_update())
         if topic is None or topic.status is not TopicStatus.WRITING:
             return
+        # The page that gave the idea stays known.
+        idea = [item for item in topic.evidence if "url" in item]
         for name, value in _text(state["topics"][0], state["known"]).items():
             setattr(topic, name, value)
+        topic.evidence = idea + topic.evidence
         topic.is_sample = state["result"].is_sample
         topic.status = TopicStatus.IN_REVIEW
         topic.changed_at = utc_now()

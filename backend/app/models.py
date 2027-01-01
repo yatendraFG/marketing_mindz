@@ -538,6 +538,8 @@ class CompetitorSection(CompanyOwned, Base):
     position: Mapped[int] = mapped_column()
     location: Mapped[str | None] = mapped_column(String(500))  # address of the page
     text: Mapped[str] = mapped_column(Text)
+    # For the search. Empty until the worker has come to it.
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class ResearchRun(CompanyOwned, Base):

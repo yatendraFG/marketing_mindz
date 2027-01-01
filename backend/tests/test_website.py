@@ -348,6 +348,19 @@ def test_at_most_20_pages(site):
     assert len(website.read(HOME, 10)) == 10
 
 
+def test_articles_take_turns_with_other_pages(site):
+    others = [f"/{n}" for n in range(9)]
+    site["bakery.example/"] = page("Start", *others, "/blog")
+    site["bakery.example/blog"] = page("Blog", "/blog/a", "/2027/01/b", "/blogger")
+    for path in [*others, "/blog/a", "/2027/01/b", "/blogger"]:
+        site[f"bakery.example{path}"] = page(f"Page {path}")
+    found = [name.partition("/")[2] for name in locations(website.read(HOME, 7, True))]
+    assert found == ["", "blog", "0", "blog/a", "1", "2027/01/b", "2"]
+    # The company's own website is read as before.
+    found = [name.partition("/")[2] for name in locations(website.read(HOME, 4))]
+    assert found == ["", "0", "1", "2"]
+
+
 def test_many_broken_links_come_to_an_end(site):
     site["bakery.example/"] = page("Start", *(f"/{n}" for n in range(100)))
     assert len(website.read(HOME)) == 1

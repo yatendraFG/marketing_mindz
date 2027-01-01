@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 11 complete)
+Last updated: 2027-01-01 (Stage 11 and the topic ideas complete)
 
 ## Product
 
@@ -119,7 +119,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 9 | Social accounts, calendar, publishing (mock) | 9, 12, 13 | Done |
 | 10 | Analytics and main dashboard | 14, 15 | Done |
 | 11 | Remaining settings, full security and workflow testing | 16 | Done |
-| 12 | Real AI, then YouTube as the first real platform | 3, 4, 5, 6, 10, 13, 14 | Not started |
+| Ideas | Topics from competitors' pages, research a subject, choosing for each day | 4, 6, 7 | Done |
+| 12 | Real AI, then Facebook and Instagram (first choice of the user), then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
 
@@ -216,6 +217,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   months that can be planned, the approved strategy), `/plans` (ask the AI for a month, and list), `/decision` (one topic, or
   several to approve together), `/<id>` and `/<id>/rewrite`. The weekly calendar is the same list with other dates.
   A plan only fills up a month: topics that are not rejected count, so asking twice does not double them.
+- `backend/app/ideas.py`: `/api/ideas/competitors` (pages of confirmed, real competitors as ideas) and `/api/ideas/search` (what documents
+  and competitors say about a subject). No AI. `POST /api/topics` takes `competitor_url` or `document_section_id`; `evidence_of()` looks it
+  up and saves it. Evidence of a competitor's page has a `url`. `knowledge.search_competitors()` searches their pages, apart from `search()`.
+  The worker fills `competitor_sections.embedding` last (`prepare_competitor_search`). For competitors it reads articles and other pages in turn.
+- `frontend/src/pages/Ideas.jsx` (`/ideas`, with `?day=`), and `Day` in `Topics.jsx`: everything planned for one day, to approve or reject.
 - `backend/app/topic_flow.py`: writes the topics of a month (`plan`), or one topic again after a request for changes (`topic`), as
   a separate program like `strategy_flow.py`. `topic_tasks.py`: the questions and samples. `planning.py`: which days can be
   planned, with today in the company's time zone. An incomplete week gets fewer topics. The AI chooses the days; topics
@@ -465,6 +471,18 @@ The user asked on 2027-01-01 to go on without approval of every step, so these w
 - E3: Company settings shows whether the AI and social media are mock or real. It is chosen in `.env`, not on a page.
 - E4: the Team page shows what each role may do. The roles are fixed; there are no roles of your own.
 - E5: every answer of the API has safe headers, and the list of all APIs (`/docs`) exists only in development.
+
+## Topic ideas rules (built)
+
+Asked for by the user on 2027-01-01: choose for each day what to post, from topics of the AI, of competitors and of the manager.
+
+- F1: ideas come from the websites of competitors, never from scraping their social media. Only the idea is used: the text field starts
+  empty, and a person writes it. The topic names the page that it came from.
+- F2: researching a subject searches the own documents and the competitors' pages, for $0. The internet follows with the real AI.
+- F3: several topics can be planned for one day. People approve one and reject others; nothing is rejected by itself.
+- F4: everyone sees the ideas; Company Admin, Marketing Manager and Social Media Manager make topics from them.
+- Facebook and Instagram are the most important platforms for the user. Meta's pages suggest that accounts of people with a role on our app
+  work without App Review, but do not say it; check it with a test Page. Instagram pictures need a public web address.
 
 ## Before going live
 

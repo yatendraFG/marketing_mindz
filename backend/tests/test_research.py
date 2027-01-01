@@ -507,7 +507,7 @@ def test_research_does_not_wait_for_documents_that_cannot_be_read(
 
     pauses = []
     monkeypatch.setattr(worker.time, "sleep", pauses.append)
-    monkeypatch.setattr(worker, "read_website", lambda url, *_: {"sections": [{"text": "x"}]})
+    monkeypatch.setattr(worker, "read_website", lambda url, *_, **__: {"sections": [{"text": "x"}]})
     monkeypatch.setattr(worker, "embed_in_separate_program", missing)
     worker.do_waiting_work()
     assert {run.status for run in saved()[0]} == {ResearchStatus.READY}

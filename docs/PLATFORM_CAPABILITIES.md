@@ -48,6 +48,17 @@ Sources: [LinkedIn](https://learn.microsoft.com/en-us/linkedin/marketing/communi
 [X](https://docs.x.com/x-api/fundamentals/metrics), [YouTube](https://developers.google.com/youtube/analytics/metrics),
 [Pinterest](https://developers.pinterest.com/docs/api/v5/pins-analytics/).
 
+## Posts of competitors
+
+Read on 2027-01-01. Nothing of this is built.
+
+- Instagram: [Business Discovery](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery)
+  gives public numbers of other professional accounts: followers, and likes, comments and views of each post. Whether it also gives the
+  captions and dates must still be checked. It needs a Facebook login with `instagram_basic`, `instagram_manage_insights` and
+  `pages_read_engagement`.
+- Facebook: [Page Public Content Access](https://developers.facebook.com/docs/features-reference/page-public-content-access) gives public posts
+  of other Pages. It needs App Review and business verification.
+
 ## Not available, or not certain
 
 - Instagram: a post needs a picture or video. PNG pictures are not accepted. Whether and how videos can be posted must be checked.

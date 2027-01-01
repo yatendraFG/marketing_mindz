@@ -18,6 +18,8 @@ from app.documents import document_info
 from app.models import (
     BusinessProfile,
     Company,
+    Competitor,
+    CompetitorSection,
     Document,
     DocumentKind,
     DocumentSection,
@@ -26,7 +28,7 @@ from app.models import (
     utc_now,
 )
 from app.permissions import Permission, require
-from app.schemas import DocumentInfo, FoundSection, SearchRequest
+from app.schemas import DocumentInfo, FoundPage, FoundSection, SearchRequest
 from app.tenancy import CompanySession
 from app.website import site_of
 
@@ -40,26 +42,37 @@ Viewer = Annotated[Account, Depends(require(Permission.VIEW_COMPANY))]
 Editor = Annotated[Account, Depends(require(Permission.EDIT_PROFILE))]
 
 
-def search(db: CompanySession, question: str, limit: int) -> list[FoundSection]:
-    """The best sections first, with their source. Empty when nothing fits."""
+NOT_READY = HTTPException(
+    status.HTTP_503_SERVICE_UNAVAILABLE,
+    "The search is not ready yet. It needs the internet once, to download its model.",
+)
+
+
+def _best(rows, question: str, limit: int) -> dict[int, float]:
+    """The IDs of the rows that fit best, with their scores. Best first."""
     import numpy
 
+    if not rows:
+        return {}
+    vectors = numpy.frombuffer(b"".join(row.embedding for row in rows), "<f4")
+    vectors = vectors.reshape(len(rows), -1)
+    scores = vectors @ numpy.frombuffer(embeddings.embed_question(question), "<f4")
+    return {
+        rows[index].id: float(scores[index])
+        for index in numpy.argsort(-scores, kind="stable")[:limit]
+        if scores[index] >= MIN_SCORE
+    }
+
+
+def search(db: CompanySession, question: str, limit: int) -> list[FoundSection]:
+    """The best sections first, with their source. Empty when nothing fits."""
     rows = db.execute(
         select(DocumentSection.id, DocumentSection.embedding)
         # While a website is read again, its old text can still be found.
         .where(DocumentSection.is_used, DocumentSection.embedding.is_not(None))
         .order_by(DocumentSection.id)
     ).all()
-    if not rows:
-        return []
-    vectors = numpy.frombuffer(b"".join(row.embedding for row in rows), "<f4")
-    vectors = vectors.reshape(len(rows), -1)
-    scores = vectors @ numpy.frombuffer(embeddings.embed_question(question), "<f4")
-    best = {
-        rows[index].id: float(scores[index])
-        for index in numpy.argsort(-scores, kind="stable")[:limit]
-        if scores[index] >= MIN_SCORE
-    }
+    best = _best(rows, question, limit)
     found = db.execute(
         select(
             DocumentSection.id,
@@ -75,6 +88,37 @@ def search(db: CompanySession, question: str, limit: int) -> list[FoundSection]:
     return sorted(results, key=lambda section: -section.score)
 
 
+def search_competitors(db: CompanySession, question: str, limit: int) -> list[FoundPage]:
+    """The same for the websites of confirmed competitors. Kept apart from
+    search(), because it is not what the company says about itself.
+    """
+    rows = db.execute(
+        select(CompetitorSection.id, CompetitorSection.embedding)
+        .join(Competitor, Competitor.id == CompetitorSection.competitor_id)
+        .where(
+            Competitor.is_confirmed,
+            Competitor.is_sample.is_(False),
+            CompetitorSection.embedding.is_not(None),
+            CompetitorSection.location.is_not(None),
+        )
+        .order_by(CompetitorSection.id)
+    ).all()
+    best = _best(rows, question, limit)
+    found = db.execute(
+        select(
+            CompetitorSection.id,
+            CompetitorSection.competitor_id,
+            Competitor.name.label("competitor"),
+            CompetitorSection.location.label("url"),
+            CompetitorSection.text,
+        )
+        .join(Competitor, Competitor.id == CompetitorSection.competitor_id)
+        .where(CompetitorSection.id.in_(best))
+    ).mappings()
+    results = [FoundPage(**row, score=round(best[row["id"]], 3)) for row in found]
+    return sorted(results, key=lambda page: -page.score)
+
+
 @router.post("/search", response_model=list[FoundSection])
 def search_documents(data: SearchRequest, account: Viewer, db: Db):
     # POST, because the address of a request ends up in the server's log and
@@ -83,11 +127,7 @@ def search_documents(data: SearchRequest, account: Viewer, db: Db):
         return search(db, data.question, data.limit)
     except embeddings.ModelUnavailable as error:
         logger.warning("Search model unavailable: %s", error)
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "The search is not ready yet. It needs the internet once, to download"
-            " its model.",
-        ) from None
+        raise NOT_READY from None
 
 
 @router.post(

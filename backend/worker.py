@@ -54,6 +54,7 @@ SECONDS_PER_STRATEGY = 300
 SECONDS_PER_TOPICS = 300
 SECONDS_PER_CONTENT = 300
 PAGES_PER_COMPETITOR = 10
+SECTIONS_AT_ONCE = 200
 SECONDS_WITHOUT_MODEL = 60
 
 logger = logging.getLogger("worker")
@@ -84,10 +85,10 @@ def read_file(path: Path, kind: DocumentKind) -> dict:
     )
 
 
-def read_website(url: str, max_pages: int = MAX_PAGES) -> dict:
+def read_website(url: str, max_pages: int = MAX_PAGES, articles: bool = False) -> dict:
     """Runs website.py. The answer is like the one of read_file()."""
     return _run(
-        ["app.website", url, str(max_pages)],
+        ["app.website", url, str(max_pages), *(["articles"] if articles else [])],
         SECONDS_PER_WEBSITE,
         too_slow="This website is too slow to read.",
         crashed="This website could not be read.",
@@ -250,7 +251,7 @@ def read_competitor(competitor_id: int, company_id: int) -> str | None:
         url = db.scalar(select(Competitor.website).where(Competitor.id == competitor_id))
     if not url:
         return None
-    answer = read_website(url, PAGES_PER_COMPETITOR)
+    answer = read_website(url, PAGES_PER_COMPETITOR, articles=True)
     of_this_competitor = CompetitorSection.competitor_id == competitor_id
     with CompanySession(engine) as db:
         db.enter_company(company_id)
@@ -274,6 +275,37 @@ def read_competitor(competitor_id: int, company_id: int) -> str | None:
         )
         db.commit()
     return None
+
+
+def prepare_competitor_search() -> None:
+    """Gives the search what it needs to find new text of competitors."""
+    missing = CompetitorSection.embedding.is_(None)
+    while True:
+        with CompanySession(engine) as db:
+            company_id = db.scalar(
+                select(CompetitorSection.company_id).where(missing).limit(1),
+                execution_options=ALL_COMPANIES,
+            )
+            if company_id is None:
+                return
+            db.enter_company(company_id)
+            rows = db.execute(
+                select(CompetitorSection.id, CompetitorSection.text)
+                .where(missing)
+                .order_by(CompetitorSection.id)
+                .limit(SECTIONS_AT_ONCE)
+            ).all()
+        vectors = embed_in_separate_program([row.text for row in rows])
+        with CompanySession(engine) as db:
+            db.enter_company(company_id)
+            for row, vector in zip(rows, vectors, strict=True):
+                # Nothing happens to text that was removed in the meantime.
+                db.execute(
+                    update(CompetitorSection)
+                    .where(CompetitorSection.id == row.id)
+                    .values(embedding=vector)
+                )
+            db.commit()
 
 
 def do_research(run_id: int, company_id: int) -> None:
@@ -454,6 +486,12 @@ def do_waiting_work() -> None:
                 write_topic_again(*found)
             while found := _next(Content):
                 write_content(*found)
+            # Last, because nothing waits for it.
+            try:
+                prepare_competitor_search()
+            except ModelUnavailable as error:
+                logger.warning("No search model (%s). Is the internet on?", error)
+                pause = SECONDS_WITHOUT_MODEL
     except SQLAlchemyError as error:
         # Tried again at the next check. The type alone leaks no details.
         logger.warning("MySQL problem: %s", type(error).__name__)

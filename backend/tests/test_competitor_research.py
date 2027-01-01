@@ -253,11 +253,15 @@ class World:
 def website_says(monkeypatch, answer):
     asked = []
 
-    def read(url, max_pages):
+    def read(url, max_pages, articles):
+        assert articles
         asked.append((url, max_pages))
         return answer(url) if callable(answer) else answer
 
     monkeypatch.setattr(worker, "read_website", read)
+    monkeypatch.setattr(
+        worker, "embed_in_separate_program", lambda texts: [b"1234"] * len(texts)
+    )
     return asked
 
 

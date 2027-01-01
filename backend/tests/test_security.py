@@ -78,7 +78,7 @@ ADMIN_AND_SOCIAL = {
     "POST /accounts/{platform}/connect",
     "POST /accounts/{platform}/disconnect",
 }
-ASKS_ONLY = {"POST /knowledge/search"}  # changes nothing
+ASKS_ONLY = {"POST /knowledge/search", "POST /ideas/search"}  # changes nothing
 SUPER_ADMIN = {"GET /companies", "PATCH /companies/{company_id}"}
 # For every person who is signed in, or for nobody in particular.
 OWN_ACCOUNT = re.compile(r"\w+ /auth/")

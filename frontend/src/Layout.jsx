@@ -7,6 +7,7 @@ import {
   ChartColumn,
   FileText,
   House,
+  Lightbulb,
   LogOut,
   Megaphone,
   Menu,
@@ -55,6 +56,7 @@ function menuFor({ company, role, user }) {
       title: 'Planning',
       pages: [
         ['/strategies', 'Strategy', Target],
+        ['/ideas', 'Topic ideas', Lightbulb],
         ['/topics', 'Topics', CalendarDays],
         ['/content', 'Content', PenLine],
       ],

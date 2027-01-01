@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
 import { Calendar, CalendarBar } from '../Calendar.jsx'
-import { formatDate, formatMonth } from '../dates.js'
+import { formatDate, formatLongDay, formatMonth } from '../dates.js'
 import {
   canEditTopics,
   isBusy,
@@ -18,12 +18,20 @@ import {
   TOPIC_KINDS,
   TOPIC_STATUS,
   topicColour,
+  topicOrigin,
   TOPICS_PER_WEEK,
 } from '../labels.js'
 import { ProfileNeeded } from '../Research.jsx'
 import { ToReview } from '../Review.jsx'
-import { TopicForm } from '../Topic.jsx'
-import { Badge, ErrorMessage, Field, Options, Page } from '../ui.jsx'
+import { TopicForm, TopicStatus } from '../Topic.jsx'
+import {
+  Badge,
+  ConfirmButton,
+  ErrorMessage,
+  Field,
+  Options,
+  Page,
+} from '../ui.jsx'
 
 function PlanForm({ months, blocked, onStarted }) {
   const { busy, error, run } = useAction()
@@ -95,9 +103,81 @@ function LastPlan({ plan }) {
   )
 }
 
+// Everything that is planned for one day, to choose what it will be.
+function Day({ day, topics, canEdit, canAdd, onAdd, onChanged, onClose }) {
+  const { busy, error, run } = useAction()
+  const decide = ({ id, version }, action) =>
+    run(async () => {
+      try {
+        await api.post('/topics/decision', { topics: [{ id, version }], action })
+      } finally {
+        onChanged() // also shows what somebody else has changed
+      }
+    })
+
+  return (
+    <section className="panel" aria-label="Chosen day">
+      <h2>{formatLongDay(day)}</h2>
+      <ErrorMessage>{error}</ErrorMessage>
+      {topics.length === 0 && <p className="muted">Nothing is planned.</p>}
+      <ul className="list">
+        {topics.map((topic) => (
+          <li key={topic.id}>
+            <div className="text">
+              <Link to={`/topics/${topic.id}`}>{topic.title}</Link>{' '}
+              <TopicStatus status={topic.status} />{' '}
+              {topic.is_sample && <Badge kind="sample">Sample</Badge>}
+              <small className="muted">
+                {topicOrigin(topic)}, {TOPIC_KINDS[topic.kind]}
+              </small>
+              <p>{topic.text}</p>
+            </div>
+            {canEdit && topic.status === 'in_review' && (
+              <span className="actions">
+                <button
+                  type="button"
+                  className="primary"
+                  aria-label={`Approve ${topic.title}`}
+                  disabled={busy}
+                  onClick={() => decide(topic, 'approved')}
+                >
+                  Approve
+                </button>
+                <ConfirmButton
+                  question="Reject and close this topic?"
+                  disabled={busy}
+                  onConfirm={() => decide(topic, 'rejected')}
+                >
+                  Reject
+                </ConfirmButton>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        {canAdd && (
+          <>
+            <button type="button" onClick={onAdd}>
+              New topic for this day
+            </button>
+            <Link className="button" to={`/ideas?day=${day}`}>
+              Find ideas
+            </Link>
+          </>
+        )}
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function Planner({ planning, canEdit, required }) {
   const { today, months, strategy_id } = planning
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(null) // the day of the new topic
+  const [openDay, setOpenDay] = useState(null)
   const period = usePeriod(today)
   const { start, end, show } = period
 
@@ -147,6 +227,8 @@ function Planner({ planning, canEdit, required }) {
       <Calendar
         period={period}
         today={today}
+        openDay={openDay}
+        onOpenDay={(day) => setOpenDay(day === openDay ? null : day)}
         entries={shown.map((topic) => ({
           key: topic.id,
           day: topic.planned_on,
@@ -156,12 +238,24 @@ function Planner({ planning, canEdit, required }) {
           note: `${TOPIC_KINDS[topic.kind]}, ${TOPIC_STATUS[topic.status]}`,
         }))}
       />
+      {openDay >= start && openDay <= end && (
+        <Day
+          key={openDay}
+          day={openDay}
+          topics={shown.filter(({ planned_on }) => planned_on === openDay)}
+          canEdit={canEdit}
+          canAdd={canEdit && strategy_id && openDay >= today && !adding}
+          onAdd={() => setAdding(openDay)}
+          onChanged={reload}
+          onClose={() => setOpenDay(null)}
+        />
+      )}
       {topics.data && shown.length === 0 && (
         <p className="muted">No topics here yet.</p>
       )}
       {canEdit && strategy_id && !adding && (
         <p>
-          <button type="button" onClick={() => setAdding(true)}>
+          <button type="button" onClick={() => setAdding(start > today ? start : today)}>
             Add topic
           </button>
         </p>
@@ -170,12 +264,12 @@ function Planner({ planning, canEdit, required }) {
         <section aria-label="New topic">
           <h2>New topic</h2>
           <TopicForm
-            topic={{ planned_on: start > today ? start : today }}
+            topic={{ planned_on: adding }}
             today={today}
-            onCancel={() => setAdding(false)}
+            onCancel={() => setAdding(null)}
             onSave={async (values) => {
               await api.post('/topics', values)
-              setAdding(false)
+              setAdding(null)
               show(values.planned_on)
               reload()
             }}
@@ -212,7 +306,8 @@ export default function Topics() {
   return (
     <Page title="Topics">
       <p className="muted">
-        What to post about, and when. Only approved topics are used for content.
+        What to post about, and when. Open a day to choose its topic. Only approved
+        topics are used for content.
       </p>
       <ErrorMessage>{planning.error || missing.error}</ErrorMessage>
       {canEdit && <ProfileNeeded required={required} what="Topic planning" />}

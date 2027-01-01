@@ -13,7 +13,14 @@ import {
 import { evidenceText, TOPIC_KINDS } from '../labels.js'
 import { ReviewHistory } from '../Review.jsx'
 import { TopicForm, TopicStatus } from '../Topic.jsx'
-import { Badge, ConfirmButton, ErrorMessage, Field, Page } from '../ui.jsx'
+import {
+  Badge,
+  ConfirmButton,
+  ErrorMessage,
+  Field,
+  Page,
+  Source,
+} from '../ui.jsx'
 
 // What can happen next. Every decision is about the version on the screen.
 function Actions({ topic, onChanged, onEdit }) {
@@ -176,6 +183,13 @@ function Topic({ id }) {
                   <strong>Why:</strong> {topic.reasoning}
                 </p>
                 <small className="muted">{evidenceText(topic.evidence)}</small>
+                {topic.evidence
+                  .filter(({ url }) => url)
+                  .map(({ url }) => (
+                    <small key={url} className="muted">
+                      <Source location={url} />
+                    </small>
+                  ))}
               </section>
             </>
           )}

@@ -531,8 +531,9 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
         pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
-        pages += ["Market research", "Competitors", "Strategy", "Topics", "Content"]
-        pages += ["Calendar", "Publishing", "Analytics", "Social accounts"]
+        pages += ["Market research", "Competitors", "Strategy", "Topic ideas"]
+        pages += ["Topics", "Content", "Calendar", "Publishing", "Analytics"]
+        pages += ["Social accounts"]
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -750,7 +751,7 @@ def test_documents_website_and_search(
         {"location": "https://paper.example/", "text": "We deliver by bicycle."},
         {"location": "https://paper.example/jobs", "text": "We are hiring a baker."},
     ]
-    monkeypatch.setattr(worker, "read_website", lambda url, *_: {"sections": pages})
+    monkeypatch.setattr(worker, "read_website", lambda url, *_, **__: {"sections": pages})
 
     # 1. Several files at once. A wrong one does not stop the others.
     open_from_menu(admin, "Documents")
@@ -1062,7 +1063,7 @@ def work(test_engine, monkeypatch):
         worker, "run_content", lambda *args: content_flow.answer(test_engine, *args)
     )
     pages = [{"location": "https://delta.example/", "text": "Cheap bread"}]
-    monkeypatch.setattr(worker, "read_website", lambda *_: {"sections": pages})
+    monkeypatch.setattr(worker, "read_website", lambda *_, **__: {"sections": pages})
     return worker.do_waiting_work
 
 
@@ -1648,6 +1649,93 @@ def test_topic_pages(new_page, work):
     admin.goto("/audit-log")
     row = admin.get_by_role("row", name="Asked for topics").first
     expect(row).to_contain_text("2 a week")
+
+
+def test_topic_ideas_and_choosing_for_a_day(new_page, work, monkeypatch):
+    texts = {
+        "": "Delta | Delta Bakes\nWelcome",
+        "blog/diwali": "Diwali gift boxes | Delta Bakes\nSweet boxes for offices",
+        "about": "Our story | Delta Bakes\nBaking since 1990",
+    }
+    pages = [
+        {"location": f"https://delta.example/{path}", "text": text}
+        for path, text in texts.items()
+    ]
+    monkeypatch.setattr(worker, "read_website", lambda *_, **__: {"sections": pages})
+    admin, viewer = new_page(), new_page()
+    register(admin, "Idea Bakery", "admin@idea.example")
+    invite(admin, viewer, "viewer@idea.example", "viewer")
+
+    # 1. Without a strategy, ideas can be read but not used.
+    open_from_menu(admin, "Topic ideas")
+    expect(admin.get_by_text("you need an approved strategy")).to_be_visible()
+    expect(admin.get_by_text("No pages yet.")).to_be_visible()
+    fill_in_profile(admin)
+    added = {"name": "Delta", "website": "delta.example"}
+    delta = json.loads(call(admin, "POST", "/competitors", added)["text"])
+    call(admin, "POST", f"/research/competitors/{delta['id']}")
+    approve_strategy(admin, work)
+    month = next_month_of(admin)
+    day = f"{month[:8]}15"
+
+    # 2. A day in the calendar leads to ideas for that day.
+    admin.goto(f"/topics?view=month&day={month}")
+    calendar = admin.get_by_role("list", name="Calendar")
+    chosen = admin.get_by_role("region", name="Chosen day")
+    calendar.get_by_role("button", name="Open").nth(14).click()
+    expect(chosen).to_contain_text("Nothing is planned.")
+    chosen.get_by_role("link", name="Find ideas").click()
+    expect(admin).to_have_url(re.compile(f"/ideas\\?day={day}"))
+
+    # 3. A competitor's page gives the idea, and a person writes the text.
+    ideas = admin.get_by_role("list", name="Pages of competitors")
+    expect(ideas.get_by_role("listitem")).to_have_count(2)
+    expect(ideas.get_by_role("listitem").first).to_contain_text("Diwali gift boxes")
+    ideas.get_by_role("button", name="Use “Diwali gift boxes”").click()
+    expect(admin.get_by_label("Day")).to_have_value(day)
+    expect(admin.get_by_label("Text")).to_have_value("")
+    admin.get_by_label("Title").fill("Our own Diwali boxes")
+    admin.get_by_label("Text").fill("Bread and sweets for families")
+    admin.get_by_role("button", name="Save").click()
+    expect(admin.get_by_role("status")).to_contain_text("Added to")
+    expect(ideas.get_by_role("listitem").first).to_contain_text("Already used")
+
+    # 4. Research a subject, and add it without a source.
+    admin.get_by_role("searchbox", name="Subject").fill("Diwali gift boxes")
+    admin.get_by_role("button", name="Research").click()
+    found = admin.get_by_role("list", name="On competitors’ websites")
+    expect(found).to_contain_text("Sweet boxes for offices")
+    admin.get_by_role("button", name="Add “Diwali gift boxes” as a topic").click()
+    admin.get_by_label("Text").fill("A second choice")
+    admin.get_by_label("Why").fill("People ask for it")
+    admin.get_by_role("button", name="Save").click()
+
+    # 5. Both are choices for the same day: one is approved, one is rejected.
+    admin.get_by_role("link", name="Open the calendar").click()
+    calendar.get_by_role("button", name="Open").nth(14).click()
+    rows = chosen.get_by_role("listitem")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("Idea from a competitor")
+    expect(rows.nth(1)).to_contain_text("Your own")
+    rows.nth(0).get_by_role("button", name="Approve").click()
+    expect(rows.nth(0)).to_contain_text("Approved")
+    rows.nth(1).get_by_role("button", name="Reject").click()
+    rows.nth(1).get_by_role("button", name="Yes").click()
+    expect(rows.nth(1)).to_contain_text("Rejected")
+    rows.nth(0).get_by_role("link").click()
+    expect(admin.get_by_text("Based on: Competitor: Delta")).to_be_visible()
+    source = admin.get_by_role("link", name="https://delta.example/blog/diwali")
+    expect(source).to_be_visible()
+
+    # 6. A Viewer reads, and changes nothing.
+    viewer.goto("/ideas")
+    expect(viewer.get_by_text("Our story")).to_be_visible()
+    expect(viewer.get_by_role("button", name="Use")).to_have_count(0)
+    viewer.goto(f"/topics?view=month&day={month}")
+    viewer.get_by_role("button", name="Open").nth(14).click()
+    region = viewer.get_by_role("region", name="Chosen day")
+    expect(region.get_by_role("listitem")).to_have_count(2)
+    expect(region.get_by_role("link", name="Find ideas")).to_have_count(0)
 
 
 def approve_topic(page, **values):
@@ -3397,6 +3485,7 @@ def test_every_page_fits_on_a_phone(new_page, work):
     assert call(page, "POST", path, body)["status"] == 201
 
     for path in (
+        "/ideas",
         f"/topics?day={month}",
         f"/topics?view=week&day={month}",
         f"/topics/{topic['id']}",

@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 
-from app import audit, planning
+from app import audit, ideas, planning
 from app.auth import Account, Db
 from app.models import (
     Company,
@@ -26,7 +26,7 @@ from app.profile import missing_info
 from app.schemas import (
     PlanningInfo,
     ReviewInfo,
-    TopicData,
+    TopicAdd,
     TopicDecision,
     TopicDetails,
     TopicInfo,
@@ -218,14 +218,15 @@ def list_topics(db: Db, start: date, end: date):
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=TopicDetails)
-def add_topic(data: TopicData, account: Editor, request: Request, db: Db):
+def add_topic(data: TopicAdd, account: Editor, request: Request, db: Db):
     """A topic by a person. It needs approval like all others."""
     strategy = approved_strategy(db)
     if strategy is None:
         raise NO_STRATEGY
     _check_day(db, data.planned_on)
     topic = Topic(
-        **data.model_dump(),
+        **{name: getattr(data, name) for name in FIELDS},
+        evidence=ideas.evidence_of(db, data),
         added_by_id=account.user.id,
         strategy_id=strategy.id,
         is_sample=False,

@@ -249,6 +249,14 @@ export const TOPIC_KINDS = {
   promotional: 'Promotional',
 }
 
+// Where a topic came from.
+export const topicOrigin = ({ added_by, evidence }) =>
+  !added_by
+    ? 'From the AI'
+    : evidence.some(({ kind }) => kind === 'competitor')
+      ? 'Idea from a competitor'
+      : 'Your own'
+
 export const TOPIC_STATUS = {
   waiting: 'Waiting to be written again',
   writing: 'Being written again…',

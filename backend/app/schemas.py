@@ -3,7 +3,7 @@
 import enum
 from datetime import date, datetime
 from datetime import time as Clock
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, NotRequired, Self
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -19,6 +19,7 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+from typing_extensions import TypedDict  # pydantic needs this one on Python 3.11
 
 from app.models import (
     CompanyStatus,
@@ -397,6 +398,32 @@ class CompetitorInfo(CompetitorUpdate):
     is_sample: bool
 
 
+class CompetitorPage(BaseModel):
+    """A page of a competitor, as an idea for a topic."""
+
+    competitor_id: int
+    competitor: str
+    title: str
+    url: str
+    text: str  # only the beginning
+    topic_id: int | None  # the topic that was made from it
+
+
+class FoundPage(BaseModel):
+    """The part of a competitor's page that fits a question."""
+
+    competitor_id: int
+    competitor: str
+    url: str
+    text: str
+    score: float
+
+
+class IdeaResults(BaseModel):
+    own: list[FoundSection]
+    competitors: list[FoundPage]
+
+
 class CompetitorSectionInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -532,9 +559,10 @@ class StrategyInfo(BaseModel):
     requested_by: str
 
 
-class Evidence(BaseModel):
+class Evidence(TypedDict):
     kind: str
     label: str
+    url: NotRequired[str]  # the page of a competitor that gave the idea
 
 
 class StrategyItemInfo(BaseModel):
@@ -616,6 +644,19 @@ class TopicData(BaseModel):
     title: Name
     text: LongText
     reasoning: LongText
+
+
+class TopicAdd(TopicData):
+    """A topic by a person, and where they found the idea: see ideas.py."""
+
+    competitor_url: Annotated[str, Field(max_length=500)] | None = None
+    document_section_id: int | None = None
+
+    @model_validator(mode="after")
+    def one_source(self) -> Self:
+        if self.competitor_url and self.document_section_id:
+            raise ValueError("Choose one source")
+        return self
 
 
 class TopicUpdate(TopicData):
