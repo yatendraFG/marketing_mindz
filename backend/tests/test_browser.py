@@ -4014,6 +4014,36 @@ def test_five_titles_for_each_topic(new_page, test_engine, site_storage, monkeyp
     expect(admin.get_by_label("Text", exact=True)).to_be_visible()
 
 
+def test_posting_on_facebook_by_hand(new_page, test_engine, site_storage, monkeypatch):
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    admin = new_page()
+    # Nothing of the test reaches the real website.
+    admin.context.route("https://www.facebook.com/**", lambda r: r.fulfill(body="Facebook"))
+    admin.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    register(admin, "Hand Bakery", "admin@hand.example")
+    path = "/accounts/facebook/connect"
+    assert call(admin, "POST", path, {"name": "Hand Page"})["status"] == 200
+    admin.goto("/create")
+    admin.get_by_label("Text", exact=True).fill("Fresh bread today")
+    admin.get_by_role("radio", name="On a day").check()
+    admin.get_by_role("button", name="Schedule").click()
+    mine = admin.get_by_role("list", name="Your posts")
+    mine.get_by_role("button", name="Post on Facebook myself").click()
+    with admin.context.expect_page() as opened:
+        mine.get_by_role("link", name="Copy text and open Facebook").click()
+    expect(opened.value).to_have_url("https://www.facebook.com/")
+    opened.value.close()
+    expect(mine.get_by_text("The text is copied.")).to_be_visible()
+    assert admin.evaluate("navigator.clipboard.readText()") == "Fresh bread today"
+    admin.set_viewport_size({"width": 360, "height": 740})
+    assert admin.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    mine.get_by_role("button", name="I posted it").click()
+    expect(mine.get_by_text("Posted by you")).to_be_visible()
+    admin.goto("/publishing")
+    expect(admin.get_by_text("A person posted it themselves")).to_be_visible()
+    expect(admin.get_by_role("button", name="Post on Facebook myself")).to_have_count(0)
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})

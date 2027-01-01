@@ -897,6 +897,7 @@ class PostInfo(BaseModel):
         "text",
         "files",
         "url",
+        "is_by_hand",
     )
 
     id: int
@@ -916,7 +917,22 @@ class PostInfo(BaseModel):
     text: str | None
     files: list[str]
     url: str | None
+    is_by_hand: bool  # a person says that they posted it themselves
     requested_by: str
+
+
+class PostFile(BaseModel):
+    id: int
+    name: str
+
+
+class PostByHand(BaseModel):
+    """What a person needs to post it themselves."""
+
+    version: int
+    title: str | None
+    text: str
+    files: list[PostFile]
 
 
 class PlatformChoice(BaseModel):

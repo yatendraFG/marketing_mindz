@@ -1585,3 +1585,12 @@ details .history {
   flex-direction: column;
   align-items: stretch;
 }
+
+.by-hand {
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.by-hand li {
+  margin-bottom: 0.6rem;
+}

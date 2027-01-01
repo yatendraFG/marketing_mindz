@@ -7,6 +7,7 @@
 - Only approved content can be scheduled: exactly the version on the screen.
 - There is one post for each content, unless it was cancelled. So nothing is
   posted twice.
+- A person can also post it themselves, and say so. Then it never goes out again.
 - "Publish now" is the same as scheduling it for this moment.
 """
 
@@ -21,6 +22,8 @@ from app.approved import approved_contents
 from app.models import (
     AccountStatus,
     Content,
+    ContentMedia,
+    Media,
     Platform,
     Post,
     PostStatus,
@@ -29,6 +32,7 @@ from app.models import (
     utc_now,
 )
 from app.platforms import NAMES as PLATFORM_NAMES
+from app.platforms import RULES, posted_text
 from app.profile import CHANGED_BY_SOMEONE_ELSE
 from app.tenancy import CompanySession
 
@@ -154,7 +158,7 @@ def schedule(
 
 
 def _lock_post(
-    db: CompanySession, post_id: int, version: int, allowed: set[PostStatus]
+    db: CompanySession, post_id: int, version: int | None, allowed: set[PostStatus]
 ) -> Post:
     post = db.scalar(
         select(Post)
@@ -167,7 +171,7 @@ def _lock_post(
     # The state says more than "somebody changed it", so it comes first.
     if post.status not in allowed:
         raise _conflict(f"This is not possible: the post is {NAMES[post.status]}.")
-    if post.version != version:
+    if version is not None and post.version != version:
         raise CHANGED_BY_SOMEONE_ELSE
     return post
 
@@ -210,5 +214,54 @@ def cancel(
     post.is_active = None  # makes room for another post of this content
     post.next_try_at = None
     _record(db, request, "post_cancelled", user_id, db.get(Content, post.content_id))
+    db.commit()
+    return post
+
+
+def by_hand(
+    db: CompanySession, post_id: int, version: int | None = None
+) -> tuple[Post, Content, list[Media]]:
+    """A locked post that a person may post themselves, with its text and files.
+
+    Not while it still goes out by itself to a real account: then it could be
+    there twice. A mock posts nothing, so that one is always possible.
+    """
+    db.commit()
+    content_id = db.scalar(select(Post.content_id).where(Post.id == post_id))
+    if content_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Post not found.")
+    content = _approved(db, content_id, None)
+    post = _lock_post(db, post_id, version, WAITING | {S.PUBLISHED})
+    if not post.is_mock and post.status not in (S.FAILED, S.MISSED):
+        raise _conflict(
+            "This is not possible: the post is posted already."
+            if post.status is S.PUBLISHED
+            else "This post goes out by itself. Cancel it first to post it yourself."
+        )
+    if content.is_sample:
+        raise _conflict("This is a sample. Write your own text before you post it.")
+    files = db.scalars(
+        select(Media)
+        .join(ContentMedia, ContentMedia.media_id == Media.id)
+        .where(ContentMedia.content_id == content_id)
+        .order_by(Media.id)
+    )
+    return post, content, list(files)
+
+
+def posted_by_hand(
+    db: CompanySession, request: Request, post_id: int, version: int, user_id: int
+) -> Post:
+    """A person says that they posted it. We believe them, and never post it again."""
+    post, content, files = by_hand(db, post_id, version)
+    post.title = content.title if RULES[content.platform].title_limit else None
+    post.text = posted_text(content.platform, content)
+    post.files = [file.name for file in files]
+    post.status = S.PUBLISHED
+    post.published_at = utc_now()
+    post.is_by_hand, post.is_mock = True, False
+    post.next_try_at = None
+    post.error, post.is_uncertain = None, False
+    _record(db, request, "post_by_hand", user_id, content)
     db.commit()
     return post

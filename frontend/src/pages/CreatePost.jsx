@@ -20,6 +20,7 @@ import {
   SuccessMessage,
 } from '../ui.jsx'
 import { Files, Media } from '../PostFiles.jsx'
+import ByHand from '../ByHand.jsx'
 import PostMaker from '../PostMaker.jsx'
 import PostTitles from '../PostTitles.jsx'
 import { useCheck, withoutSign, withSign } from '../postDraft.js'
@@ -168,7 +169,8 @@ function Preview({ found, account, files, ownText, text, onOwnText }) {
   )
 }
 
-function Result({ posts, wasNow, onAgain }) {
+function Result({ posts: made, wasNow, onAgain }) {
+  const [posts, setPosts] = useState(made)
   return (
     <>
       <SuccessMessage>
@@ -184,6 +186,13 @@ function Result({ posts, wasNow, onAgain }) {
             <div className="text">
               {PLATFORMS[post.platform]}, {post.account_name}{' '}
               {post.is_mock && <Badge kind="sample">Mock</Badge>}
+              {post.is_by_hand && <Badge kind="good">Posted by you</Badge>}
+              <ByHand
+                post={post}
+                onChanged={(done) =>
+                  setPosts((all) => all.map((old) => (old.id === done.id ? done : old)))
+                }
+              />
             </div>
           </li>
         ))}

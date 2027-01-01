@@ -612,6 +612,10 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - I3: our worker sends a post at its time. It is not planned at Buffer, so changing, cancelling and the approvals keep working here.
 - I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.
 - I5: ask the user before the first real post.
+- I6: "Post on Facebook myself" (also Instagram; approved by the user on 2027-01-01) is for people without a connected account. It copies the
+  text and opens the website; the person posts there and presses "I posted it". We believe them: `is_by_hand` on a post, which then counts as
+  real, without numbers. It is not offered while a real post still goes out by itself, and never for samples. `ByHand.jsx`, `by_hand()` in `publishing.py`.
+- I7: no browser automation and no stored logins of Facebook or Instagram, also not through an MCP server.
 
 ## Before going live
 

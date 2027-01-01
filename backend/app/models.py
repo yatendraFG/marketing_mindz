@@ -1011,6 +1011,8 @@ class Post(Versioned, CompanyOwned, Base):
     channel_id: Mapped[str | None] = mapped_column(String(100))
     # The post at Buffer. With "publishing": it is on its way there.
     external_id: Mapped[str | None] = mapped_column(String(100))
+    # A person posted it themselves and told us so. We cannot check that.
+    is_by_hand: Mapped[bool] = mapped_column(default=False)
     numbers_checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 

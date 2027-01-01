@@ -523,6 +523,69 @@ def test_a_suspended_company_posts_nothing(
 # Calendar
 
 
+def by_hand(client, post, version=None):
+    url = f"/api/posts/{post['id']}/by-hand"
+    if version is None:
+        return client.get(url)
+    return client.post(url, json={"version": version})
+
+
+@pytest.fixture
+def own_words(db):
+    """Nothing that the test writes is a sample."""
+
+    def mark(content):
+        db.execute(update(Content).where(Content.id == content["id"]).values(is_sample=False))
+        db.commit()
+        return content
+
+    return mark
+
+
+def test_posting_by_hand(editor, account, approved, own_words, clock, run, db):
+    post = schedule(editor, own_words(approved())).json()
+    shown = by_hand(editor, post).json()
+    assert shown["text"] and shown["version"] == post["version"]
+    assert posts(editor, "upcoming")  # looking at it changes nothing
+    assert by_hand(editor, post, post["version"] + 1).status_code == 409
+    done = by_hand(editor, post, post["version"]).json()
+    assert (done["status"], done["is_by_hand"], done["is_mock"]) == ("published", True, False)
+    assert done["text"] == shown["text"]
+    clock(LATER_UTC)
+    run()  # it does not go out again
+    assert [p["version"] for p in posts(editor, "history")] == [done["version"]]
+    assert by_hand(editor, post, done["version"]).status_code == 409
+    action = db.scalar(select(AuditLog.action).order_by(AuditLog.id.desc()).limit(1))
+    assert action == "post_by_hand"
+
+
+def test_a_mock_can_still_be_posted_by_hand(editor, account, approved, own_words, clock, run):
+    schedule(editor, own_words(approved()), None)
+    run()
+    [post] = posts(editor, "history")
+    assert post["is_mock"] and by_hand(editor, post, post["version"]).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "status, answer",
+    [(S.SCHEDULED, 409), (S.PUBLISHING, 409), (S.PUBLISHED, 409), (S.FAILED, 200), (S.MISSED, 200)],
+)
+def test_a_real_post_is_never_there_twice(
+    editor, account, approved, own_words, clock, db, status, answer
+):
+    post = schedule(editor, own_words(approved())).json()
+    db.execute(update(Post).values(is_mock=False, status=status))
+    db.commit()
+    assert by_hand(editor, post).status_code == answer
+
+
+def test_a_sample_is_not_posted_by_hand(editor, account, approved, clock, db):
+    content = approved()
+    db.execute(update(Content).values(is_sample=True))
+    db.commit()
+    assert by_hand(editor, schedule(editor, content).json()).status_code == 409
+
+
 def test_the_calendar(editor, approved, draft, written, topic, clock, run):
     empty = written(TopicStatus.APPROVED, day=5)
     written(TopicStatus.REJECTED, day=6)

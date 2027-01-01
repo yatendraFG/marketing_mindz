@@ -89,6 +89,11 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 2. Tick the posts that you want, choose the platforms, and press Write selected posts. Titles without a tick are not written or posted.
 3. Read the posts. Reject or change some, and press Schedule.
 
+## Post on Facebook or Instagram yourself
+
+Works without a real connected account. Schedule a post, and press "Post on Facebook myself" beside it on Create post, Calendar or Publishing.
+The text is copied and Facebook opens in your browser. Paste it, post it, come back, and press "I posted it".
+
 ## Try a whole week at once
 
 1. Connect an account under Accounts, and have some products, documents or your website, so that there are topics.

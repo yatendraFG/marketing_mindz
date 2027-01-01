@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from './api.js'
+import ByHand from './ByHand.jsx'
 import { formatLocalTime } from './dates.js'
 import { canPublish, useAccount, useAction } from './hooks.js'
 import { PLATFORMS, POST_STATUS, postColour } from './labels.js'
@@ -25,6 +26,7 @@ export function PostText({ post }) {
         {done ? 'Published' : 'Planned for'}{' '}
         {formatLocalTime(done ? post.published_local : post.local_time)}, account “
         {post.account_name}”.
+        {post.is_by_hand && ' A person posted it themselves and said so here.'}
         {done && post.is_mock && ' This was a mock: nothing was really posted.'}
         {done && post.url && (
           <>
@@ -165,6 +167,7 @@ export function PostRow({ post, onChanged }) {
           </details>
         )}
         <PostActions post={post} onChanged={onChanged} />
+        <ByHand post={post} onChanged={onChanged} />
       </div>
     </li>
   )

@@ -26,10 +26,13 @@ from app.models import (
 )
 from app.permissions import Permission, require
 from app.planning import company_zone
+from app.platforms import RULES, posted_text
 from app.schemas import (
     CalendarItem,
     CalendarState,
     ContentVersion,
+    PostByHand,
+    PostFile,
     PostInfo,
     PostRequest,
 )
@@ -142,6 +145,26 @@ def cancel_post(
     post_id: int, data: ContentVersion, account: Publisher, request: Request, db: Db
 ):
     publishing.cancel(db, request, post_id, data.version, account.user.id)
+    return _one(db, post_id)
+
+
+@router.get("/posts/{post_id}/by-hand", response_model=PostByHand)
+def show_for_posting_by_hand(post_id: int, account: Publisher, db: Db):
+    """The text to copy, and the files. Changes nothing."""
+    post, content, files = publishing.by_hand(db, post_id)
+    return PostByHand(
+        version=post.version,
+        title=content.title if RULES[content.platform].title_limit else None,
+        text=posted_text(content.platform, content),
+        files=[PostFile(id=file.id, name=file.name) for file in files],
+    )
+
+
+@router.post("/posts/{post_id}/by-hand", response_model=PostInfo)
+def say_posted_by_hand(
+    post_id: int, data: ContentVersion, account: Publisher, request: Request, db: Db
+):
+    publishing.posted_by_hand(db, request, post_id, data.version, account.user.id)
     return _one(db, post_id)
 
 

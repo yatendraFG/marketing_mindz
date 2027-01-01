@@ -459,6 +459,7 @@ const ACTIONS = {
   post_rescheduled: 'Scheduled a post again',
   post_cancelled: 'Cancelled a post',
   post_published: 'Published',
+  post_by_hand: 'Posted it themselves',
   post_failed: 'Publishing did not work',
   post_missed: 'Missed the time of a post',
   content_approved: 'Approved content',

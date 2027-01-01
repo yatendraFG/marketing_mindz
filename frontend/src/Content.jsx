@@ -10,6 +10,7 @@ import {
   formatTime,
   PLATFORMS,
 } from './labels.js'
+import ByHand from './ByHand.jsx'
 import { PostActions, PostStatus, PostText } from './Post.jsx'
 import { ReviewHistory } from './Review.jsx'
 import { Badge, ConfirmButton, ErrorMessage, Field, SaveForm } from './ui.jsx'
@@ -379,6 +380,7 @@ export default function Content({
                 time={time}
                 onChanged={onChanged}
               />
+              {post && <ByHand post={post} onChanged={onChanged} />}
             </section>
           )}
           {open && (
