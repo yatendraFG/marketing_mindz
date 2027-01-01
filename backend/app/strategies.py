@@ -21,7 +21,7 @@ from app.models import (
     StrategyItem,
     StrategyReview,
     StrategyStatus,
-    utc_now,
+    touch,
 )
 from app.profile import CHANGED_BY_SOMEONE_ELSE
 from app.tenancy import CompanySession
@@ -158,7 +158,7 @@ def open_for_editing(
         raise _refuse(strategy)
     if strategy.status is S.IN_REVIEW:
         strategy.status = S.DRAFT
-    strategy.changed_at = utc_now()
+    touch(strategy)
     return strategy
 
 

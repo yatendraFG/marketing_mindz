@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
 
+from app import models
 from app.config import settings
 from app.models import (
     AuditLog,
@@ -271,6 +272,18 @@ def test_editing_an_open_strategy(session, add, db, user, before, after):
     # an item was changed.
     assert db.get(Strategy, strategy_id).version == 2
     refused(409, decide, session, None, strategy_id, 1, A.SUBMITTED, user)
+
+
+def test_an_edit_at_the_same_moment_is_still_a_new_version(
+    session, add, db, user, monkeypatch
+):
+    strategy_id = add(S.DRAFT)
+    made_at = db.get(Strategy, strategy_id).changed_at
+    monkeypatch.setattr(models, "utc_now", lambda: made_at)
+    open_for_editing(session, strategy_id, 1, user)
+    session.commit()
+    db.expire_all()
+    assert db.get(Strategy, strategy_id).version == 2
 
 
 @pytest.mark.parametrize(

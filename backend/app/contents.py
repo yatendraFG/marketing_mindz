@@ -36,7 +36,7 @@ from app.models import (
     PostStatus,
     ReviewAction,
     Topic,
-    utc_now,
+    touch,
 )
 from app.platforms import NAMES as PLATFORM_NAMES
 from app.platforms import media_problems, text_problems
@@ -208,7 +208,7 @@ def open_for_editing(db: CompanySession, content_id: int, version: int) -> Conte
         content.is_sample = False
     content.status = S.DRAFT  # an approval was for the old text
     _forget_error(content)
-    content.changed_at = utc_now()
+    touch(content)
     return content
 
 
@@ -235,7 +235,7 @@ def choose_media(
         ContentMedia(content_id=content_id, media_id=media_id)
         for media_id in sorted(media_ids)
     )
-    content.changed_at = utc_now()  # another version, as for a new text
+    touch(content)  # another version, as for a new text
     if content.status is not S.FAILED:
         content.status = S.DRAFT
     return content

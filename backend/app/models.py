@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
+from sqlalchemy.orm.attributes import flag_modified
 
 
 class Role(enum.StrEnum):
@@ -431,6 +432,16 @@ class Versioned:
     @declared_attr.directive
     def __mapper_args__(cls) -> dict:
         return {"version_id_col": cls.__table__.c.version}
+
+
+def touch(row: "Strategy | Topic | Content") -> None:
+    """Somebody changes it: it always gets a new version.
+
+    The clock of Windows can say the same time twice. Without the mark, a change of
+    only its items or files would then keep the version, and an old approval would fit.
+    """
+    row.changed_at = utc_now()
+    flag_modified(row, "changed_at")
 
 
 class Suggested:

@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app import audit
 from app.config import settings
-from app.models import ReviewAction, Topic, TopicReview, TopicStatus, utc_now
+from app.models import ReviewAction, Topic, TopicReview, TopicStatus, touch
 from app.profile import CHANGED_BY_SOMEONE_ELSE
 from app.tenancy import CompanySession
 
@@ -157,7 +157,7 @@ def open_for_editing(db: CompanySession, topic_id: int, version: int) -> Topic:
     _require(topic, S.IN_REVIEW, S.REVISION_REQUESTED, S.APPROVED)
     topic.status = S.IN_REVIEW
     topic.error = None
-    topic.changed_at = utc_now()
+    touch(topic)
     return topic
 
 
