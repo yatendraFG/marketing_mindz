@@ -833,6 +833,27 @@ def test_documents_website_and_search(
     expect(website).to_contain_text("Ready")
     expect(website.get_by_role("button", name="Read again")).to_be_enabled()
 
+    # Find topics reads it too, and a page or heading becomes a post.
+    long = "We bring fresh bread to your door, on every day of the week."
+    pages += [
+        {
+            "location": "https://paper.example/blog/bike",
+            "text": f"Why we use bicycles | Paper Bakery\n{long}\nIs it still warm?\n{long}",
+        }
+    ]
+    open_from_menu(admin, "Find topics")
+    own = admin.get_by_role("region", name="From your website")
+    own.get_by_role("button", name="Read my website again").click()
+    expect(own).to_contain_text("Reading your website")
+    worker.do_waiting_work()
+    topics = own.get_by_role("list", name="Topics from your website")
+    expect(topics.get_by_role("listitem")).to_have_count(2)
+    expect(topics.get_by_role("listitem").first).to_contain_text("Why we use bicycles")
+    topics.get_by_role("button", name="Create post about “Is it still warm?”").click()
+    expect(admin.get_by_role("textbox", name="Title")).to_have_value("Is it still warm?")
+    expect(admin.get_by_label("Text", exact=True)).to_have_value(re.compile(long))
+    open_from_menu(admin, "Documents")
+
     # 4. Everyone can search, and sees the source.
     open_from_menu(viewer, "Search")
 
@@ -885,7 +906,7 @@ def test_documents_website_and_search(
         ("Switched off a section", "paper.example, section 2"),
     ):
         entry = admin.get_by_role("row", name=action).filter(has_text=details)
-        expect(entry).to_have_count(1)
+        expect(entry.first).to_be_visible()
 
 
 def test_long_documents_come_in_parts(new_page):

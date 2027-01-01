@@ -20,6 +20,12 @@ Workflow: company profile and documents -> knowledge base -> market and competit
 **strategy approval** -> topic calendar -> **topic approval** -> platform selection -> content generation -> **content approval** ->
 publish or schedule -> analytics -> dashboard.
 
+## The newest plan
+
+`docs/MASTER_PROMPT_V2.md` came from the user on 2027-01-01, word for word; do not edit it. `docs/GAP_REPORT.md` compares it with the project.
+The user wants the flow completed by it, tested with free APIs first and paid ones later. It asks for approval of decisions about
+architecture, security, database structure and scope. The order of the work waits for the user's answer.
+
 ## The user's master plan
 
 `docs/MASTER_INSTRUCTIONS.md` is the user's complete plan, saved word for word on 2026-12-31. Do not edit it. Read the section
@@ -227,6 +233,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   platform, and their posts: all or nothing. It uses `add_approved()` in `topics.py` and `contents.py`, and `add_post()` in `publishing.py`, so
   the limits, accounts and the worker are the same. `/check` gives the previews and saves nothing. The source is a topic of the monthly plan
   (`topic`) or one of My topics (`saved_idea_id`). `POST /api/media` uploads a file before its post exists; unused ones are removed after a day.
+- `GET /api/ideas/website` (`website_ideas()` in `ideas.py`): every page of the company's own website and the headings on it as topics, with the
+  state of the reading. Find topics has the button that asks the worker to read it. `/api/ideas/knowledge` leaves the website out.
 - `backend/app/drafts.py`: `POST /api/quick-posts/draft` makes a ready post (title, text, hashtags, shorter texts where needed, next free day)
   from a topic, without AI and without saving. Stage 12: the real AI can give the same answer. `version` 1, 2, ... are other versions.
 - "My topics" is the table `saved_ideas`, with `/api/ideas/saved` in `ideas.py`. A used one gets its `topic_id` and leaves the list.

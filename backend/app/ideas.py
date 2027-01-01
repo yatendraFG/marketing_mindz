@@ -18,14 +18,17 @@ from sqlalchemy import func, select
 
 from app import embeddings
 from app.auth import Account, Db
-from app.drafts import QUESTIONS
+from app.documents import document_info
+from app.drafts import QUESTIONS, sentences_of
 from app.knowledge import NOT_READY, search, search_competitors
 from app.models import (
     Audience,
+    BusinessProfile,
     Company,
     Competitor,
     CompetitorSection,
     Document,
+    DocumentKind,
     DocumentSection,
     DocumentStatus,
     Product,
@@ -42,6 +45,7 @@ from app.schemas import (
     SavedIdeaAdd,
     SavedIdeaInfo,
     SearchRequest,
+    WebsiteIdeas,
 )
 from app.tenancy import CompanySession
 from app.website import ARTICLE
@@ -55,6 +59,12 @@ MAX_SAVED = 200
 # From one document: how many ideas, from how many sections at the beginning.
 IDEAS_OF_ONE, SECTIONS_OF_ONE = 6, 60
 SHORTEST_IDEA = 40  # characters
+IDEAS_OF_PAGE = 5  # of the own website
+LONGEST_HEADING = 90  # characters
+SHORTEST_LINE = 25  # shorter ones are mostly buttons, such as "Shop now"
+# Lists of posts and of commands are no headings.
+_NO_HEADING = re.compile(r"^[-•*]|[|…]|://|[.!:;,।]$|\b20\d\d, |\d[ap]\.?m\b")
+_NO_TITLE = frozenset(("home", "homepage", "home page", "index", "welcome"))
 # Pages that say nothing about what a competitor posts or sells.
 _NO_IDEA = re.compile(
     r"/(contact|privacy|terms|cookie|cart|checkout|login|sign-?in|sign-?up|register"
@@ -88,13 +98,14 @@ def _real_competitor_pages():
     )
 
 
-def _without_name(titles: dict[str, str]) -> dict[str, str]:
-    """Leaves out the end that several pages share: the name of the website."""
+def _without_name(titles: dict[str, str], name: str = "") -> dict[str, str]:
+    """Leaves out the end that several pages share, or that is this name."""
     parts = {url: _BEFORE_NAME.split(title) for url, title in titles.items()}
     ends = [words[-1] for words in parts.values() if len(words) > 1]
     return {
         url: title[: title.rfind(words[-1])].rstrip(" |–—·•-")
-        if len(words) > 1 and ends.count(words[-1]) > 1
+        if len(words) > 1
+        and (ends.count(words[-1]) > 1 or words[-1].casefold() == name.casefold())
         else title
         for url, title in titles.items()
         for words in [parts[url]]
@@ -190,15 +201,14 @@ def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
             DocumentSection.is_used,
             DocumentSection.position <= SECTIONS_OF_ONE,
             Document.status == DocumentStatus.READY,
+            Document.kind != DocumentKind.WEBSITE,  # see website_ideas()
         )
         .order_by(DocumentSection.document_id.desc(), DocumentSection.position)
     )
     found: dict[int, dict[str, KnowledgeIdea]] = {}
     for section_id, document_id, location, position, text, name in rows:
-        title, is_page = _title(text), (location or "").startswith("http")
+        title = _title(text)
         if len(text) < SHORTEST_IDEA or len(title) < 3:
-            continue
-        if is_page and _NO_IDEA.search(urlsplit(location).path):
             continue
         of_one = found.setdefault(document_id, {})
         key = location or str(position)
@@ -208,12 +218,100 @@ def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
                 document_section_id=section_id,
                 title=title,
                 text=_lines(rest),
-                source=location if is_page else ", ".join(filter(None, (name, location))),
+                source=", ".join(filter(None, (name, location))),
             )
     turns = zip_longest(
         *_product_ideas(db), *(of_one.values() for of_one in found.values())
     )
     return [idea for turn in turns for idea in turn if idea][:MAX_IDEAS]
+
+
+def _is_heading(line: str, following: str) -> bool:
+    """A short line without an end, above a real text. Questions count too."""
+    return (
+        3 <= len(line) <= LONGEST_HEADING
+        and len(following) >= SHORTEST_IDEA
+        and not following.startswith(("|", "-", "•", "*"))
+        and not _NO_HEADING.search(line)
+    )
+
+
+def _is_text(line: str) -> bool:
+    """Not a button, and not a row of a table."""
+    return not line.startswith("|") and (
+        len(line) >= SHORTEST_LINE or line[-1] in ".!?।"
+    )
+
+
+def _topics_of_page(title: str, lines: list[tuple[int, str]]) -> list[tuple]:
+    """(section, title, text) for the page, and for each heading on it."""
+    found = [(lines[0][0], title, [])]
+    for number, (section_id, line) in enumerate(lines):
+        following = lines[number + 1][1] if number + 1 < len(lines) else ""
+        if _is_heading(line, following):
+            found.append((section_id, line, []))
+        elif _is_text(line):
+            found[-1][2].append(line)
+    topics = []
+    for section_id, name, texts in found:
+        text = "\n".join(texts)
+        if len(text) < SHORTEST_IDEA:
+            continue
+        if name.casefold().strip(" !") in _NO_TITLE or len(name) < 3:
+            sentences = sentences_of(text)
+            name = sentences[0][1] if sentences else name
+        topics.append((section_id, _title(name), text))
+    return topics[:IDEAS_OF_PAGE]
+
+
+def website_ideas(db: CompanySession) -> WebsiteIdeas:
+    """Every page of the own website that was read, and the headings on it.
+
+    Articles come first. Each page gives one topic before any gives a second one.
+    """
+    address = db.scalar(select(BusinessProfile.website))
+    row = db.execute(
+        select(Document, User)
+        .join(User, User.id == Document.uploaded_by_id)
+        .where(Document.kind == DocumentKind.WEBSITE)
+    ).first()
+    if row is None:
+        return WebsiteIdeas(address=address, website=None, pages=0, ideas=[])
+    titles: dict[str, str] = {}
+    pages: dict[str, list[tuple[int, str]]] = {}
+    for section_id, url, text in db.execute(
+        select(DocumentSection.id, DocumentSection.location, DocumentSection.text)
+        .where(DocumentSection.document_id == row.Document.id, DocumentSection.is_used)
+        .order_by(DocumentSection.position)
+    ):
+        if not url or _NO_IDEA.search(urlsplit(url).path):
+            continue
+        # Each section of a page begins with the title of the page.
+        first, _, rest = text.partition("\n")
+        titles.setdefault(url, first)
+        lines = (" ".join(line.split()) for line in (rest or first).splitlines())
+        pages.setdefault(url, []).extend((section_id, line) for line in lines if line)
+    name = db.scalar(select(Company.name).where(Company.id == db.company_id))
+    titles = _without_name(titles, name)
+    order = sorted(pages, key=lambda url: not ARTICLE.search(urlsplit(url).path))
+    found = [
+        [(url, *topic) for topic in _topics_of_page(titles[url], pages[url])]
+        for url in order
+        if pages[url]
+    ]
+    ideas: dict[str, KnowledgeIdea] = {}
+    for turn in zip_longest(*found):
+        for url, section_id, title, text in filter(None, turn):
+            idea = KnowledgeIdea(
+                document_section_id=section_id, title=title, text=_lines(text), source=url
+            )
+            ideas.setdefault(title.casefold(), idea)
+    return WebsiteIdeas(
+        address=address,
+        website=document_info(row.Document, row.User),
+        pages=len(pages),
+        ideas=list(ideas.values())[:MAX_IDEAS],
+    )
 
 
 def evidence_of(db: CompanySession, data: IdeaSource) -> list[dict[str, str]]:
@@ -266,6 +364,12 @@ def list_competitor_pages(db: Db):
 )
 def list_knowledge_ideas(db: Db):
     return knowledge_ideas(db)
+
+
+@router.get("/website", response_model=WebsiteIdeas, dependencies=[CanView])
+def list_website_ideas(db: Db):
+    """POST /api/knowledge/website asks the worker to read it."""
+    return website_ideas(db)
 
 
 # My topics

@@ -2,7 +2,14 @@ import { useId, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { formatDate, isDay } from '../dates.js'
-import { canEditTopics, useAccount, useAction, useLoad } from '../hooks.js'
+import {
+  canEditProfile,
+  canEditTopics,
+  useAccount,
+  useAction,
+  useLoad,
+  usePolling,
+} from '../hooks.js'
 import { evidenceText } from '../labels.js'
 import { TopicForm } from '../Topic.jsx'
 import {
@@ -363,39 +370,31 @@ function MyTopics({ ideas, canEdit, onChanged }) {
   )
 }
 
-function KnowledgeIdeas({ ideas, planner }) {
+// The first ideas, and the others after a click.
+function OwnIdeas({ label, ideas, planner }) {
   const [showAll, setShowAll] = useState(false)
   const shown = showAll ? ideas : ideas.slice(0, 6)
   return (
-    <section aria-label="From your knowledge base">
-      <h2>From your knowledge base</h2>
-      <p className="muted">
-        Topics for posts, from your own products,{' '}
-        <Link to="/documents">documents</Link> and website.
-      </p>
-      {ideas.length === 0 && (
-        <p>
-          Nothing yet. Add <Link to="/documents">documents</Link> or{' '}
-          <Link to="/profile">products</Link>, and topics appear here.
-        </p>
-      )}
-      <ul className="list" aria-label="Topics from your knowledge base">
+    <>
+      <ul className="list" aria-label={label}>
         {shown.map((idea) => {
           const { title, text, product_id, document_section_id, source } = idea
           return (
             <Idea
-              key={product_id ? `p${product_id}` : document_section_id}
+              key={`${product_id} ${document_section_id} ${title}`}
               name={title}
               planner={planner}
               idea={{
                 title,
                 text,
-                reasoning: `From our knowledge base: ${source}.`,
+                reasoning: `From our own information: ${source}.`,
                 source: product_id ? { product_id } : { document_section_id },
               }}
             >
               <strong>{title}</strong>
-              <small className="muted">{source}</small>
+              <small className="muted">
+                <Source location={source} />
+              </small>
               {text && <p className="clamp">{text}</p>}
             </Idea>
           )
@@ -406,16 +405,106 @@ function KnowledgeIdeas({ ideas, planner }) {
           Show all {ideas.length}
         </button>
       )}
+    </>
+  )
+}
+
+const isReading = (website) => ['waiting', 'reading'].includes(website?.status)
+
+// Topics from the company's own website, and the button that reads it.
+function WebsiteIdeas({ found, canRead, planner, onChanged }) {
+  const { busy, error, run } = useAction()
+  const { address, website, pages, ideas } = found
+  const wasRead = website?.url === address
+  return (
+    <section aria-label="From your website">
+      <h2>From your website</h2>
+      {!address && (
+        <p>
+          Enter your website in the <Link to="/profile">business profile</Link>, and
+          its pages become topics.
+        </p>
+      )}
+      {address && (
+        <p className="muted">
+          Goes through up to 20 pages of {address}, articles first. Each page and its
+          headings become topics.
+        </p>
+      )}
+      <ErrorMessage>{error}</ErrorMessage>
+      {isReading(website) && (
+        <p role="status">
+          <Badge kind="busy">Reading your website</Badge> This can take a few minutes.
+          You can go on working.
+        </p>
+      )}
+      {!isReading(website) && website?.error && (
+        <p className="message error">{website.error}</p>
+      )}
+      {website?.status === 'ready' && !website.error && ideas.length === 0 && (
+        <p>No page has enough text for a topic.</p>
+      )}
+      {address &&
+        !isReading(website) &&
+        (canRead ? (
+          <p>
+            <button
+              type="button"
+              className={wasRead ? undefined : 'primary'}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await api.post('/knowledge/website')
+                  onChanged()
+                })
+              }
+            >
+              {wasRead ? 'Read my website again' : 'Get topics from my website'}
+            </button>{' '}
+            {pages > 0 && <small className="muted">Pages with text: {pages}</small>}
+          </p>
+        ) : (
+          !wasRead && (
+            <p>A Company Admin or Marketing Manager can have it read here.</p>
+          )
+        ))}
+      <OwnIdeas label="Topics from your website" ideas={ideas} planner={planner} />
+    </section>
+  )
+}
+
+function KnowledgeIdeas({ ideas, planner }) {
+  return (
+    <section aria-label="From your knowledge base">
+      <h2>From your knowledge base</h2>
+      <p className="muted">
+        Topics for posts, from your own products and{' '}
+        <Link to="/documents">documents</Link>.
+      </p>
+      {ideas.length === 0 && (
+        <p>
+          Nothing yet. Add <Link to="/documents">documents</Link> or{' '}
+          <Link to="/profile">products</Link>, and topics appear here.
+        </p>
+      )}
+      <OwnIdeas
+        label="Topics from your knowledge base"
+        ideas={ideas}
+        planner={planner}
+      />
     </section>
   )
 }
 
 export default function Ideas() {
-  const canEdit = canEditTopics(useAccount().account)
+  const { account } = useAccount()
+  const canEdit = canEditTopics(account)
   const planning = useLoad('/topics/planning')
   const pages = useLoad('/ideas/competitors')
   const knowledge = useLoad('/ideas/knowledge')
+  const website = useLoad('/ideas/website')
   const mine = useLoad('/ideas/saved')
+  usePolling(isReading(website.data?.website), website.reload)
   const [parameters] = useSearchParams()
   const [open, setOpen] = useState(null) // which idea has its form open
   const [saved, setSaved] = useState(null)
@@ -451,7 +540,11 @@ export default function Ideas() {
           : 'Choose a topic. Its title, text and hashtags are written for you, and you choose where and when it is posted.'}
       </p>
       <ErrorMessage>
-        {planning.error || pages.error || knowledge.error || mine.error}
+        {planning.error ||
+          pages.error ||
+          knowledge.error ||
+          website.error ||
+          mine.error}
       </ErrorMessage>
       {canEdit && isForDay && today && day >= today && (
         <p className="notice">Ideas for {formatDate(day)}</p>
@@ -476,6 +569,14 @@ export default function Ideas() {
       <SubjectSearch planner={planner} />
       {knowledge.data && (
         <KnowledgeIdeas ideas={knowledge.data} planner={planner} />
+      )}
+      {website.data && (
+        <WebsiteIdeas
+          found={website.data}
+          canRead={canEditProfile(account)}
+          planner={planner}
+          onChanged={website.reload}
+        />
       )}
       {pages.data && <CompetitorIdeas pages={pages.data} planner={planner} />}
       {!isForDay && (

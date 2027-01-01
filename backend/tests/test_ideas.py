@@ -238,6 +238,65 @@ def test_ideas_from_products_and_documents(social, db, two_companies):
     assert len(social.get("/api/ideas/knowledge").json()) == 3
 
 
+PAGE = "Our bread is made with flour from the village next to ours."
+
+
+def add_website(db, company, pages):
+    website = add_document(db, company, list(pages.values()), [None] * len(pages), "W")
+    website.kind, website.url = "website", "https://own.example/"
+    for section, path in zip(
+        db.scalars(
+            select(DocumentSection)
+            .where(DocumentSection.document_id == website.id)
+            .order_by(DocumentSection.position)
+        ),
+        pages,
+        strict=True,
+    ):
+        section.location = f"https://own.example{path.partition('#')[0]}"
+    db.commit()
+
+
+def test_ideas_from_the_own_website(social, sign_in, db, two_companies):
+    company = two_companies[0]
+    nothing = {"address": None, "website": None, "pages": 0, "ideas": []}
+    assert social.get("/api/ideas/website").json() == nothing
+    add_website(
+        db,
+        company,
+        {
+            "/": f"Home | {company.name}\n{PAGE} Come and taste it.",
+            "/bread": f"Bread | {company.name}\nShort\nWhy is rye healthy?\n{PAGE}",
+            # The same page goes on in the next section.
+            "/bread#2": f"Bread | {company.name}\nHow we bake\n{PAGE}\n- {PAGE}",
+            "/contact": f"Contact\n{PAGE}",
+            "/blog/rye": f"Ten years of rye\n{PAGE}\nShop now\n| a | {PAGE} |\n"
+            f"Dec. 31, 2026, noon by Asha\n{PAGE}",
+        },
+    )
+    found = social.get("/api/ideas/website").json()
+    assert (found["website"]["status"], found["pages"]) == ("ready", 3)
+    assert [idea["title"] for idea in found["ideas"]] == [
+        "Ten years of rye",  # articles first
+        PAGE,  # "Home" says nothing
+        "Why is rye healthy?",
+        "How we bake",
+    ]
+    rye = found["ideas"][0]["text"]
+    assert rye == f"{PAGE}\nDec. 31, 2026, noon by Asha\n{PAGE}"  # without the button
+    bake = found["ideas"][-1]
+    assert bake["text"] == f"{PAGE}\n- {PAGE}"
+    assert bake["source"] == "https://own.example/bread"
+    # It can become a post, and is not in the other list as well.
+    source = {"document_section_id": bake["document_section_id"]}
+    idea = save(social, bake["title"], text=bake["text"], **source).json()
+    draft = social.post("/api/quick-posts/draft", json={"saved_idea_id": idea["id"]})
+    assert draft.json()["text"].startswith(PAGE)
+    assert social.get("/api/ideas/knowledge").json() == []
+    other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
+    assert other.get("/api/ideas/website").json() == nothing
+
+
 def save(client, title="Rye bread", **source):
     return client.post("/api/ideas/saved", json={"title": title} | source)
 

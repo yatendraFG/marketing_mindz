@@ -72,6 +72,7 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 2. Add products in the business profile, or upload a document, so that topics appear.
 3. Under Accounts, connect a mock account for Facebook.
 4. Under Find topics, press Create post at a topic, or search for a subject first. Save for later collects topics in My topics.
+   With a website in the business profile, press Get topics from my website: its pages and headings become topics.
 5. The title, text and hashtags are filled in, from your own information and without AI. Read and change them, add a picture,
    choose Facebook, and check the suggested day and time.
 6. Open Calendar and choose the day, to move, cancel or publish the post. The worker must be running.

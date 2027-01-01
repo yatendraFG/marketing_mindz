@@ -693,6 +693,15 @@ class KnowledgeIdea(BaseModel):
     document_section_id: int | None = None
 
 
+class WebsiteIdeas(BaseModel):
+    """Topics from the company's own website, and how far reading it is."""
+
+    address: str | None  # in the business profile
+    website: DocumentInfo | None  # None: it was never read
+    pages: int  # how many of them have text
+    ideas: list[KnowledgeIdea]
+
+
 class TopicUpdate(TopicData):
     version: int
 

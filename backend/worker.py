@@ -184,7 +184,8 @@ def read_document(document_id: int, company_id: int) -> None:
         document.status = DocumentStatus.READING
         db.commit()
         if document.kind is DocumentKind.WEBSITE:
-            answer = read_website(document.url)
+            # Articles too, because they are good topics for posts.
+            answer = read_website(document.url, articles=True)
         else:
             path = storage.path_of(company_id, document.storage_key)
             answer = read_file(path, document.kind)

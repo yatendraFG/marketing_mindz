@@ -579,9 +579,9 @@ def waiting_website(test_engine, monkeypatch):
             connection.execute(delete(table))
 
 
-def read_here(url, max_pages=website.MAX_PAGES):
+def read_here(url, max_pages=website.MAX_PAGES, articles=False):
     try:
-        return {"sections": website.read(url, max_pages)}
+        return {"sections": website.read(url, max_pages, articles)}
     except website.UnreadableWebsite as error:
         return {"error": str(error)}
 
