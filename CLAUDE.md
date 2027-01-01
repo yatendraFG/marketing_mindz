@@ -3,12 +3,16 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Stage 11 and the topic ideas complete)
+Last updated: 2027-01-01 (the simple design with Create post complete)
 
 ## Product
 
 AI-powered business intelligence, marketing strategy and social media management platform.
 Multi-tenant SaaS for small and medium businesses. "MarketMind" is a working name; the final name is undecided.
+
+The user's aim (2027-01-01): an easy tool for beginners to plan, post and schedule on social media, with analytics. Everyday work must
+stay simple. The flow they asked for: topics from the own knowledge base -> search for topics -> collect them in one place -> give each
+a day and time -> connect accounts -> posts go out by the calendar -> chart of the status of posts -> analytics reports.
 
 Core rule: recommendations must be based on the individual company's knowledge, never generic.
 
@@ -71,7 +75,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - One login belongs to one company for now, but the design must allow agencies with several companies later.
 - MySQL has no row-level security, so the backend must filter every private query by company, with tests that prove it.
 - Super Admin has no default access to private company data.
-- Three mandatory approvals: strategy, topic and content (strategy added by the user on 2026-12-31).
+- Three mandatory approvals for what the AI plans: strategy, topic and content (strategy added by the user on 2026-12-31).
+- On "Create post" there is only one: the person's press on "Post now" or "Schedule" (approved by the user on 2027-01-01).
 - Approval state lives in MySQL, not in LangGraph. The AI can never approve or publish.
 - Self-approval is allowed. Editing approved content requires a new approval.
 - Rejected items are closed. Revision requests go back for editing and review.
@@ -120,6 +125,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 10 | Analytics and main dashboard | 14, 15 | Done |
 | 11 | Remaining settings, full security and workflow testing | 16 | Done |
 | Ideas | Topics from competitors' pages, research a subject, choosing for each day | 4, 6, 7 | Done |
+| Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
 | 12 | Real AI, then Facebook and Instagram (first choice of the user), then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
@@ -134,7 +140,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - Design ("B: Lively", chosen by the user on 2026-12-31): plum side menu, marigold highlights, violet buttons, fonts Figtree and
   Bricolage Grotesque, icons from `lucide-react`; all free and served by the app itself. Every colour is a variable at the top of
   `index.css`, for light and dark mode. Use the existing classes and `ui.jsx` (`Badge`, `ConfirmButton`, `Page`) for new pages.
-  Add new pages to `menuFor` in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
+  Add new pages to `mainPages` (every day) or `morePages` (behind "More") in `Layout.jsx`. Every page must fit on a phone (360 pixels); a test checks it.
 - `backend/tests/test_browser.py`: page tests and the workflows of all stages, with `test_the_whole_workflow` from registration to dashboard. Uses the real pages in Microsoft Edge, with its own servers on ports 8001 and 5174 and the
   test database. Never run pytest twice at the same time on the same database (see "Tests" below).
   Never stop a run halfway (no `timeout`): it can leave the test tables half changed.
@@ -217,11 +223,18 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   months that can be planned, the approved strategy), `/plans` (ask the AI for a month, and list), `/decision` (one topic, or
   several to approve together), `/<id>` and `/<id>/rewrite`. The weekly calendar is the same list with other dates.
   A plan only fills up a month: topics that are not rejected count, so asking twice does not double them.
+- `backend/app/quick_posts.py`: "Create post". `POST /api/quick-posts` makes an approved topic without a strategy, approved content for each
+  platform, and their posts: all or nothing. It uses `add_approved()` in `topics.py` and `contents.py`, and `add_post()` in `publishing.py`, so
+  the limits, accounts and the worker are the same. `/check` gives the previews and saves nothing. The source is a topic of the monthly plan
+  (`topic`) or one of My topics (`saved_idea_id`). `POST /api/media` uploads a file before its post exists; unused ones are removed after a day.
+- "My topics" is the table `saved_ideas`, with `/api/ideas/saved` in `ideas.py`. A used one gets its `topic_id` and leaves the list.
+  `/api/ideas/knowledge` shows products and parts of documents as ideas, without AI.
+- `frontend/src/pages/CreatePost.jsx` (`/create`, with `?idea=`, `?topic=` and `?day=`). `Day.jsx`: everything of one day, shared by `/calendar`
+  and `/topics` (named "Monthly plan"). `/ideas` is named "Find topics"; with `?day=` it adds topics to the monthly plan instead.
 - `backend/app/ideas.py`: `/api/ideas/competitors` (pages of confirmed, real competitors as ideas) and `/api/ideas/search` (what documents
   and competitors say about a subject). No AI. `POST /api/topics` takes `competitor_url` or `document_section_id`; `evidence_of()` looks it
   up and saves it. Evidence of a competitor's page has a `url`. `knowledge.search_competitors()` searches their pages, apart from `search()`.
   The worker fills `competitor_sections.embedding` last (`prepare_competitor_search`). For competitors it reads articles and other pages in turn.
-- `frontend/src/pages/Ideas.jsx` (`/ideas`, with `?day=`), and `Day` in `Topics.jsx`: everything planned for one day, to approve or reject.
 - `backend/app/topic_flow.py`: writes the topics of a month (`plan`), or one topic again after a request for changes (`topic`), as
   a separate program like `strategy_flow.py`. `topic_tasks.py`: the questions and samples. `planning.py`: which days can be
   planned, with today in the company's time zone. An incomplete week gets fewer topics. The AI chooses the days; topics
@@ -261,7 +274,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `/api/calendar`. Times in requests and answers are in the company's time zone; MySQL has UTC.
 - `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `Calendar.jsx`: month and week,
   shared by `/topics` and `/calendar` (`usePeriod` in `hooks.js` keeps the view in the address). `/accounts`: social accounts.
-- `backend/app/analytics.py`: `/api/analytics` (`days`: 30, 90 or 365), with `OFFERED`: which numbers each platform gives for a post.
+- `backend/app/analytics.py`: `/api/analytics` (`days`: 30, 90 or 365), with `statuses` (posts in each state, real and mock apart) and `OFFERED`: which numbers each platform gives for a post.
   Table `post_metrics` has the newest number of each kind for real posts. Nothing fills it yet: Stage 12 lets the worker ask the platforms.
 - `backend/app/dashboard.py`: `/api/dashboard`, the overview on Home (`frontend/src/Dashboard.jsx`). `to_decide` has only what this role
   may decide about; add a name and page for each new kind to `TO_DECIDE` in `labels.js`.
@@ -483,6 +496,19 @@ Asked for by the user on 2027-01-01: choose for each day what to post, from topi
 - F4: everyone sees the ideas; Company Admin, Marketing Manager and Social Media Manager make topics from them.
 - Facebook and Instagram are the most important platforms for the user. Meta's pages suggest that accounts of people with a role on our app
   work without App Review, but do not say it; check it with a test Page. Instagram pictures need a public web address.
+
+## Simple design rules (built)
+
+Asked for by the user on 2027-01-01. They approved G1 and G2, and gave the flow under "Product".
+
+- G1: the menu has Home, Find topics, Create post, Calendar, Analytics and Accounts. Everything else is behind "More"; nothing was removed.
+- G2: a post made on "Create post" needs no strategy or separate approval. Pressing the button is the approval, saved with the name.
+  What the AI plans for a month keeps all three approvals. The AI never posts by itself.
+- G3: topics from documents and products are their real text, without AI and for $0. The real AI can write better ones later.
+- G4: one text goes to all chosen platforms, and each one can get its own text. Problems are shown before posting.
+- G5: the same text for the same platform within 10 minutes is refused, so that a double click posts once.
+- G6: the chart counts posts by state. Performance numbers still come only from real platforms.
+- G7: Company Admin, Marketing Manager and Social Media Manager create posts; Viewer only looks.
 
 ## Before going live
 

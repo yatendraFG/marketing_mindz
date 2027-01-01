@@ -49,7 +49,7 @@ def _conflict(detail: str) -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, detail)
 
 
-def _time(at: datetime | None) -> datetime:
+def time_of(at: datetime | None) -> datetime:
     now = utc_now()
     if at is None:
         return now
@@ -104,17 +104,15 @@ def _record(db, request, action: str, user_id: int, content: Content) -> None:
     audit.record(db, action, request, user_id=user_id, details=details)
 
 
-def schedule(
+def add_post(
     db: CompanySession,
     request: Request,
-    content_id: int,
-    version: int,
+    content: Content,
     at: datetime | None,
+    time: datetime,
     user_id: int,
 ) -> Post:
-    """at is the moment to post. None means now."""
-    time = _time(at)
-    content = _approved(db, content_id, version)
+    """The post for approved content. The caller commits it."""
     account = _account(db, content.platform)
     post = Post(
         content_id=content.id,
@@ -126,7 +124,22 @@ def schedule(
     )
     action = "post_requested" if at is None else "post_scheduled"
     _record(db, request, action, user_id, content)
-    db.add(post)  # last, so that only the commit below can find a second post
+    db.add(post)  # last, so that only the commit can find a second post
+    return post
+
+
+def schedule(
+    db: CompanySession,
+    request: Request,
+    content_id: int,
+    version: int,
+    at: datetime | None,
+    user_id: int,
+) -> Post:
+    """at is the moment to post. None means now."""
+    time = time_of(at)
+    content = _approved(db, content_id, version)
+    post = add_post(db, request, content, at, time, user_id)
     try:
         db.commit()
     except IntegrityError:  # the database allows only one that is not cancelled
@@ -167,7 +180,7 @@ def reschedule(
     user_id: int,
 ) -> Post:
     """Another time, or another try after it failed or was missed."""
-    time = _time(at)
+    time = time_of(at)
     db.commit()
     content_id = db.scalar(select(Post.content_id).where(Post.id == post_id))
     if content_id is None:

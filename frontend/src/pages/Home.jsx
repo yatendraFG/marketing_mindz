@@ -1,5 +1,6 @@
 import {
   Building2,
+  Check,
   CircleAlert,
   CircleDashed,
   Search,
@@ -7,8 +8,14 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { Link } from 'react-router'
-import Dashboard from '../Dashboard.jsx'
-import { canEditProfile, useAccount, useLoad } from '../hooks.js'
+import { Areas, Posts, ToDecide } from '../Dashboard.jsx'
+import {
+  canConnectAccounts,
+  canEditProfile,
+  canPublish,
+  useAccount,
+  useLoad,
+} from '../hooks.js'
 import { MISSING, ROLES } from '../labels.js'
 import { ErrorMessage, Page } from '../ui.jsx'
 
@@ -43,7 +50,10 @@ function StillMissing({ missing, canEdit }) {
   const complete = required.length + recommended.length === 0
   return (
     <section className="panel" aria-label="Your company's information">
-      <h2>Your company&apos;s information</h2>
+      <div className="bar">
+        <h2>Your company&apos;s information</h2>
+        <Progress missing={missing} />
+      </div>
       {complete ? (
         <p>Everything is filled in.</p>
       ) : (
@@ -133,7 +143,71 @@ function CompanyHome({ missing, canEdit, isAdmin }) {
   )
 }
 
-function Hero({ account, missing }) {
+// The first steps, until the first post is made.
+function GettingStarted({ account, missing, dashboard }) {
+  const hasPost =
+    dashboard.next_posts.length + dashboard.last_posts.length > 0 ||
+    dashboard.to_decide.some(({ kind }) => kind.startsWith('posts_'))
+  const steps = [
+    {
+      name: 'Tell us about your company',
+      text: 'Products and documents give you topics to post about.',
+      isDone: missing.required.length === 0,
+      path: canEditProfile(account) && pageOf(missing.required[0] ?? ''),
+    },
+    {
+      name: 'Connect a social media account',
+      text: 'Your posts go out there.',
+      isDone: dashboard.accounts > 0,
+      path: canConnectAccounts(account) && '/accounts',
+    },
+    {
+      name: 'Select topics',
+      text: 'From your documents, your products, or your own search.',
+      isDone: hasPost,
+      path: '/ideas',
+    },
+    {
+      name: 'Create your first post',
+      text: 'Post it now, or choose a day and time.',
+      isDone: hasPost,
+      path: '/create',
+    },
+  ]
+  if (!canPublish(account) || (hasPost && dashboard.accounts > 0)) return null
+  return (
+    <section className="panel" aria-label="Getting started">
+      <h2>Getting started</h2>
+      <ol className="tasks">
+        {steps.map(({ name, text, isDone, path }, index) => (
+          <li key={name}>
+            {isDone ? (
+              <Check aria-label="Done" />
+            ) : (
+              <span className="number" aria-hidden="true">
+                {index + 1}
+              </span>
+            )}
+            <span className="grow">
+              {name}
+              <small className="muted">{text}</small>
+            </span>
+            {!isDone &&
+              (path ? (
+                <Link className="button" to={path} aria-label={`Start: ${name}`}>
+                  Start
+                </Link>
+              ) : (
+                <small className="muted">Ask a Company Admin</small>
+              ))}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Hero({ account }) {
   const { company, role, user } = account
   return (
     <section className="hero">
@@ -149,13 +223,12 @@ function Hero({ account, missing }) {
           <dt>Your role</dt>
           <dd>{user.is_super_admin ? 'Super Admin' : ROLES[role]}</dd>
         </dl>
-        {canEditProfile(account) && missing?.required.length > 0 && (
-          <Link className="button" to={pageOf(missing.required[0])}>
-            Continue filling in
+        {company && canPublish(account) && (
+          <Link className="button" to="/create">
+            Create post
           </Link>
         )}
       </div>
-      {missing && <Progress missing={missing} />}
     </section>
   )
 }
@@ -165,14 +238,26 @@ function WithProgress({ account }) {
   const dashboard = useLoad('/dashboard')
   return (
     <>
-      <Hero account={account} missing={data} />
+      <Hero account={account} />
       <ErrorMessage>{error || dashboard.error}</ErrorMessage>
-      {dashboard.data && <Dashboard data={dashboard.data} />}
-      <CompanyHome
-        missing={data}
-        canEdit={canEditProfile(account)}
-        isAdmin={account.role === 'company_admin'}
-      />
+      {data && dashboard.data && (
+        <GettingStarted account={account} missing={data} dashboard={dashboard.data} />
+      )}
+      {dashboard.data && (
+        <>
+          <ToDecide rows={dashboard.data.to_decide} />
+          <Posts data={dashboard.data} />
+        </>
+      )}
+      <details className="company">
+        <summary>More about your company</summary>
+        {dashboard.data && <Areas data={dashboard.data} />}
+        <CompanyHome
+          missing={data}
+          canEdit={canEditProfile(account)}
+          isAdmin={account.role === 'company_admin'}
+        />
+      </details>
     </>
   )
 }

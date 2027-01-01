@@ -232,6 +232,20 @@ small {
   font-weight: 650;
 }
 
+.side .more {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  justify-content: flex-start;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  background: none;
+  color: var(--on-plum);
+  font: inherit;
+}
+
 .side :focus-visible {
   outline-color: var(--marigold);
 }
@@ -631,6 +645,7 @@ tbody th {
   font-weight: 650;
 }
 
+.inline + .panel,
 .inline + .notice {
   margin-top: 1rem;
 }
@@ -1157,6 +1172,102 @@ details .history {
 
 .cols > * {
   min-width: 0;
+}
+
+/* Create post, and the first steps */
+
+.number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  background: var(--marigold);
+  color: var(--plum);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.tasks .number {
+  margin: 0;
+}
+
+.tasks .grow small {
+  display: block;
+  font-weight: 400;
+}
+
+.step {
+  max-width: 52rem;
+}
+
+.step .notice > .row {
+  margin-top: 0.5rem;
+}
+
+.button.primary {
+  text-decoration: none;
+}
+
+.big {
+  padding: 0.75rem 1.75rem;
+  font-size: 1.0625rem;
+}
+
+.media .preview {
+  padding: 0.9rem;
+}
+
+.preview > * {
+  margin: 0 0 0.6rem;
+}
+
+.preview .text {
+  display: block;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.company > summary {
+  margin: 1.5rem 0 1rem;
+}
+
+/* Analytics */
+
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 5.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.fill {
+  display: block;
+  height: 1.1rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.numbers strong {
+  display: block;
+  font-size: 1.5rem;
 }
 
 /* Status page */

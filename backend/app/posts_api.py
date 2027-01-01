@@ -88,7 +88,7 @@ def _one(db: CompanySession, post_id: int) -> PostInfo:
     return info
 
 
-def _moment(db: CompanySession, local: datetime | None) -> datetime | None:
+def moment_of(db: CompanySession, local: datetime | None) -> datetime | None:
     if local is None:
         return None
     zone = company_zone(db)
@@ -121,7 +121,7 @@ def schedule_post(
 ):
     """Without a time, the worker posts it at its next check."""
     post = publishing.schedule(
-        db, request, content_id, data.version, _moment(db, data.at), account.user.id
+        db, request, content_id, data.version, moment_of(db, data.at), account.user.id
     )
     return _one(db, post.id)
 
@@ -132,7 +132,7 @@ def reschedule_post(
 ):
     """Another time. After a failure this is also how to try again."""
     publishing.reschedule(
-        db, request, post_id, data.version, _moment(db, data.at), account.user.id
+        db, request, post_id, data.version, moment_of(db, data.at), account.user.id
     )
     return _one(db, post_id)
 
@@ -216,6 +216,7 @@ def calendar(db: Db, start: date, end: date):
                 state=STATE_OF_POST[post.status],
                 is_sample=False,
                 is_mock=post.is_mock,
+                post=post,
             )
         )
     return sorted(items, key=lambda item: (item.day, item.time or time()))

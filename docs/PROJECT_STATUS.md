@@ -15,15 +15,15 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 | 3 Market intelligence | Works with samples | Real AI and sources; search trends if a source is allowed |
 | 4 Competitor intelligence | Works with samples | Real AI. Competitor websites are really read |
 | 5 AI marketing strategy | Works with samples | Real AI |
-| 6 Topic planner | Works with samples. Ideas from competitors' websites and the choice for each day are real | Real AI; searching the internet for a subject |
+| 6 Topic planner | Works with samples. Topics from your documents, products and competitors' websites, and My topics, are real | Real AI; searching the internet for a subject |
 | 7 Topic approval | Works | |
 | 8 Platform selection | Works | |
 | 9 Social account management | Mock | Real sign-in at each platform |
 | 10 AI content studio | Works with samples | Real AI. Pictures and videos are uploaded by people |
 | 11 Content approval | Works | |
 | 12 Social media calendar | Works | |
-| 13 Publishing manager | Mock | Real posting, Facebook and Instagram first |
-| 14 Analytics | Works, but there are no numbers yet | Reading numbers from real platforms |
+| 13 Publishing manager | Mock, with Create post as the short way | Real posting, Facebook and Instagram first |
+| 14 Analytics | The chart of post status works. There are no performance numbers yet | Reading numbers from real platforms |
 | 15 Main dashboard | Works | |
 | 16 Settings and administration | Works | |
 
@@ -66,14 +66,26 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 | `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted |
 | `APP_ENV` | `development` | Anything else needs HTTPS |
 
-## Try the whole workflow by hand
+## Try the short way
 
-1. Register a company. Fill in the business profile until Home no longer says "Needed before the AI can start".
+1. Register a company. Home shows the first steps.
+2. Add products in the business profile, or upload a document, so that topics appear.
+3. Under Accounts, connect a mock account for Facebook.
+4. Under Find topics, select some topics, or search for a subject. They are collected in My topics.
+5. Press Create post at one of them. Write the text, add a picture, choose Facebook, and choose a day and time.
+6. Open Calendar and choose the day, to move, cancel or publish the post. The worker must be running.
+7. See the chart and the list of posts in Analytics.
+
+## Try the whole workflow with the AI's plan
+
+These pages are behind "More" in the menu.
+
+1. Register a company. Fill in the business profile until "More about your company" on Home no longer says "Needed before the AI can start".
 2. Upload a document, wait for "Ready", and find a fact with Search.
 3. Start a market research. Ask for competitors, confirm one, and research it.
 4. Create a strategy, read it, send it to review and approve it.
 5. Let the AI plan topics for next month, and approve some.
-   Open Topic ideas to use a competitor's page or your own subject. Open a day in Topics to approve or reject what is planned for it.
+   Open a day in Monthly plan to approve or reject what is planned for it, or to find ideas for it.
 6. Open an approved topic under Content, choose platforms, and approve the content.
 7. Connect mock accounts for these platforms.
 8. Publish one now, and schedule another one. See both in Calendar and Publishing.
@@ -87,6 +99,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 ## Known limitations
 
 - Everything that the AI writes is a sample, and all posts are mocks. Samples are not based on the content of your documents.
+- Topics from your documents are parts of their text, not finished posts. A person writes the post.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
 - Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
 - There is no email service. Invitations and password links are copied and sent by hand.

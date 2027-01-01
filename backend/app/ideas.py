@@ -1,28 +1,56 @@
-"""Ideas for topics: the pages of competitors, and what is known about a subject
-that somebody types in.
+"""Ideas for topics: the company's own knowledge, the pages of competitors, and what
+is known about a subject that somebody types in. People collect what they like in
+one list, "My topics", and make posts from it: see quick_posts.py.
 
 Everything here is real text that the worker has read before. No AI is asked, so
 it costs nothing. Only the idea is used: a person writes the topic in their own
-words, and it needs approval like all others.
+words, and approves it.
 """
 
 import logging
 import re
+from itertools import zip_longest
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import embeddings
-from app.auth import Db
+from app.auth import Account, Db
 from app.knowledge import NOT_READY, search, search_competitors
-from app.models import Competitor, CompetitorSection, Document, DocumentSection, Topic
+from app.models import (
+    Company,
+    Competitor,
+    CompetitorSection,
+    Document,
+    DocumentSection,
+    DocumentStatus,
+    Product,
+    SavedIdea,
+    Topic,
+    User,
+)
 from app.permissions import Permission, require
-from app.schemas import CompetitorPage, IdeaResults, SearchRequest, TopicAdd
+from app.schemas import (
+    CompetitorPage,
+    IdeaResults,
+    IdeaSource,
+    KnowledgeIdea,
+    SavedIdeaAdd,
+    SavedIdeaInfo,
+    SearchRequest,
+)
 from app.tenancy import CompanySession
 from app.website import ARTICLE
 
 MAX_EXCERPT = 300
+MAX_TITLE = 100
+MAX_IDEAS = 40
+MAX_SAVED = 200
+# From one document: how many ideas, from how many sections at the beginning.
+IDEAS_OF_ONE, SECTIONS_OF_ONE = 6, 60
+SHORTEST_IDEA = 40  # characters
 # Pages that say nothing about what a competitor posts or sells.
 _NO_IDEA = re.compile(
     r"/(contact|privacy|terms|cookie|cart|checkout|login|sign-?in|sign-?up|register"
@@ -34,6 +62,7 @@ _BEFORE_NAME = re.compile(r"\s+[|–—·•-]\s+")  # as in "Diwali gifts | Del
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ideas", tags=["ideas"])
 CanView = Depends(require(Permission.VIEW_INTELLIGENCE))
+Editor = Annotated[Account, Depends(require(Permission.EDIT_TOPICS))]
 
 
 def _real_competitor_pages():
@@ -106,7 +135,61 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_EXCERPT else f"{text[: MAX_EXCERPT - 1]}…"
 
 
-def evidence_of(db: CompanySession, data: TopicAdd) -> list[dict[str, str]]:
+def _title(text: str) -> str:
+    title = " ".join(text.strip().partition("\n")[0].split()).lstrip("#*•- ")
+    return title if len(title) <= MAX_TITLE else f"{title[: MAX_TITLE - 1]}…"
+
+
+def knowledge_ideas(db: CompanySession) -> list[KnowledgeIdea]:
+    """Products first. Then the documents take turns, with one idea for each page."""
+    ideas = [
+        KnowledgeIdea(
+            product_id=product.id,
+            title=product.name,
+            text=_short(product.description or ""),
+            source=f"Your {product.kind}s",
+        )
+        for product in db.scalars(select(Product).order_by(Product.id).limit(MAX_IDEAS))
+    ]
+    rows = db.execute(
+        select(
+            DocumentSection.id,
+            DocumentSection.document_id,
+            DocumentSection.location,
+            DocumentSection.position,
+            DocumentSection.text,
+            Document.name,
+        )
+        .join(Document, Document.id == DocumentSection.document_id)
+        .where(
+            DocumentSection.is_used,
+            DocumentSection.position <= SECTIONS_OF_ONE,
+            Document.status == DocumentStatus.READY,
+        )
+        .order_by(DocumentSection.document_id.desc(), DocumentSection.position)
+    )
+    found: dict[int, dict[str, KnowledgeIdea]] = {}
+    for section_id, document_id, location, position, text, name in rows:
+        title, is_page = _title(text), (location or "").startswith("http")
+        if len(text) < SHORTEST_IDEA or len(title) < 3:
+            continue
+        if is_page and _NO_IDEA.search(urlsplit(location).path):
+            continue
+        of_one = found.setdefault(document_id, {})
+        key = location or str(position)
+        if len(of_one) < IDEAS_OF_ONE and key not in of_one:
+            rest = text.strip().partition("\n")[2] or text
+            of_one[key] = KnowledgeIdea(
+                document_section_id=section_id,
+                title=title,
+                text=_short(rest),
+                source=location if is_page else ", ".join(filter(None, (name, location))),
+            )
+    turns = zip_longest(*(of_one.values() for of_one in found.values()))
+    return (ideas + [idea for turn in turns for idea in turn if idea])[:MAX_IDEAS]
+
+
+def evidence_of(db: CompanySession, data: IdeaSource) -> list[dict[str, str]]:
     """Where the idea came from. It is looked up, and never taken from the request."""
     if data.competitor_url:
         name = db.execute(
@@ -134,6 +217,13 @@ def evidence_of(db: CompanySession, data: TopicAdd) -> list[dict[str, str]]:
                 "This part of your documents does not exist any more. Search again.",
             )
         return [{"kind": "document", "label": name}]
+    if data.product_id:
+        name = db.scalar(select(Product.name).where(Product.id == data.product_id))
+        if name is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "This product does not exist any more."
+            )
+        return [{"kind": "profile", "label": name}]
     return []
 
 
@@ -142,6 +232,86 @@ def evidence_of(db: CompanySession, data: TopicAdd) -> list[dict[str, str]]:
 )
 def list_competitor_pages(db: Db):
     return competitor_pages(db)
+
+
+@router.get(
+    "/knowledge", response_model=list[KnowledgeIdea], dependencies=[CanView]
+)
+def list_knowledge_ideas(db: Db):
+    return knowledge_ideas(db)
+
+
+# My topics
+
+
+def _saved(db: CompanySession, *conditions) -> list[SavedIdeaInfo]:
+    """What was not used for a post yet, newest first."""
+    rows = db.execute(
+        select(SavedIdea, User.full_name)
+        .join(User, User.id == SavedIdea.added_by_id)
+        .where(SavedIdea.topic_id.is_(None), *conditions)
+        .order_by(SavedIdea.id.desc())
+    )
+    names = ("id", "title", "text", "evidence", "source_key", "created_at")
+    return [
+        SavedIdeaInfo(**{name: getattr(idea, name) for name in names}, added_by=person)
+        for idea, person in rows
+    ]
+
+
+@router.get("/saved", response_model=list[SavedIdeaInfo], dependencies=[CanView])
+def list_saved(db: Db):
+    return _saved(db)
+
+
+@router.post(
+    "/saved", status_code=status.HTTP_201_CREATED, response_model=SavedIdeaInfo
+)
+def save_idea(data: SavedIdeaAdd, account: Editor, db: Db):
+    """Selecting the same one again changes nothing."""
+    # Locked, so that a double click is always noticed.
+    db.commit()
+    db.execute(select(Company.id).where(Company.id == db.company_id).with_for_update())
+    key = next((f"{name}:{value}" for name, value in data.chosen().items()), None)
+    same = SavedIdea.source_key == key if key else SavedIdea.title == data.title
+    if found := _saved(db, same):
+        return found[0]
+    waiting = select(func.count(SavedIdea.id)).where(SavedIdea.topic_id.is_(None))
+    if db.scalar(waiting) >= MAX_SAVED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"My topics is full, with {MAX_SAVED}. Use or remove some first.",
+        )
+    idea = SavedIdea(
+        title=data.title,
+        text=data.text,
+        evidence=evidence_of(db, data),
+        source_key=key,
+        added_by_id=account.user.id,
+    )
+    db.add(idea)
+    db.commit()
+    return _saved(db, SavedIdea.id == idea.id)[0]
+
+
+@router.delete("/saved/{idea_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_saved(idea_id: int, account: Editor, db: Db) -> None:
+    db.commit()
+    db.delete(lock_saved(db, idea_id))
+    db.commit()
+
+
+def lock_saved(db: CompanySession, idea_id: int) -> SavedIdea:
+    idea = db.scalar(
+        select(SavedIdea)
+        .where(SavedIdea.id == idea_id, SavedIdea.topic_id.is_(None))
+        .with_for_update()
+    )
+    if idea is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This topic is not in “My topics” any more."
+        )
+    return idea
 
 
 @router.post("/search", response_model=IdeaResults, dependencies=[CanView])

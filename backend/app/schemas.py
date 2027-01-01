@@ -646,17 +646,51 @@ class TopicData(BaseModel):
     reasoning: LongText
 
 
-class TopicAdd(TopicData):
-    """A topic by a person, and where they found the idea: see ideas.py."""
+class IdeaSource(BaseModel):
+    """Where somebody found an idea: at most one of these. See ideas.py."""
 
     competitor_url: Annotated[str, Field(max_length=500)] | None = None
     document_section_id: int | None = None
+    product_id: int | None = None
 
     @model_validator(mode="after")
     def one_source(self) -> Self:
-        if self.competitor_url and self.document_section_id:
+        if len(IdeaSource.chosen(self)) > 1:
             raise ValueError("Choose one source")
         return self
+
+    def chosen(self) -> dict[str, str | int]:
+        names = IdeaSource.model_fields
+        return {name: value for name in names if (value := getattr(self, name))}
+
+
+class TopicAdd(IdeaSource, TopicData):
+    """A topic by a person."""
+
+
+class SavedIdeaAdd(IdeaSource):
+    title: Name
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)] = ""
+
+
+class SavedIdeaInfo(BaseModel):
+    id: int
+    title: str
+    text: str
+    evidence: list[Evidence]
+    source_key: str | None  # such as "product_id:3"
+    added_by: str
+    created_at: datetime
+
+
+class KnowledgeIdea(BaseModel):
+    """A product, or a part of a document, as an idea for a post."""
+
+    title: str
+    text: str
+    source: str  # in words
+    product_id: int | None = None
+    document_section_id: int | None = None
 
 
 class TopicUpdate(TopicData):
@@ -809,6 +843,44 @@ class PostRequest(ContentVersion):
     at: NaiveDatetime | None = None
 
 
+class QuickPostDraft(BaseModel):
+    """One text for all chosen platforms. See quick_posts.py."""
+
+    text: _text(10_000) = None
+    title: _text(500) = None  # only for platforms that have one
+    platforms: Annotated[list[Platform], Field(min_length=1, max_length=6)]
+    # Another text for some of them, such as a shorter one for X.
+    own_texts: dict[Platform, _text(10_000)] = {}
+    media_ids: Annotated[list[int], Field(max_length=20)] = []
+
+
+class QuickPost(QuickPostDraft):
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)
+    ]
+    # In the company's time zone, as in PostRequest. Empty means now.
+    at: NaiveDatetime | None = None
+    # Where the idea came from: at most one of these.
+    topic: ChosenTopic | None = None  # of the monthly plan
+    saved_idea_id: int | None = None
+
+    @model_validator(mode="after")
+    def one_source(self) -> Self:
+        if self.topic is not None and self.saved_idea_id is not None:
+            raise ValueError("Choose one source")
+        return self
+
+
+class PlatformCheck(BaseModel):
+    platform: Platform
+    title: str | None
+    text: str
+    length: int
+    limit: int
+    problems: list[str]  # why it cannot be posted
+    warnings: list[str]  # banned words of the brand guidelines
+
+
 class ContentUpdate(ContentTexts, ContentVersion):
     pass
 
@@ -907,7 +979,7 @@ class MediaInfo(BaseModel):
     COLUMNS: ClassVar = ("id", "topic_id", "name", "kind", "size", "created_at")
 
     id: int
-    topic_id: int
+    topic_id: int | None  # empty: its post does not exist yet
     name: str
     kind: MediaKind
     size: int
@@ -954,6 +1026,7 @@ class CalendarItem(BaseModel):
     state: CalendarState
     is_sample: bool
     is_mock: bool
+    post: PostInfo | None = None
 
 
 # Analytics and dashboard
@@ -976,8 +1049,15 @@ class PostNumbers(BaseModel):
     measured_at: datetime | None
 
 
+class StatusCount(BaseModel):
+    status: PostStatus
+    real: int
+    mock: int
+
+
 class AnalyticsInfo(BaseModel):
     days: int
+    statuses: list[StatusCount]
     platforms: list[PlatformNumbers]
     posts: list[PostNumbers]
 

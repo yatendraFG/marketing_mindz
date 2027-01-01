@@ -3,8 +3,23 @@ import { Link, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { formatDate, isDay } from '../dates.js'
 import { canEditTopics, useAccount, useAction, useLoad } from '../hooks.js'
+import { evidenceText } from '../labels.js'
 import { TopicForm } from '../Topic.jsx'
-import { ErrorMessage, Field, Page, Source, SuccessMessage } from '../ui.jsx'
+import {
+  Badge,
+  ConfirmButton,
+  ErrorMessage,
+  Field,
+  Page,
+  Source,
+  SuccessMessage,
+} from '../ui.jsx'
+
+// The same name for a source as in the backend, to see what was selected already.
+const keyOf = (source) => {
+  const [entry] = Object.entries(source)
+  return entry ? entry.join(':') : null
+}
 
 // The form for a topic from one idea. Only the source is sent along: the text
 // has to be written by the person.
@@ -32,13 +47,41 @@ function NewTopic({ idea, day, today, onCancel, onSaved }) {
   )
 }
 
-// One idea in a list, with a button that opens the form below it.
+// Puts an idea into "My topics".
+function Select({ name, idea, planner }) {
+  const { busy, error, run } = useAction()
+  const { selected, onSelected } = planner
+  if (selected.has(keyOf(idea.source) ?? idea.title)) return <Badge kind="good">Selected</Badge>
+  return (
+    <span className="actions">
+      <button
+        type="button"
+        aria-label={`Select “${name}”`}
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            const { title, text, source } = idea
+            await api.post('/ideas/saved', { title, text, ...source })
+            onSelected()
+          })
+        }
+      >
+        Select
+      </button>
+      <ErrorMessage>{error}</ErrorMessage>
+    </span>
+  )
+}
+
+// One idea in a list. Either it goes to "My topics", or, when somebody came here
+// from a day of the monthly plan, a button opens the form below it.
 function Idea({ children, name, idea, planner }) {
-  const { open, setOpen, canAdd, day, today, onSaved } = planner
+  const { open, setOpen, canSelect, canAdd, day, today, onSaved } = planner
   const key = useId() // the same page can be in two lists
   return (
     <li>
       <div className="text">{children}</div>
+      {canSelect && <Select name={name} idea={idea} planner={planner} />}
       {canAdd && open !== key && (
         <span className="actions">
           <button
@@ -67,7 +110,7 @@ function Idea({ children, name, idea, planner }) {
 function SubjectSearch({ planner }) {
   const [found, setFound] = useState(null) // { question, own, competitors }
   const { busy, error, run } = useAction()
-  const { open, setOpen, canAdd, day, today, onSaved } = planner
+  const { open, setOpen, canSelect, canAdd, day, today, onSaved } = planner
 
   function search(event) {
     event.preventDefault()
@@ -122,6 +165,7 @@ function SubjectSearch({ planner }) {
                 planner={planner}
                 idea={{
                   title,
+                  text: section.text,
                   reasoning: `Our document “${section.document_name}” says something about it.`,
                   source: { document_section_id: section.id },
                 }}
@@ -147,6 +191,7 @@ function SubjectSearch({ planner }) {
                 planner={planner}
                 idea={{
                   title,
+                  text: '', // only the idea, never their words
                   reasoning: `${page.competitor} writes about it.`,
                   source: { competitor_url: page.url },
                 }}
@@ -156,6 +201,17 @@ function SubjectSearch({ planner }) {
               </Idea>
             ))}
           </ul>
+          {canSelect && (
+            <p>
+              Your own topic “{title}”:{' '}
+              <Select
+                key={title}
+                name={title}
+                idea={{ title, text: '', source: {} }}
+                planner={planner}
+              />
+            </p>
+          )}
           {canAdd && open === null && (
             <button type="button" onClick={() => setOpen('subject')}>
               Add “{title}” as a topic
@@ -219,6 +275,7 @@ function CompetitorIdeas({ pages, planner }) {
             planner={planner}
             idea={{
               title: page.title,
+              text: '',
               reasoning: `${page.competitor} writes about it.`,
               source: { competitor_url: page.url },
             }}
@@ -238,23 +295,127 @@ function CompetitorIdeas({ pages, planner }) {
   )
 }
 
+// What the person has selected and not used yet, in one place.
+function MyTopics({ ideas, canEdit, onChanged }) {
+  const { busy, error, run } = useAction()
+  const remove = (id) =>
+    run(async () => {
+      try {
+        await api.delete(`/ideas/saved/${id}`)
+      } finally {
+        onChanged()
+      }
+    })
+  return (
+    <section aria-label="My topics">
+      <h2>My topics</h2>
+      {ideas.length === 0 && (
+        <p className="muted">
+          Nothing here yet. Select topics below, and give each one a day and time.
+        </p>
+      )}
+      <ErrorMessage>{error}</ErrorMessage>
+      <ul className="list">
+        {ideas.map((idea) => (
+          <li key={idea.id} aria-label={idea.title}>
+            <div className="text">
+              <strong>{idea.title}</strong>
+              <small className="muted">
+                {idea.evidence.length > 0 ? evidenceText(idea.evidence) : 'Own topic'},{' '}
+                selected by {idea.added_by}
+              </small>
+            </div>
+            {canEdit && (
+              <span className="actions">
+                <Link className="button primary" to={`/create?idea=${idea.id}`}>
+                  Create post
+                </Link>
+                <ConfirmButton
+                  question="Take it out?"
+                  disabled={busy}
+                  onConfirm={() => remove(idea.id)}
+                >
+                  Remove
+                </ConfirmButton>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function KnowledgeIdeas({ ideas, planner }) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll ? ideas : ideas.slice(0, 6)
+  return (
+    <section aria-label="From your knowledge base">
+      <h2>From your knowledge base</h2>
+      <p className="muted">
+        Your own products, <Link to="/documents">documents</Link> and website, as
+        topics to write about.
+      </p>
+      {ideas.length === 0 && (
+        <p>
+          Nothing yet. Add <Link to="/documents">documents</Link> or{' '}
+          <Link to="/profile">products</Link>, and topics appear here.
+        </p>
+      )}
+      <ul className="list" aria-label="Topics from your knowledge base">
+        {shown.map((idea) => {
+          const { title, text, product_id, document_section_id, source } = idea
+          return (
+            <Idea
+              key={product_id ? `p${product_id}` : document_section_id}
+              name={title}
+              planner={planner}
+              idea={{
+                title,
+                text,
+                reasoning: `From our knowledge base: ${source}.`,
+                source: product_id ? { product_id } : { document_section_id },
+              }}
+            >
+              <strong>{title}</strong>
+              <small className="muted">{source}</small>
+              {text && <p>{text}</p>}
+            </Idea>
+          )
+        })}
+      </ul>
+      {shown.length < ideas.length && (
+        <button type="button" onClick={() => setShowAll(true)}>
+          Show all {ideas.length}
+        </button>
+      )}
+    </section>
+  )
+}
+
 export default function Ideas() {
   const canEdit = canEditTopics(useAccount().account)
   const planning = useLoad('/topics/planning')
   const pages = useLoad('/ideas/competitors')
+  const knowledge = useLoad('/ideas/knowledge')
+  const mine = useLoad('/ideas/saved')
   const [parameters] = useSearchParams()
   const [open, setOpen] = useState(null) // which idea has its form open
   const [saved, setSaved] = useState(null)
   const today = planning.data?.today
   const wanted = parameters.get('day')
-  const day = wanted && isDay(wanted) ? wanted : today
+  const isForDay = Boolean(wanted && isDay(wanted))
+  const day = isForDay ? wanted : today
   const planner = {
     open,
     setOpen: (key) => {
       setSaved(null)
       setOpen(key)
     },
-    canAdd: canEdit && Boolean(planning.data?.strategy_id),
+    canSelect: canEdit && !isForDay && Boolean(mine.data),
+    selected: new Set((mine.data || []).map(({ source_key, title }) => source_key ?? title)),
+    onSelected: mine.reload,
+    canAdd: canEdit && isForDay && Boolean(planning.data?.strategy_id),
     day,
     today,
     onSaved: (topic) => {
@@ -266,16 +427,19 @@ export default function Ideas() {
   }
 
   return (
-    <Page title="Topic ideas">
+    <Page title="Find topics">
       <p className="muted">
-        Find something to post about, and choose a day for it. It then waits for
-        approval in your <Link to="/topics">topics</Link>.
+        {isForDay
+          ? 'Find something for this day of your monthly plan. It then waits for approval.'
+          : 'Select what you want to post about. It is collected in “My topics”.'}
       </p>
-      <ErrorMessage>{planning.error || pages.error}</ErrorMessage>
-      {canEdit && wanted && today && day >= today && (
+      <ErrorMessage>
+        {planning.error || pages.error || knowledge.error || mine.error}
+      </ErrorMessage>
+      {canEdit && isForDay && today && day >= today && (
         <p className="notice">Ideas for {formatDate(day)}</p>
       )}
-      {canEdit && planning.data && !planning.data.strategy_id && (
+      {canEdit && isForDay && planning.data && !planning.data.strategy_id && (
         <p className="notice">
           To add topics, you need an approved <Link to="/strategies">strategy</Link>
           .
@@ -289,8 +453,19 @@ export default function Ideas() {
           </Link>
         </SuccessMessage>
       )}
+      {!isForDay && mine.data && (
+        <MyTopics ideas={mine.data} canEdit={canEdit} onChanged={mine.reload} />
+      )}
       <SubjectSearch planner={planner} />
+      {knowledge.data && (
+        <KnowledgeIdeas ideas={knowledge.data} planner={planner} />
+      )}
       {pages.data && <CompetitorIdeas pages={pages.data} planner={planner} />}
+      {!isForDay && (
+        <p>
+          The AI can also plan a whole month: <Link to="/topics">Monthly plan</Link>.
+        </p>
+      )}
     </Page>
   )
 }

@@ -1,4 +1,4 @@
-// The overview on the home page. The pages behind the links have everything.
+// The parts of the overview on the home page. The pages behind the links have everything.
 import {
   CalendarDays,
   CircleAlert,
@@ -16,7 +16,7 @@ import { formatTime, PLATFORMS, TO_DECIDE } from './labels.js'
 import { PostStatus } from './Post.jsx'
 import { Badge } from './ui.jsx'
 
-function ToDecide({ rows }) {
+export function ToDecide({ rows }) {
   if (rows.length === 0) return null
   return (
     <section className="panel" aria-label="Waiting for you">
@@ -59,7 +59,7 @@ function Area({ to, icon: Icon, title, isSample, children }) {
 
 const join = (...parts) => parts.filter(Boolean).join(', ')
 
-function Areas({ data }) {
+export function Areas({ data }) {
   const { documents, market, strategy, topics } = data
   const topicCount = Object.values(topics).reduce((sum, count) => sum + count, 0)
   return (
@@ -114,7 +114,7 @@ function Areas({ data }) {
   )
 }
 
-function Posts({ title, posts, empty, isDone }) {
+function PostList({ title, posts, empty, isDone }) {
   return (
     <section aria-label={title}>
       <h2>{title}</h2>
@@ -142,24 +142,20 @@ function Posts({ title, posts, empty, isDone }) {
   )
 }
 
-export default function Dashboard({ data }) {
+export function Posts({ data }) {
   return (
-    <>
-      <ToDecide rows={data.to_decide} />
-      <Areas data={data} />
-      <div className="cols even">
-        <Posts
-          title="Next posts"
-          posts={data.next_posts}
-          empty="Nothing is scheduled."
-        />
-        <Posts
-          title="Last published"
-          posts={data.last_posts}
-          empty="Nothing was published yet."
-          isDone
-        />
-      </div>
-    </>
+    <div className="cols even">
+      <PostList
+        title="Next posts"
+        posts={data.next_posts}
+        empty="Nothing is scheduled."
+      />
+      <PostList
+        title="Last published"
+        posts={data.last_posts}
+        empty="Nothing was published yet."
+        isDone
+      />
+    </div>
   )
 }

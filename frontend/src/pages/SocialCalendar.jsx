@@ -1,15 +1,43 @@
 // Planned, approved, scheduled, published and rejected content, day by day.
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Calendar, CalendarBar } from '../Calendar.jsx'
-import { useLoad, usePeriod } from '../hooks.js'
+import Day from '../Day.jsx'
+import { canPublish, useAccount, useLoad, usePeriod } from '../hooks.js'
 import { CALENDAR_STATES, calendarColour, PLATFORMS } from '../labels.js'
-import { ErrorMessage, Field, Options, Page } from '../ui.jsx'
+import { PostRow } from '../Post.jsx'
+import { Badge, ErrorMessage, Field, Options, Page } from '../ui.jsx'
+
+// Content that waits for somebody, before it can become a post.
+function ContentRow({ item }) {
+  return (
+    <li>
+      <div className="text">
+        <Link to={`/content/${item.topic_id}`}>
+          {item.title}, {PLATFORMS[item.platform]}
+        </Link>{' '}
+        <Badge kind={calendarColour(item.state)}>{CALENDAR_STATES[item.state]}</Badge>{' '}
+        {item.is_sample && <Badge kind="sample">Sample</Badge>}
+      </div>
+    </li>
+  )
+}
 
 function Overview({ today }) {
+  const canEdit = canPublish(useAccount().account)
   const period = usePeriod(today)
-  const { data, error } = useLoad(
-    `/calendar?start=${period.start}&end=${period.end}`,
-  )
+  const [openDay, setOpenDay] = useState(null)
+  const range = `start=${period.start}&end=${period.end}`
+  const { data, error, reload } = useLoad(`/calendar?${range}`)
+  const topics = useLoad(`/topics?${range}`)
+  const ofDay = (data || []).filter(({ day }) => day === openDay)
+  const withoutContent = ofDay
+    .filter((item) => !item.platform)
+    .map((item) => item.topic_id)
+  const changed = () => {
+    reload()
+    topics.reload()
+  }
   const [platform, setPlatform] = useState('')
   const [state, setState] = useState('')
   const items = (data || []).filter(
@@ -58,8 +86,44 @@ function Overview({ today }) {
         </Field>
       </div>
       <CalendarBar period={period} />
-      <ErrorMessage>{error}</ErrorMessage>
-      <Calendar period={period} entries={entries} today={today} />
+      <ErrorMessage>{error || topics.error}</ErrorMessage>
+      <Calendar
+        period={period}
+        entries={entries}
+        today={today}
+        openDay={openDay}
+        onOpenDay={(day) => setOpenDay(day === openDay ? null : day)}
+      />
+      {openDay >= period.start && openDay <= period.end && (
+        <Day
+          key={openDay}
+          day={openDay}
+          today={today}
+          topics={(topics.data || []).filter(({ id }) => withoutContent.includes(id))}
+          isEmpty={ofDay.length === 0}
+          canEdit={canEdit}
+          onChanged={changed}
+          onClose={() => setOpenDay(null)}
+          actions={
+            canEdit &&
+            openDay >= today && (
+              <Link className="button primary" to={`/create?day=${openDay}`}>
+                Create post for this day
+              </Link>
+            )
+          }
+        >
+          {ofDay.map((item) =>
+            item.post ? (
+              <PostRow key={item.post.id} post={item.post} onChanged={changed} />
+            ) : (
+              item.platform && (
+                <ContentRow key={`${item.topic_id} ${item.platform}`} item={item} />
+              )
+            ),
+          )}
+        </Day>
+      )}
       {data && items.length === 0 && (
         <p className="muted">
           {data.length === 0 ? 'Nothing here yet.' : 'Nothing with this filter.'}
@@ -74,8 +138,8 @@ export default function SocialCalendar() {
   return (
     <Page title="Calendar">
       <p className="muted">
-        Posts are on the day that they are scheduled for. Everything else is on the
-        day that its topic is planned for.
+        Choose a day to approve, move, cancel or add posts. Scheduled posts go out by
+        themselves.
       </p>
       <ErrorMessage>{planning.error}</ErrorMessage>
       {planning.data && <Overview today={planning.data.today} />}

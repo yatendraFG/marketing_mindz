@@ -24,6 +24,7 @@ from app import (
     passwords,
     posts_api,
     profile,
+    quick_posts,
     research,
     strategies_api,
     team,
@@ -98,6 +99,7 @@ for module in (
     media,
     accounts,
     posts_api,
+    quick_posts,
     analytics,
     dashboard,
 ):

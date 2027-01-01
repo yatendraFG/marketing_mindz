@@ -5,6 +5,8 @@ import {
   CalendarClock,
   CalendarDays,
   ChartColumn,
+  ChevronDown,
+  ChevronRight,
   FileText,
   House,
   Lightbulb,
@@ -17,72 +19,116 @@ import {
   Send,
   Settings,
   Share2,
+  SquarePen,
   Swords,
   Target,
   TrendingUp,
   Users,
 } from 'lucide-react'
-import { NavLink, Outlet, useBlocker } from 'react-router'
+import { NavLink, Outlet, useBlocker, useLocation } from 'react-router'
 import { api } from './api.js'
-import { hasUnsavedChanges, useAccount, useAction } from './hooks.js'
+import { canPublish, hasUnsavedChanges, useAccount, useAction } from './hooks.js'
 import { Brand, ErrorMessage } from './ui.jsx'
 
-// The pages in the menu, in groups. Add new pages here.
-function menuFor({ company, role, user }) {
-  return [
-    { pages: [['/', 'Home', House]] },
-    company && {
-      title: 'Company',
-      pages: [
-        ['/profile', 'Business profile', Briefcase],
-        ['/brand', 'Brand guidelines', Megaphone],
-      ],
-    },
-    company && {
-      title: 'Knowledge',
-      pages: [
-        ['/documents', 'Documents', FileText],
-        ['/search', 'Search', Search],
-      ],
-    },
-    company && {
-      title: 'Research',
-      pages: [
-        ['/market', 'Market research', TrendingUp],
-        ['/competitors', 'Competitors', Swords],
-      ],
-    },
-    company && {
-      title: 'Planning',
-      pages: [
-        ['/strategies', 'Strategy', Target],
-        ['/ideas', 'Topic ideas', Lightbulb],
-        ['/topics', 'Topics', CalendarDays],
-        ['/content', 'Content', PenLine],
-      ],
-    },
-    company && {
-      title: 'Publishing',
-      pages: [
+// The pages for every day. Add new pages to one of these two lists.
+const mainPages = (account) =>
+  account.company
+    ? [
+        ['/', 'Home', House],
+        ['/ideas', 'Find topics', Lightbulb],
+        canPublish(account) && ['/create', 'Create post', SquarePen],
         ['/calendar', 'Calendar', CalendarClock],
-        ['/publishing', 'Publishing', Send],
         ['/analytics', 'Analytics', ChartColumn],
-        ['/accounts', 'Social accounts', Share2],
-      ],
-    },
-    role === 'company_admin' && {
-      title: 'Manage',
-      pages: [
-        ['/team', 'Team', Users],
-        ['/audit-log', 'Audit log', ScrollText],
-        ['/settings', 'Company settings', Settings],
-      ],
-    },
-    user.is_super_admin && {
-      title: 'Platform',
-      pages: [['/companies', 'Companies', Building2]],
-    },
-  ].filter(Boolean)
+        ['/accounts', 'Accounts', Share2],
+      ].filter(Boolean)
+    : [
+        ['/', 'Home', House],
+        account.user.is_super_admin && ['/companies', 'Companies', Building2],
+      ].filter(Boolean)
+
+// Everything else, in groups behind "More".
+const morePages = ({ company, role }) =>
+  company
+    ? [
+        {
+          title: 'Company',
+          pages: [
+            ['/profile', 'Business profile', Briefcase],
+            ['/brand', 'Brand guidelines', Megaphone],
+            ['/documents', 'Documents', FileText],
+            ['/search', 'Search', Search],
+          ],
+        },
+        {
+          title: 'Research',
+          pages: [
+            ['/market', 'Market research', TrendingUp],
+            ['/competitors', 'Competitors', Swords],
+          ],
+        },
+        {
+          title: 'Planning with AI',
+          pages: [
+            ['/strategies', 'Strategy', Target],
+            ['/topics', 'Monthly plan', CalendarDays],
+            ['/content', 'Content', PenLine],
+            ['/publishing', 'Publishing', Send],
+          ],
+        },
+        role === 'company_admin' && {
+          title: 'Manage',
+          pages: [
+            ['/team', 'Team', Users],
+            ['/audit-log', 'Audit log', ScrollText],
+            ['/settings', 'Company settings', Settings],
+          ],
+        },
+      ].filter(Boolean)
+    : []
+
+function MenuLinks({ pages, onOpened }) {
+  return pages.map(([path, name, Icon]) => (
+    <NavLink key={path} to={path} end={path === '/'} onClick={onOpened}>
+      <Icon />
+      {name}
+    </NavLink>
+  ))
+}
+
+function Navigation({ account, onOpened }) {
+  const { pathname } = useLocation()
+  const groups = morePages(account)
+  // Open when the page on the screen is one of these.
+  const isInside = groups.some(({ pages }) =>
+    pages.some(([path]) => pathname === path || pathname.startsWith(`${path}/`)),
+  )
+  const [chosen, setChosen] = useState(null)
+  const isOpen = chosen ?? isInside
+  return (
+    <nav aria-label="Main">
+      <div className="group">
+        <MenuLinks pages={mainPages(account)} onOpened={onOpened} />
+      </div>
+      {groups.length > 0 && (
+        <button
+          type="button"
+          className="more"
+          aria-expanded={isOpen}
+          onClick={() => setChosen(!isOpen)}
+        >
+          {isOpen ? <ChevronDown /> : <ChevronRight />}
+          More
+        </button>
+      )}
+      {isOpen &&
+        groups.map(({ title, pages }) => (
+          <div key={title} className="group">
+            <p>{title}</p>
+            <MenuLinks pages={pages} onOpened={onOpened} />
+          </div>
+        ))}
+    </nav>
+  )
 }
 
 const initials = (name) =>
@@ -162,24 +208,7 @@ export default function Layout() {
             <Menu />
           </button>
           <div className={menuOpen ? 'drawer open' : 'drawer'}>
-            <nav aria-label="Main">
-              {menuFor(account).map(({ title, pages }) => (
-                <div key={pages[0][0]} className="group">
-                  {title && <p>{title}</p>}
-                  {pages.map(([path, name, Icon]) => (
-                    <NavLink
-                      key={path}
-                      to={path}
-                      end={path === '/'}
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <Icon />
-                      {name}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
+            <Navigation account={account} onOpened={() => setMenuOpen(false)} />
             <div className="me">
               <NavLink to="/account" onClick={() => setMenuOpen(false)}>
                 <span className="avatar" aria-hidden="true">

@@ -1,11 +1,19 @@
 """Ideas for topics: pages of competitors, and searching for a subject."""
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 import worker
 from app import embeddings, planning
-from app.models import Competitor, CompetitorSection, ResearchKind, Role, Topic
+from app.models import (
+    Competitor,
+    CompetitorSection,
+    DocumentSection,
+    Product,
+    ResearchKind,
+    Role,
+    Topic,
+)
 from tests.test_competitor_research import website_says, world  # noqa: F401
 from tests.test_knowledge import TEXTS, add_document
 from tests.test_topics_api import NEW, TODAY, approve_strategy
@@ -198,3 +206,72 @@ def test_without_the_search_model_the_text_is_still_saved(world, monkeypatch):  
     assert run.status == "ready"
     assert [s.embedding for s in world.rows(CompetitorSection)] == [None]
     assert len(pauses) == 1
+
+
+# The company's own knowledge, and "My topics"
+
+
+def test_ideas_from_products_and_documents(social, db, two_companies):
+    company = two_companies[0]
+    db.add_all(
+        [
+            Product(company_id=company.id, kind="product", name="Rye", description="Dark"),
+            Product(company_id=two_companies[1].id, kind="product", name="Secret"),
+        ]
+    )
+    db.commit()
+    long = " and much more about it" * 3
+    add_document(db, company, [f"# How we bake\nSlowly{long}", "Too short"], [None] * 2)
+    add_document(db, two_companies[1], [f"Secret\nplan{long}"], [None])
+    rye, bake = social.get("/api/ideas/knowledge").json()
+    assert (rye["title"], rye["text"], rye["source"]) == ("Rye", "Dark", "Your products")
+    assert bake["title"] == "How we bake" and bake["text"].startswith("Slowly")
+    assert "Handbook.pdf" in bake["source"]
+    db.execute(update(DocumentSection).values(is_used=False))
+    db.commit()
+    assert len(social.get("/api/ideas/knowledge").json()) == 1
+
+
+def save(client, title="Rye bread", **source):
+    return client.post("/api/ideas/saved", json={"title": title} | source)
+
+
+def saved(client):
+    return client.get("/api/ideas/saved").json()
+
+
+def test_collecting_topics(social, db, two_companies):
+    product = Product(company_id=two_companies[0].id, kind="product", name="Rye")
+    db.add(product)
+    db.commit()
+    source = {"product_id": product.id}
+    first = save(social, text="Dark", **source)
+    assert first.status_code == 201
+    assert first.json()["evidence"] == [{"kind": "profile", "label": "Rye"}]
+    assert first.json()["source_key"] == f"product_id:{product.id}"
+    assert save(social, **source).json() == first.json()  # a second click
+    own = save(social, "My own subject").json()
+    assert (own["evidence"], own["source_key"]) == ([], None)
+    assert [idea["id"] for idea in saved(social)] == [own["id"], first.json()["id"]]
+    assert social.delete(f"/api/ideas/saved/{own['id']}").status_code == 204
+    assert social.delete(f"/api/ideas/saved/{own['id']}").status_code == 404
+    assert saved(social) == [first.json()]
+
+
+def test_what_cannot_be_collected(social, monkeypatch):
+    assert save(social, product_id=999999).status_code == 404
+    assert save(social, product_id=1, document_section_id=1).status_code == 422
+    assert save(social, " ").status_code == 422
+    monkeypatch.setattr("app.ideas.MAX_SAVED", 1)
+    save(social)
+    assert save(social, "Another").status_code == 409
+
+
+def test_my_topics_of_another_company(social, sign_in, two_companies):
+    idea = save(social).json()
+    other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
+    assert saved(other) == []
+    assert other.delete(f"/api/ideas/saved/{idea['id']}").status_code == 404
+    viewer = sign_in(Role.VIEWER, two_companies[0])
+    assert saved(viewer) == [idea]
+    assert save(viewer).status_code == 403

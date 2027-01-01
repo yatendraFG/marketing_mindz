@@ -55,8 +55,13 @@ class State(TypedDict, total=False):
     note: str | None  # what the user should know about the answer
 
 
-def collect_strategy(db: CompanySession, strategy_id: int) -> Facts:
+def collect_strategy(db: CompanySession, strategy_id: int | None) -> Facts:
     """What is known about the company, with the strategy as a source too."""
+    if strategy_id is None:  # see quick_posts.py
+        raise ResearchFailed(
+            "This post was made without a strategy, so the AI has nothing to base it"
+            " on. Write the text yourself."
+        )
     strategy = db.get(Strategy, strategy_id)
     if strategy.is_sample and settings.ai_mode != "mock":
         raise ResearchFailed(SAMPLE_STRATEGY)

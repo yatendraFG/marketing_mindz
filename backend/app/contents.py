@@ -14,6 +14,7 @@
 - Rejected content is closed.
 - As long as a post is planned, the content cannot change. Published content is
   closed. See publishing.py.
+- On "Create post" a person approves by posting: see quick_posts.py.
 - A platform can be taken away again, except while the AI is writing, and not
   once somebody has decided about it: that history stays.
 """
@@ -349,6 +350,46 @@ def submit(
     _record(db, request, "content_submitted", user_id, topic, [content.platform])
     db.commit()
     return content
+
+
+def add_approved(
+    db: CompanySession,
+    topic: Topic,
+    texts: dict[Platform, dict[str, str | None]],
+    files: list[Media],
+    user_id: int,
+) -> list[Content]:
+    """Content that a person wrote and posts at once. The caller commits it."""
+    used = db.scalars(select(Content.platform).where(Content.topic_id == topic.id))
+    if taken := [PLATFORM_NAMES[name] for name in used if name in texts]:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"This idea already has content for {', '.join(taken)}. Open it there.",
+        )
+    made = [
+        Content(
+            topic_id=topic.id,
+            topic_version=topic.version,
+            platform=platform,
+            status=S.APPROVED,
+            is_sample=False,
+            requested_by_id=user_id,
+            **values,
+        )
+        for platform, values in texts.items()
+    ]
+    db.add_all(made)
+    db.flush()
+    db.add_all(
+        ContentMedia(content_id=content.id, media_id=file.id)
+        for content in made
+        for file in files
+    )
+    db.flush()
+    for content in made:
+        _require_no_problems(db, content)
+        _review(db, content, topic, ReviewAction.APPROVED, user_id)
+    return made
 
 
 def decide(

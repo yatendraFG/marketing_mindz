@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
 import { Calendar, CalendarBar } from '../Calendar.jsx'
-import { formatDate, formatLongDay, formatMonth } from '../dates.js'
+import Day from '../Day.jsx'
+import { formatDate, formatMonth } from '../dates.js'
 import {
   canEditTopics,
   isBusy,
@@ -18,15 +19,13 @@ import {
   TOPIC_KINDS,
   TOPIC_STATUS,
   topicColour,
-  topicOrigin,
   TOPICS_PER_WEEK,
 } from '../labels.js'
 import { ProfileNeeded } from '../Research.jsx'
 import { ToReview } from '../Review.jsx'
-import { TopicForm, TopicStatus } from '../Topic.jsx'
+import { TopicForm } from '../Topic.jsx'
 import {
   Badge,
-  ConfirmButton,
   ErrorMessage,
   Field,
   Options,
@@ -103,77 +102,6 @@ function LastPlan({ plan }) {
   )
 }
 
-// Everything that is planned for one day, to choose what it will be.
-function Day({ day, topics, canEdit, canAdd, onAdd, onChanged, onClose }) {
-  const { busy, error, run } = useAction()
-  const decide = ({ id, version }, action) =>
-    run(async () => {
-      try {
-        await api.post('/topics/decision', { topics: [{ id, version }], action })
-      } finally {
-        onChanged() // also shows what somebody else has changed
-      }
-    })
-
-  return (
-    <section className="panel" aria-label="Chosen day">
-      <h2>{formatLongDay(day)}</h2>
-      <ErrorMessage>{error}</ErrorMessage>
-      {topics.length === 0 && <p className="muted">Nothing is planned.</p>}
-      <ul className="list">
-        {topics.map((topic) => (
-          <li key={topic.id}>
-            <div className="text">
-              <Link to={`/topics/${topic.id}`}>{topic.title}</Link>{' '}
-              <TopicStatus status={topic.status} />{' '}
-              {topic.is_sample && <Badge kind="sample">Sample</Badge>}
-              <small className="muted">
-                {topicOrigin(topic)}, {TOPIC_KINDS[topic.kind]}
-              </small>
-              <p>{topic.text}</p>
-            </div>
-            {canEdit && topic.status === 'in_review' && (
-              <span className="actions">
-                <button
-                  type="button"
-                  className="primary"
-                  aria-label={`Approve ${topic.title}`}
-                  disabled={busy}
-                  onClick={() => decide(topic, 'approved')}
-                >
-                  Approve
-                </button>
-                <ConfirmButton
-                  question="Reject and close this topic?"
-                  disabled={busy}
-                  onConfirm={() => decide(topic, 'rejected')}
-                >
-                  Reject
-                </ConfirmButton>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="row">
-        {canAdd && (
-          <>
-            <button type="button" onClick={onAdd}>
-              New topic for this day
-            </button>
-            <Link className="button" to={`/ideas?day=${day}`}>
-              Find ideas
-            </Link>
-          </>
-        )}
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </section>
-  )
-}
-
 function Planner({ planning, canEdit, required }) {
   const { today, months, strategy_id } = planning
   const [adding, setAdding] = useState(null) // the day of the new topic
@@ -243,11 +171,25 @@ function Planner({ planning, canEdit, required }) {
           key={openDay}
           day={openDay}
           topics={shown.filter(({ planned_on }) => planned_on === openDay)}
+          today={today}
           canEdit={canEdit}
-          canAdd={canEdit && strategy_id && openDay >= today && !adding}
-          onAdd={() => setAdding(openDay)}
           onChanged={reload}
           onClose={() => setOpenDay(null)}
+          actions={
+            canEdit &&
+            strategy_id &&
+            openDay >= today &&
+            !adding && (
+              <>
+                <button type="button" onClick={() => setAdding(openDay)}>
+                  New topic for this day
+                </button>
+                <Link className="button" to={`/ideas?day=${openDay}`}>
+                  Find ideas
+                </Link>
+              </>
+            )
+          }
         />
       )}
       {topics.data && shown.length === 0 && (
@@ -304,7 +246,7 @@ export default function Topics() {
   const missing = useLoad('/profile/missing')
   const required = missing.data?.required
   return (
-    <Page title="Topics">
+    <Page title="Monthly plan">
       <p className="muted">
         What to post about, and when. Open a day to choose its topic. Only approved
         topics are used for content.

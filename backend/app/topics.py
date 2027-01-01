@@ -6,6 +6,7 @@
 - Editing a topic always puts it in review again, also when it was approved.
 - After a request for changes, a person edits it, or the AI writes it again.
 - Rejected topics are closed.
+- On "Create post" a person approves by posting: see quick_posts.py.
 """
 
 from fastapi import HTTPException, Request, status
@@ -44,12 +45,15 @@ def approved_topics():
     return query.order_by(Topic.planned_on, Topic.id)
 
 
-def _lock(db: CompanySession, versions: dict[int, int]) -> list[Topic]:
+def _lock(
+    db: CompanySession, versions: dict[int, int], commit: bool = True
+) -> list[Topic]:
     """The topics as they are now. Others have to wait until we are finished.
 
     versions says for each ID what the user had on the screen.
     """
-    db.commit()
+    if commit:
+        db.commit()
     topics = db.scalars(
         select(Topic)
         .where(Topic.id.in_(versions))
@@ -112,6 +116,39 @@ def decide(
         )
     db.commit()
     return topics
+
+
+def _approve(db: CompanySession, topic: Topic, version: int, user_id: int) -> None:
+    topic.status = S.APPROVED
+    db.add(
+        TopicReview(
+            topic_id=topic.id,
+            topic_version=version,
+            action=ReviewAction.APPROVED,
+            user_id=user_id,
+        )
+    )
+    db.flush()  # fills in the version that content belongs to
+
+
+def add_approved(db: CompanySession, topic: Topic, user_id: int) -> Topic:
+    """A topic for a post that a person makes at once. The caller commits it."""
+    topic.status = S.APPROVED
+    db.add(topic)
+    db.flush()
+    _approve(db, topic, topic.version, user_id)
+    return topic
+
+
+def approve_directly(
+    db: CompanySession, topic_id: int, version: int, user_id: int
+) -> Topic:
+    """A topic of the plan that a person posts about now. The caller commits it."""
+    [topic] = _lock(db, {topic_id: version}, commit=False)
+    _require(topic, S.IN_REVIEW, S.APPROVED)
+    if topic.status is S.IN_REVIEW:
+        _approve(db, topic, version, user_id)
+    return topic
 
 
 def open_for_editing(db: CompanySession, topic_id: int, version: int) -> Topic:

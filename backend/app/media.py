@@ -4,6 +4,8 @@ The company filter on every query is added by the session. contents_api.py
 chooses which platforms use a file.
 """
 
+import contextlib
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -14,7 +16,16 @@ from sqlalchemy import func, select
 
 from app import audit, storage, uploads
 from app.auth import Account, Db
-from app.models import Company, Content, ContentMedia, Media, MediaKind, Topic, User
+from app.models import (
+    Company,
+    Content,
+    ContentMedia,
+    Media,
+    MediaKind,
+    Topic,
+    User,
+    utc_now,
+)
 from app.permissions import Permission, require
 from app.schemas import MediaInfo
 from app.tenancy import CompanySession
@@ -23,6 +34,8 @@ router = APIRouter(tags=["media"])
 CanView = Depends(require(Permission.VIEW_INTELLIGENCE))
 Editor = Annotated[Account, Depends(require(Permission.EDIT_CONTENT))]
 
+# Files for a post that was never made are removed after this time.
+LOOSE_FILES = timedelta(days=1)
 TYPES = {
     MediaKind.JPG: "image/jpeg",
     MediaKind.PNG: "image/png",
@@ -77,6 +90,24 @@ async def upload(
     db: Db,
 ):
     """The file itself is the body of the request, as in documents.py."""
+    await run_in_threadpool(_find, db, Topic, topic_id, "Topic")
+    return await _receive(topic_id, name, account, request, db)
+
+
+@router.post("/media", status_code=status.HTTP_201_CREATED, response_model=MediaInfo)
+async def upload_first(
+    name: Annotated[str, Query(max_length=1000)],
+    account: Editor,
+    request: Request,
+    db: Db,
+):
+    """For "Create post", where the post itself comes later."""
+    return await _receive(None, name, account, request, db)
+
+
+async def _receive(
+    topic_id: int | None, name: str, account: Account, request: Request, db
+) -> MediaInfo:
     name = uploads.clean_name(name)
     kind = _kind_of(name)
     media = Media(
@@ -87,7 +118,6 @@ async def upload(
         media.storage_key, media.size = key, size
         _save(db, media, account, request)
 
-    await run_in_threadpool(_find, db, Topic, topic_id, "Topic")
     video = kind is MediaKind.MP4
     await uploads.receive(
         request,
@@ -106,6 +136,14 @@ def _save(db: CompanySession, media: Media, account: Account, request: Request) 
     db.execute(
         select(Company.id).where(Company.id == account.company.id).with_for_update()
     )
+    forgotten = db.scalars(
+        select(Media)
+        .where(Media.topic_id.is_(None), Media.created_at < utc_now() - LOOSE_FILES)
+        .with_for_update()
+    ).all()
+    for old in forgotten:
+        db.delete(old)
+    db.flush()
     used = db.scalar(select(func.coalesce(func.sum(Media.size), 0)))
     if used + media.size > storage.MAX_COMPANY_MEDIA_BYTES:
         raise HTTPException(
@@ -114,7 +152,11 @@ def _save(db: CompanySession, media: Media, account: Account, request: Request) 
         )
     db.add(media)
     _record(db, "media_uploaded", request, account, media)
+    keys = [old.storage_key for old in forgotten]
     db.commit()
+    for key in keys:
+        with contextlib.suppress(HTTPException):  # open somewhere: it only takes space
+            uploads.remove_file(account.company.id, key)
 
 
 def _record(db, action: str, request: Request, account: Account, media: Media) -> None:

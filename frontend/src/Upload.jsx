@@ -31,8 +31,8 @@ export default function Upload({ title, hint, limits, path, onUploaded }) {
       try {
         const problem = problemWith(file, limits)
         if (problem) throw new Error(problem)
-        await api.post(`${path}?name=${encodeURIComponent(file.name)}`, file)
-        onUploaded()
+        const query = `?name=${encodeURIComponent(file.name)}`
+        onUploaded(await api.post(path + query, file))
       } catch (error) {
         const text = `${file.name}: ${error.message}`
         setProblems((others) => [...others, text])

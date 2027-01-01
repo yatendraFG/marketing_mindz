@@ -708,8 +708,11 @@ class Topic(Versioned, CompanyOwned, Base):
         ForeignKey("topic_plans.id"), index=True
     )
     added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
-    # The strategy that was approved when the topic was made.
-    strategy_id: Mapped[int] = mapped_column(ForeignKey("strategies.id"), index=True)
+    # The strategy that was approved when the topic was made. Empty for a post that
+    # a person made at once: see quick_posts.py.
+    strategy_id: Mapped[int | None] = mapped_column(
+        ForeignKey("strategies.id"), index=True
+    )
     planned_on: Mapped[date] = mapped_column(index=True)
     kind: Mapped[TopicKind] = mapped_column(_enum(TopicKind, "kind"))
     title: Mapped[str] = mapped_column(String(200))
@@ -724,6 +727,23 @@ class Topic(Versioned, CompanyOwned, Base):
     error: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
     changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class SavedIdea(CompanyOwned, Base):
+    """Something that a person wants to post about, without a day yet."""
+
+    __tablename__ = "saved_ideas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[list[dict]] = mapped_column(JSON, default=list)  # as in topics
+    # Such as "product_id:3", to see that it was selected already.
+    source_key: Mapped[str | None] = mapped_column(String(600))
+    added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    # The post that was made from it. Then it is not in the list any more.
+    topic_id: Mapped[int | None] = mapped_column(ForeignKey("topics.id"), index=True)
 
 
 class TopicReview(CompanyOwned, Base):
@@ -825,12 +845,15 @@ class ContentReview(CompanyOwned, Base):
 
 
 class Media(CompanyOwned, Base):
-    """A picture or video that a person uploaded for a topic. See storage.py."""
+    """A picture or video that a person uploaded for a topic. See storage.py.
+
+    Without a topic it was uploaded for a post that does not exist yet.
+    """
 
     __tablename__ = "media"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"), index=True)
+    topic_id: Mapped[int | None] = mapped_column(ForeignKey("topics.id"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[MediaKind] = mapped_column(_enum(MediaKind, "kind"))
     size: Mapped[int] = mapped_column()  # in bytes

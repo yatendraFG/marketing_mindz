@@ -20,14 +20,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from alembic import command
 from playwright.sync_api import expect, sync_playwright
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select, text, update
 
 import manage
 import worker
 from app import content_flow, publisher, research_flow, strategy_flow, topic_flow
 from app.approved import approved_contents
 from app.config import settings
-from app.models import Company, Metric, Post, PostMetric, utc_now
+from app.models import Base, Company, Metric, Post, PostMetric, utc_now
 from app.tenancy import CompanySession
 
 from tests.conftest import PASSWORD, TEST_DATABASE, migrate
@@ -97,6 +97,12 @@ def site(test_engine, tmp_path_factory, site_env):
             server.wait(10)
         # These tests really save data, so leave empty tables for the others.
         with test_engine.connect() as connection:
+            # Older versions of the tables cannot hold posts without a strategy.
+            connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
+            for table in Base.metadata.tables:
+                connection.execute(text(f"TRUNCATE TABLE `{table}`"))
+            connection.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
+            connection.commit()
             migrate(connection, command.downgrade, "base")
             migrate(connection, command.upgrade, "head")
 
@@ -144,8 +150,24 @@ def sign_in(page, email, password=PASSWORD):
     page.get_by_role("button", name="Sign in").click()
 
 
+def open_more(page):
+    """Shows the whole menu, for the roles that have more than the main pages."""
+    more = page.get_by_role("navigation").get_by_role("button", name="More")
+    expect(page.get_by_role("navigation")).to_be_visible()
+    if more.count() and more.get_attribute("aria-expanded") == "false":
+        more.click()
+
+
 def open_from_menu(page, name):
-    page.get_by_role("navigation").get_by_role("link", name=name, exact=True).click()
+    link = page.get_by_role("navigation").get_by_role("link", name=name, exact=True)
+    if not link.count():
+        open_more(page)
+    link.click()
+
+
+def open_company_details(page):
+    """On Home: what is filled in, and the overview of all areas."""
+    page.get_by_text("More about your company").click()
 
 
 def on_login_page(page):
@@ -184,7 +206,7 @@ def test_register_sign_out_and_sign_in(new_page):
 def test_team_from_invitation_to_removal(new_page):
     admin, member = new_page(), new_page()
     register(admin, "Team Company", "boss@example.com")
-    admin.get_by_role("link", name="Team", exact=True).click()
+    open_from_menu(admin, "Team")
     expect(admin.get_by_role("cell", name="Asha Admin (you)")).to_be_visible()
 
     admin.get_by_label("Email").fill("mina@example.com")
@@ -232,7 +254,7 @@ def test_team_from_invitation_to_removal(new_page):
     member.reload()
     on_login_page(member)
 
-    admin.get_by_role("link", name="Audit log").click()
+    open_from_menu(admin, "Audit log")
     for text in ("Invited a team member", "Joined the team", "Removed a team member"):
         expect(admin.get_by_text(text)).to_be_visible()
     expect(admin.get_by_text("Viewer to Marketing Manager")).to_be_visible()
@@ -273,6 +295,7 @@ def test_filling_in_the_business_profile(new_page):
     page, colleague = new_page(), new_page()
     register(page, "Profile Company", "profile@example.com")
     todo = page.get_by_role("region", name="Your company's information")
+    open_company_details(page)
     expect(todo.get_by_role("listitem")).to_have_count(13)
     todo.get_by_role("link", name="Industry").click()
 
@@ -293,7 +316,7 @@ def test_filling_in_the_business_profile(new_page):
     expect(business.get_by_label("Industry")).to_have_value("Bakery")
     colleague.goto("/login")
     sign_in(colleague, "profile@example.com")
-    colleague.get_by_role("link", name="Business profile").click()
+    open_from_menu(colleague, "Business profile")
     late = colleague.get_by_role("region", name="Business", exact=True)
     late.get_by_label("Industry").fill("Late change")
     business.get_by_role("button", name="Save").click()
@@ -320,7 +343,7 @@ def test_filling_in_the_business_profile(new_page):
     item.get_by_role("button", name="Yes").click()
     expect(products.get_by_text("Not filled in yet")).to_be_visible()
 
-    page.get_by_role("link", name="Brand guidelines").click()
+    open_from_menu(page, "Brand guidelines")
     page.get_by_label("Brand voice").fill("Warm")
     page.get_by_label("Preferred words").fill("fresh, local\nताज़ा, Fresh")
     page.get_by_label("Banned words").fill("LOCAL")
@@ -331,17 +354,18 @@ def test_filling_in_the_business_profile(new_page):
     expect(page.get_by_text("Saved")).to_be_visible()
     expect(page.get_by_label("Preferred words")).to_have_value("fresh, local, ताज़ा")
 
-    page.get_by_role("link", name="Company settings").click()
+    open_from_menu(page, "Company settings")
     page.get_by_label("Company name").fill("Better Bakery")
     page.get_by_label("Time zone").select_option("Asia/Dubai")
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_text("Saved")).to_be_visible()
     page.get_by_role("link", name="Home").click()
     expect(page.get_by_text("Better Bakery")).to_be_visible()
+    open_company_details(page)
     # Still open: target market, category, the four lists, location, do and don't.
     expect(todo.get_by_role("listitem")).to_have_count(9)
 
-    page.get_by_role("link", name="Audit log").click()
+    open_from_menu(page, "Audit log")
     log = page.get_by_role("row", name="Changed the business profile")
     expect(log.first).to_contain_text("Industry")
     expect(page.get_by_role("row", name="Changed the company settings")).to_be_visible()
@@ -356,7 +380,7 @@ def test_super_admin_suspends_and_reopens(new_page, test_engine):
 
     owner.goto("/login")
     sign_in(owner, "owner@example.com")
-    owner.get_by_role("link", name="Companies", exact=True).click()
+    open_from_menu(owner, "Companies")
     row = owner.get_by_role("row", name="Paused Company")
     row.get_by_role("button", name="Suspend").click()
     row.get_by_role("button", name="Yes").click()
@@ -408,7 +432,7 @@ def test_message_when_the_backend_is_off(new_page):
 def test_warning_before_unsaved_text_is_lost(new_page):
     page = new_page()
     register(page, "Unsaved Company", "unsaved@example.com")
-    page.get_by_role("link", name="Brand guidelines").click()
+    open_from_menu(page, "Brand guidelines")
     voice = page.get_by_label("Brand voice")
     voice.fill("A long text")
     dialog = page.get_by_role("dialog")
@@ -416,7 +440,7 @@ def test_warning_before_unsaved_text_is_lost(new_page):
     leave = dialog.get_by_role("button", name="Leave without saving")
 
     # Another page, the back button, the Escape key and signing out.
-    page.get_by_role("link", name="Team", exact=True).click()
+    open_from_menu(page, "Team")
     stay.click()
     page.evaluate("history.back()")
     expect(dialog).to_be_visible()
@@ -437,15 +461,15 @@ def test_warning_before_unsaved_text_is_lost(new_page):
     voice.fill("Saved text")
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_text("Saved", exact=True)).to_be_visible()
-    page.get_by_role("link", name="Team", exact=True).click()
+    open_from_menu(page, "Team")
     expect(page.get_by_role("heading", name="Team")).to_be_visible()
 
-    page.get_by_role("link", name="Brand guidelines").click()
+    open_from_menu(page, "Brand guidelines")
     voice.fill("Not wanted")
-    page.get_by_role("link", name="Team", exact=True).click()
+    open_from_menu(page, "Team")
     leave.click()
     expect(page.get_by_role("heading", name="Team")).to_be_visible()
-    page.get_by_role("link", name="Brand guidelines").click()
+    open_from_menu(page, "Brand guidelines")
     expect(voice).to_have_value("Saved text")
     voice.fill("Not wanted")
     page.get_by_role("button", name="Sign out").click()
@@ -478,6 +502,7 @@ def call(page, method, path, body=None):
 
 
 def menu(page):
+    open_more(page)
     return page.get_by_role("navigation").get_by_role("link").all_inner_texts()
 
 
@@ -530,10 +555,12 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         people[role] = new_page()
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
-        pages = ["Home", "Business profile", "Brand guidelines", "Documents", "Search"]
-        pages += ["Market research", "Competitors", "Strategy", "Topic ideas"]
-        pages += ["Topics", "Content", "Calendar", "Publishing", "Analytics"]
-        pages += ["Social accounts"]
+        pages = ["Home", "Find topics", "Create post", "Calendar", "Analytics"]
+        pages += ["Accounts", "Business profile", "Brand guidelines", "Documents"]
+        pages += ["Search", "Market research", "Competitors", "Strategy"]
+        pages += ["Monthly plan", "Content", "Publishing"]
+        if role == "viewer":
+            pages.remove("Create post")
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -584,7 +611,7 @@ def test_stage_1_from_start_to_end(new_page, run_command):
     assert "@" not in call(owner, "GET", "/companies")["text"]
 
     # 7. Suspending Alpha locks out its whole team, and nobody at Beta.
-    owner.get_by_role("link", name="Companies", exact=True).click()
+    open_from_menu(owner, "Companies")
     row = owner.get_by_role("row", name="Alpha Foods")
     row.get_by_role("button", name="Suspend").click()
     row.get_by_role("button", name="Yes").click()
@@ -641,6 +668,7 @@ def test_stage_2_from_start_to_end(new_page):
     register(admin, "Gamma Bakery", "admin@gamma.example")
     register(rival, "Delta Motors", "admin@delta.example")
     todo = admin.get_by_role("region", name="Your company's information")
+    open_company_details(admin)
     expect(todo.get_by_text("Needed before the AI can start")).to_be_visible()
 
     people = {}
@@ -650,7 +678,7 @@ def test_stage_2_from_start_to_end(new_page):
 
     # 2. The Marketing Manager fills in everything.
     manager = people["marketing_manager"]
-    manager.get_by_role("link", name="Business profile").click()
+    open_from_menu(manager, "Business profile")
     identity = manager.get_by_role("region", name="Identity")
     about = {
         "About the company": "Gamma bakes bread.",
@@ -680,6 +708,7 @@ def test_stage_2_from_start_to_end(new_page):
 
     # 3. The AI could start now, but the brand is still listed as a gap.
     manager.get_by_role("link", name="Home").click()
+    open_company_details(manager)
     expect(manager.get_by_text("Makes the results better")).to_be_visible()
     expect(manager.get_by_text("Needed before the AI can start")).to_have_count(0)
     manager.get_by_role("link", name="Brand voice").click()
@@ -695,6 +724,7 @@ def test_stage_2_from_start_to_end(new_page):
     # 4. The whole team sees that it is complete. Others can read, not change.
     for page in (admin, *people.values()):
         page.goto("/")
+        open_company_details(page)
         expect(page.get_by_text("Everything is filled in.")).to_be_visible()
     for role in ("social_media_manager", "viewer"):
         page = people[role]
@@ -847,7 +877,7 @@ def test_documents_website_and_search(
     expect(viewer.get_by_role("alert")).to_contain_text("Document not found")
 
     # 7. The audit log names the documents.
-    admin.get_by_role("link", name="Audit log").click()
+    open_from_menu(admin, "Audit log")
     for action, details in (
         ("Uploaded a document", "Refunds & more #1.txt"),
         ("Removed a document", "blank.txt"),
@@ -1070,6 +1100,7 @@ def work(test_engine, monkeypatch):
 def test_market_research(new_page, work):
     admin, viewer = new_page(), new_page()
     register(admin, "Market Bakery", "admin@market.example")
+    open_company_details(admin)
     expect(admin.get_by_role("img", name="0 of 13 filled in")).to_be_visible()
     invite(admin, viewer, "viewer@market.example", "viewer")
 
@@ -1537,7 +1568,7 @@ def test_topic_pages(new_page, work):
     invite(admin, viewer, "viewer@topic.example", "viewer")
 
     # 1. It needs a complete profile and an approved strategy.
-    open_from_menu(admin, "Topics")
+    open_from_menu(admin, "Monthly plan")
     plan = admin.get_by_role("button", name="Plan topics")
     expect(admin.get_by_text("Topic planning needs a complete")).to_be_visible()
     expect(admin.get_by_text("Topics need an approved strategy")).to_be_visible()
@@ -1666,8 +1697,8 @@ def test_topic_ideas_and_choosing_for_a_day(new_page, work, monkeypatch):
     register(admin, "Idea Bakery", "admin@idea.example")
     invite(admin, viewer, "viewer@idea.example", "viewer")
 
-    # 1. Without a strategy, ideas can be read but not used.
-    open_from_menu(admin, "Topic ideas")
+    # 1. Without a strategy, ideas can be read but not used for the monthly plan.
+    admin.goto(f"/ideas?day={next_month_of(admin)}")
     expect(admin.get_by_text("you need an approved strategy")).to_be_visible()
     expect(admin.get_by_text("No pages yet.")).to_be_visible()
     fill_in_profile(admin)
@@ -1722,7 +1753,7 @@ def test_topic_ideas_and_choosing_for_a_day(new_page, work, monkeypatch):
     rows.nth(1).get_by_role("button", name="Reject").click()
     rows.nth(1).get_by_role("button", name="Yes").click()
     expect(rows.nth(1)).to_contain_text("Rejected")
-    rows.nth(0).get_by_role("link").click()
+    rows.nth(0).get_by_role("link", name="Our own").click()
     expect(admin.get_by_text("Based on: Competitor: Delta")).to_be_visible()
     source = admin.get_by_role("link", name="https://delta.example/blog/diwali")
     expect(source).to_be_visible()
@@ -1736,6 +1767,121 @@ def test_topic_ideas_and_choosing_for_a_day(new_page, work, monkeypatch):
     region = viewer.get_by_role("region", name="Chosen day")
     expect(region.get_by_role("listitem")).to_have_count(2)
     expect(region.get_by_role("link", name="Find ideas")).to_have_count(0)
+
+
+def test_from_a_topic_to_the_results(
+    new_page, test_engine, site_storage, monkeypatch
+):
+    """The short way for beginners: select a topic, write, schedule, and look."""
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    admin, viewer = new_page(), new_page()
+    register(admin, "Simple Sweets", "admin@simple.example")
+    invite(admin, viewer, "viewer@simple.example", "viewer")
+
+    def publish():
+        publisher.publish_due(test_engine, nullcontext(True))
+
+    # 1. Home says what to do first.
+    admin.goto("/")
+    start = admin.get_by_role("region", name="Getting started")
+    expect(start.get_by_role("listitem")).to_have_count(4)
+    fill_in_profile(admin)
+    admin.reload()
+    expect(start.get_by_label("Done")).to_have_count(1)
+    start.get_by_role("link", name="Start: Connect").click()
+    for name in ("Facebook", "X"):
+        row = admin.get_by_role("listitem", name=name, exact=True)
+        row.get_by_role("button", name="Connect").click()
+        row.get_by_label("Name of the mock account").fill("Simple Page")
+        row.get_by_role("button", name="Save").click()
+        expect(row.get_by_role("status")).to_contain_text("Mock Connected")
+
+    # 2. Topics from the own knowledge and from a search are collected in one place.
+    open_from_menu(admin, "Find topics")
+    own = admin.get_by_role("list", name="Topics from your knowledge base")
+    own.get_by_role("button", name="Select").first.click()
+    expect(own.get_by_text("Selected")).to_be_visible()
+    admin.get_by_role("searchbox", name="Subject").fill("Diwali offers")
+    admin.get_by_role("button", name="Research").click()
+    admin.get_by_role("button", name="Select “Diwali offers”").click()
+    mine = admin.get_by_role("region", name="My topics")
+    expect(mine.get_by_role("listitem")).to_have_count(2)
+
+    # 3. One of them becomes a post for two platforms, with a picture.
+    diwali = mine.get_by_role("listitem", name="Diwali offers")
+    diwali.get_by_role("link", name="Create post").click()
+    say = admin.get_by_role("region", name="What do you want to say?")
+    expect(say).to_contain_text("Diwali offers")
+    button = admin.get_by_role("button", name="Post now")
+    expect(button).to_be_disabled()
+    text = "Fresh sweets for Diwali. " + "Order early. " * 21
+    admin.get_by_label("Text", exact=True).fill(text)
+    picture = {"name": "sweets.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff\xe0 picture"}
+    admin.get_by_label("Add a picture").set_input_files(picture)
+    expect(admin.get_by_role("button", name="Remove sweets.jpg")).to_be_visible()
+    admin.get_by_role("checkbox", name="Facebook").check()
+    admin.get_by_role("checkbox", name="X").check()
+    x = admin.get_by_role("listitem", name="Preview for X")
+    expect(x.get_by_text("The text is too long")).to_be_visible()
+    expect(button).to_be_disabled()
+    x.get_by_role("button", name="Another text").click()
+    x.get_by_label("Text for X").fill("Fresh sweets for Diwali")
+    expect(button).to_be_enabled()
+    admin.get_by_role("radio", name="On a day").check()
+    month = next_month_of(admin)
+    admin.get_by_role("textbox", name="Day and time").fill(f"{month}T18:30")
+    admin.get_by_role("button", name="Schedule").click()
+    expect(admin.get_by_text("goes out by itself on")).to_be_visible()
+
+    # 4. The calendar shows it, and the day can move or cancel it.
+    admin.get_by_role("link", name="Open the calendar").click()
+    calendar = admin.get_by_role("list", name="Calendar")
+    expect(calendar.get_by_role("link")).to_have_count(2)
+    expect(calendar).to_contain_text("18:30, Facebook, Scheduled (mock)")
+    calendar.get_by_role("button", name="Open").first.click()
+    chosen = admin.get_by_role("region", name="Chosen day")
+    facebook = chosen.get_by_role("listitem", name="Diwali offers, Facebook")
+    facebook.get_by_role("button", name="Publish now").click()
+    facebook.get_by_role("button", name="Yes").click()
+    expect(facebook).to_have_count(0)  # it is on today now
+    second = chosen.get_by_role("listitem", name="Diwali offers, X")
+    second.get_by_role("button", name="Another time").click()
+    second.get_by_label("Day and time").fill(f"{month}T09:00")
+    second.get_by_role("button", name="Schedule").click()
+    expect(calendar).to_contain_text("09:00, X")
+    publish()
+
+    # 5. The topic is used up. Another post goes out at once, without a topic.
+    chosen.get_by_role("link", name="Create post for this day").click()
+    at = admin.get_by_role("textbox", name="Day and time")
+    expect(at).to_have_value(f"{month}T10:00")
+    admin.get_by_role("button", name="Choose one of my topics").click()
+    expect(
+        admin.get_by_role("list", name="My topics").get_by_role("listitem")
+    ).to_have_count(1)
+    admin.get_by_label("Text", exact=True).fill("We are open today")
+    admin.get_by_role("checkbox", name="Facebook").check()
+    admin.get_by_role("radio", name="Now").check()
+    admin.get_by_role("button", name="Post now").click()
+    expect(admin.get_by_text("within a few seconds")).to_be_visible()
+    publish()
+
+    # 6. The status chart counts them, and says that they were mocks.
+    open_from_menu(admin, "Analytics")
+    status = admin.get_by_role("region", name="Status of your posts")
+    expect(status.get_by_role("listitem").nth(0)).to_contain_text("Scheduled1 mock")
+    expect(status.get_by_role("listitem").nth(1)).to_contain_text("Published2 mock")
+    open_from_menu(admin, "Home")
+    expect(start).to_have_count(0)
+
+    # 7. A Viewer looks, and cannot post.
+    viewer.goto("/create")
+    expect(viewer.get_by_role("heading", name="Welcome")).to_be_visible()
+    expect(viewer.get_by_role("link", name="Create post")).to_have_count(0)
+    viewer.goto("/ideas")
+    region = viewer.get_by_role("region", name="My topics")
+    expect(region.get_by_role("listitem")).to_have_count(1)
+    expect(viewer.get_by_role("button", name="Select")).to_have_count(0)
 
 
 def approve_topic(page, **values):
@@ -2047,7 +2193,7 @@ def test_publishing_pages(new_page, work, test_engine):
         publisher.publish_due(test_engine, nullcontext(True))
 
     # 1. Accounts. The Marketing Manager sees them, but cannot connect one.
-    open_from_menu(admin, "Social accounts")
+    open_from_menu(admin, "Accounts")
     platforms = admin.get_by_role("list", name="Platforms").get_by_role("listitem")
     expect(platforms).to_have_count(6)
     for name in ("LinkedIn", "Facebook"):
@@ -2352,7 +2498,7 @@ def test_stage_6_from_start_to_end(new_page, test_engine, start_worker):
     approve_strategy(manager, work)
 
     # 3. The Social Media Manager asks for a month, and the worker writes it.
-    open_from_menu(social, "Topics")
+    open_from_menu(social, "Monthly plan")
     social.get_by_label("Month", exact=True).first.select_option(month)
     social.get_by_label("Topics", exact=True).select_option("3 a week")
     social.get_by_role("button", name="Plan topics").click()
@@ -3168,6 +3314,7 @@ def test_stage_10_from_start_to_end(new_page, work, test_engine):
 
     # 1. A new company sees an empty overview, and no made-up numbers.
     admin.goto("/")
+    open_company_details(admin)
     area = admin.get_by_role("region", name="Overview").get_by_role("link")
     expect(area).to_have_count(8)
     expect(area.filter(has_text="Market")).to_contain_text("No research yet")
@@ -3204,6 +3351,7 @@ def test_stage_10_from_start_to_end(new_page, work, test_engine):
     waiting |= {"text": "T", "reasoning": "R"}
     assert call(social, "POST", "/topics", waiting)["status"] == 201
     admin.goto("/")
+    open_company_details(admin)
     expect(area.filter(has_text="Market")).to_contain_text("Sample")
     expect(area.filter(has_text="Social accounts")).to_contain_text("3 of 6 connected")
     expect(area.filter(has_text="Published")).to_contain_text("0 real, 2 mock")
@@ -3221,6 +3369,7 @@ def test_stage_10_from_start_to_end(new_page, work, test_engine):
     expect(admin.get_by_role("link", name="Holi").first).to_be_visible()
     # The Viewer decides nothing, but sees the same overview.
     viewer.goto("/")
+    open_company_details(viewer)
     expect(viewer.get_by_role("region", name="Overview")).to_contain_text("2 mock")
     expect(viewer.get_by_role("region", name="Waiting for you")).to_have_count(0)
 
@@ -3414,6 +3563,7 @@ def test_the_whole_workflow(new_page, test_engine, start_worker, tmp_path):
 
     # Dashboard and analytics
     admin.goto("/")
+    open_company_details(admin)
     overview = admin.get_by_role("region", name="Overview")
     expect(overview).to_contain_text("0 real, 1 mock")
     expect(overview).to_contain_text("1 confirmed")
@@ -3441,6 +3591,7 @@ def test_every_page_fits_on_a_phone(new_page, work):
     link = page.get_by_role("navigation").get_by_role("link", name="Documents")
     expect(link).to_be_hidden()
     page.get_by_role("button", name="Menu").click()
+    open_more(page)
     link.click()
     expect(page.get_by_role("heading", name="Documents")).to_be_visible()
     expect(link).to_be_hidden()
@@ -3486,6 +3637,8 @@ def test_every_page_fits_on_a_phone(new_page, work):
 
     for path in (
         "/ideas",
+        f"/ideas?day={month}",
+        f"/create?day={month}",
         f"/topics?day={month}",
         f"/topics?view=week&day={month}",
         f"/topics/{topic['id']}",

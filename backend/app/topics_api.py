@@ -60,7 +60,9 @@ def _infos(db: CompanySession, topics: list[Topic]) -> list[TopicInfo]:
         TopicInfo(
             **{name: getattr(topic, name) for name in TopicInfo.COLUMNS},
             added_by=names.get(topic.added_by_id),
-            from_current_strategy=bool(current) and current.id == topic.strategy_id,
+            # A post that was made at once has no strategy, so it is never outdated.
+            from_current_strategy=topic.strategy_id is None
+            or (bool(current) and current.id == topic.strategy_id),
         )
         for topic in topics
     ]

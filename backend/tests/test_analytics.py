@@ -202,3 +202,16 @@ def test_another_company_sees_nothing(
     else:
         assert before.json()["posts"] == []
         assert all(row["posts"] == 0 for row in before.json()["platforms"])
+
+
+def test_the_status_of_posts(editor, account, published, approved, db):
+    published(is_mock=True)
+    published(is_mock=False, platform="x")
+    published(is_mock=False, days_ago=40, platform="facebook")
+    db.execute(update(Post).where(Post.is_mock).values(status="missed"))
+    db.commit()
+    found = {row["status"]: row for row in read(editor)["statuses"]}
+    assert list(found) == ["scheduled", "published", "failed", "missed", "cancelled"]
+    assert (found["published"]["real"], found["published"]["mock"]) == (1, 0)
+    assert (found["missed"]["real"], found["missed"]["mock"]) == (0, 1)
+    assert found["scheduled"] == {"status": "scheduled", "real": 0, "mock": 0}

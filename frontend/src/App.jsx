@@ -9,7 +9,7 @@ import {
   useLocation,
 } from 'react-router'
 import { api } from './api.js'
-import { AccountContext, useAccount } from './hooks.js'
+import { AccountContext, canPublish, useAccount } from './hooks.js'
 import Layout from './Layout.jsx'
 import AcceptInvitation from './pages/AcceptInvitation.jsx'
 import Accounts from './pages/Accounts.jsx'
@@ -21,6 +21,7 @@ import Companies from './pages/Companies.jsx'
 import Competitor from './pages/Competitor.jsx'
 import Competitors from './pages/Competitors.jsx'
 import CompanySettings from './pages/CompanySettings.jsx'
+import CreatePost from './pages/CreatePost.jsx'
 import DocumentText from './pages/DocumentText.jsx'
 import Documents from './pages/Documents.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
@@ -152,6 +153,9 @@ const router = createBrowserRouter(
             <Route path="/topics/:id" element={<TopicPage />} />
             <Route path="/content/:id" element={<TopicContent />} />
             <Route path="/content" element={<Contents />} />
+            <Route element={<Only allowed={canPublish} />}>
+              <Route path="/create" element={<CreatePost />} />
+            </Route>
             <Route path="/calendar" element={<SocialCalendar />} />
             <Route path="/publishing" element={<Publishing />} />
             <Route path="/analytics" element={<Analytics />} />

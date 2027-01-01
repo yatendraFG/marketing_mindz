@@ -5,12 +5,12 @@ known is empty (None), which is something else than 0. Real numbers are stored i
 post_metrics. Stage 12 fills that table, when real platforms are connected.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BeforeValidator
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 
 from app.auth import Db
 from app.models import (
@@ -26,7 +26,8 @@ from app.models import (
 )
 from app.permissions import Permission, require
 from app.posts_api import POSTS, post_infos
-from app.schemas import AnalyticsInfo, PlatformNumbers, PostNumbers
+from app.schemas import AnalyticsInfo, PlatformNumbers, PostNumbers, StatusCount
+from app.tenancy import CompanySession
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 CanView = Depends(require(Permission.VIEW_COMPANY))
@@ -47,13 +48,41 @@ OFFERED = {
 }
 
 
+STATUSES = (
+    PostStatus.SCHEDULED,  # also those that are being published right now
+    PostStatus.PUBLISHED,
+    PostStatus.FAILED,
+    PostStatus.MISSED,
+    PostStatus.CANCELLED,
+)
+
+
+def _statuses(db: CompanySession, since: datetime) -> list[StatusCount]:
+    """How many posts are in each state: everything planned, and what was due since."""
+    planned = Post.status.in_([PostStatus.SCHEDULED, PostStatus.PUBLISHING])
+    due = case(
+        (Post.status == PostStatus.PUBLISHED, Post.published_at),
+        else_=Post.scheduled_at,
+    )
+    counts = dict.fromkeys(((s, mock) for s in STATUSES for mock in (True, False)), 0)
+    for state, is_mock, number in db.execute(
+        select(Post.status, Post.is_mock, func.count(Post.id))
+        .where(or_(planned, due >= since))
+        .group_by(Post.status, Post.is_mock)
+    ):
+        state = PostStatus.SCHEDULED if state is PostStatus.PUBLISHING else state
+        counts[state, bool(is_mock)] += number
+    return [
+        StatusCount(status=s, real=counts[s, False], mock=counts[s, True])
+        for s in STATUSES
+    ]
+
+
 @router.get("", response_model=AnalyticsInfo, dependencies=[CanView])
 def analytics(db: Db, days: Days = 30):
     """What was published in the last days, and how it did as far as that is known."""
-    recent = (
-        Post.status == PostStatus.PUBLISHED,
-        Post.published_at >= utc_now() - timedelta(days=days),
-    )
+    since = utc_now() - timedelta(days=days)
+    recent = (Post.status == PostStatus.PUBLISHED, Post.published_at >= since)
     is_real = Post.is_mock.is_(False)
     counts = {
         platform: (int(real), int(mock))
@@ -112,6 +141,7 @@ def analytics(db: Db, days: Days = 30):
         measured.setdefault(row.post_id, []).append(row)
     return AnalyticsInfo(
         days=days,
+        statuses=_statuses(db, since),
         platforms=platforms,
         posts=[
             PostNumbers(
