@@ -52,6 +52,16 @@ export const FIELDS = {
   industry: 'Industry',
   category: 'Business category',
   target_market: 'Target market',
+  platforms: 'Social media platforms',
+  language: 'Language of your posts',
+  audience: 'Audience',
+  objective: 'Objective',
+  platform: 'Platform',
+  post_type: 'Type of post',
+  priority: 'Priority',
+  planned_time: 'Time',
+  period: 'When',
+  top_rank: 'Top five',
   description: 'Description',
   needs: 'Needs',
   voice: 'Brand voice',
@@ -158,6 +168,52 @@ export const PLATFORMS = {
   youtube: 'YouTube',
   pinterest: 'Pinterest',
 }
+
+export const POST_TYPES = {
+  picture: 'Picture',
+  carousel: 'Several pictures',
+  video: 'Video',
+  text: 'Only text',
+}
+
+export const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' }
+
+// Parts of a strategy item and a topic that are chosen from a list.
+export const SUGGESTED_CHOICES = {
+  platform: PLATFORMS,
+  post_type: POST_TYPES,
+  priority: PRIORITIES,
+}
+
+// What a form says about them. With a prefix, several can be in one form.
+export const suggestedValues = (values, prefix = '') =>
+  Object.fromEntries(
+    ['audience', 'objective', ...Object.keys(SUGGESTED_CHOICES)].map((name) => [
+      name,
+      values[prefix + name],
+    ]),
+  )
+
+// The same list as Language in schemas.py.
+export const LANGUAGES = [
+  'English',
+  'Hindi',
+  'Hinglish (Hindi in English letters)',
+  'Bengali',
+  'Gujarati',
+  'Kannada',
+  'Malayalam',
+  'Marathi',
+  'Punjabi',
+  'Tamil',
+  'Telugu',
+  'Urdu',
+  'Arabic',
+  'French',
+  'German',
+  'Portuguese',
+  'Spanish',
+]
 
 export const CONTENT_STATUS = {
   waiting: 'Waiting to be written',

@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import delete, select
 
-from app import audit
+from app import audit, suggested
 from app.auth import Account, Db
 from app.models import (
     Company,
@@ -44,7 +44,15 @@ Editor = Annotated[Account, Depends(require(Permission.EDIT_STRATEGIES))]
 Reviewer = Annotated[Account, Depends(require(Permission.REVIEW_STRATEGIES))]
 
 BUSY = (StrategyStatus.WAITING, StrategyStatus.WRITING)
-FIELDS = ("section", "title", "text", "reasoning")
+FIELDS = (
+    "section",
+    "title",
+    "text",
+    "reasoning",
+    "top_rank",
+    "period",
+    *suggested.NAMES,
+)
 
 
 def _info(strategy: Strategy, user: User) -> StrategyInfo:

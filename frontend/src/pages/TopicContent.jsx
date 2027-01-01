@@ -20,7 +20,10 @@ import { ConfirmButton, ErrorMessage, Page } from '../ui.jsx'
 import Upload from '../Upload.jsx'
 
 function ChoosePlatforms({ topic, taken, onChosen }) {
-  const [chosen, setChosen] = useState([])
+  // What the topic suggests is ticked already, until a platform was chosen.
+  const [chosen, setChosen] = useState(
+    topic.platform && taken.length === 0 ? [topic.platform] : [],
+  )
   const { busy, error, run } = useAction()
   const free = Object.keys(PLATFORMS).filter((name) => !taken.includes(name))
   if (free.length === 0) return null
@@ -202,6 +205,7 @@ function TopicContentOf({ id }) {
               )}
               files={media.data}
               canEdit={canEdit}
+              time={topic.data.planned_time}
               onChanged={reload}
             />
           ))}

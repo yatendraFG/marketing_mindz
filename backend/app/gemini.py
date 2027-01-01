@@ -103,6 +103,7 @@ def ask(
     facts: dict[str, Any],
     answer: type[BaseModel],
     seconds: float = SECONDS_IN_TOTAL,
+    language: str = "English",
 ) -> tuple[str, str]:
     """The answer as JSON text, and who wrote it. It still has to be checked."""
     import httpx  # not needed while the samples are used
@@ -113,7 +114,7 @@ def ask(
         )
     today = datetime.now(UTC).date().isoformat()
     question = {
-        "system_instruction": f"{instructions} Write in English. Today is {today}.",
+        "system_instruction": f"{instructions} Write in {language}. Today is {today}.",
         "input": json.dumps(facts, ensure_ascii=False, default=str),
         "generation_config": {"thinking_level": "low", "max_output_tokens": MAX_TOKENS},
         "response_format": {
@@ -130,7 +131,7 @@ def ask(
     while True:
         model = models[tries % len(models)]
         tries += 1
-        left = min(max(ends - time.monotonic(), 1), SECONDS_FOR_ONE)
+        left = min(max(ends - time.monotonic(), 1), SECONDS_FOR_ONE, seconds / 2)
         try:
             response = httpx.post(
                 URL, json={"model": model} | question, headers=headers, timeout=left

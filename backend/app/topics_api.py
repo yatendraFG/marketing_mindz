@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 
-from app import audit, ideas, planning
+from app import audit, ideas, planning, suggested
 from app.auth import Account, Db
 from app.models import (
     Company,
@@ -44,7 +44,15 @@ CanView = Depends(require(Permission.VIEW_INTELLIGENCE))
 Editor = Annotated[Account, Depends(require(Permission.EDIT_TOPICS))]
 Reviewer = Annotated[Account, Depends(require(Permission.REVIEW_TOPICS))]
 
-FIELDS = ("planned_on", "kind", "title", "text", "reasoning")
+FIELDS = (
+    "planned_on",
+    "planned_time",
+    "kind",
+    "title",
+    "text",
+    "reasoning",
+    *suggested.NAMES,
+)
 LONGEST_VIEW = timedelta(days=62)
 NO_STRATEGY = HTTPException(
     status.HTTP_409_CONFLICT,

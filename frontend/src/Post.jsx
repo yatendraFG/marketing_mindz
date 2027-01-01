@@ -46,7 +46,7 @@ export function PostText({ post }) {
 }
 
 // post is the one that is planned. Without it, this plans the first one.
-export function PostActions({ content, post, day, onChanged }) {
+export function PostActions({ content, post, day, time, onChanged }) {
   const { account } = useAccount()
   const [choosing, setChoosing] = useState(false)
   const { busy, error, run } = useAction()
@@ -89,7 +89,7 @@ export function PostActions({ content, post, day, onChanged }) {
             label="Day and time"
             name="at"
             type="datetime-local"
-            defaultValue={post ? post.local_time.slice(0, 16) : `${day}T10:00`}
+            defaultValue={post ? post.local_time.slice(0, 16) : `${day}T${time?.slice(0, 5) || '10:00'}`}
             hint={`In the time zone of your company: ${account.company.time_zone}`}
           />
           {post?.is_uncertain && (

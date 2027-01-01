@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { canEditProfile, useAccount, useAction, useLoad } from '../hooks.js'
-import { FIELDS, PRODUCT_KINDS } from '../labels.js'
+import { FIELDS, LANGUAGES, PLATFORMS, PRODUCT_KINDS } from '../labels.js'
 import {
   ConfirmButton,
   ErrorMessage,
@@ -76,6 +76,47 @@ const PARTS = [
           defaultValue={profile.target_market}
           hint="Places or groups of customers that you sell to"
         />
+      </>
+    ),
+  },
+  {
+    title: 'Social media',
+    fields: ['platforms', 'language'],
+    // Boxes that are not ticked are missing in a form, so all are looked up.
+    read: (values) => ({
+      language: values.language,
+      platforms: Object.keys(PLATFORMS).filter((name) => values[`on-${name}`]),
+    }),
+    show: (profile) => ({
+      platforms: profile.platforms?.map((name) => PLATFORMS[name]).join(', '),
+      language: profile.language || 'English',
+    }),
+    inputs: (profile) => (
+      <>
+        <fieldset className="options">
+          <legend>Where do you want to post?</legend>
+          {Object.entries(PLATFORMS).map(([name, label]) => (
+            <label key={name}>
+              <input
+                type="checkbox"
+                name={`on-${name}`}
+                defaultChecked={profile.platforms?.includes(name)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <Field
+          label={FIELDS.language}
+          name="language"
+          options
+          defaultValue={profile.language || 'English'}
+          hint="The AI writes posts in this language. Strategies and topics stay in English."
+        >
+          {LANGUAGES.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </Field>
       </>
     ),
   },
@@ -176,19 +217,24 @@ function ProfileParts({ canEdit }) {
   const profile = saved || loaded.data
 
   if (!profile) return <ErrorMessage>{loaded.error}</ErrorMessage>
-  return PARTS.map(({ title, fields, inputs }) => (
+  return PARTS.map(({ title, fields, inputs, read, show }) => (
     <section key={title} aria-label={title}>
       <h2>{title}</h2>
       {canEdit ? (
         <SaveForm
           onSave={async (values) =>
-            setSaved(await api.put('/profile', { ...profile, ...values }))
+            setSaved(
+              await api.put('/profile', {
+                ...profile,
+                ...(read ? read(values) : values),
+              }),
+            )
           }
         >
           {inputs(profile)}
         </SaveForm>
       ) : (
-        <Facts values={profile} fields={fields} />
+        <Facts values={show ? show(profile) : profile} fields={fields} />
       )}
     </section>
   ))

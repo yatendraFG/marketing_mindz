@@ -12,7 +12,7 @@
 from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 
-from app import audit
+from app import audit, suggested
 from app.config import settings
 from app.models import (
     Company,
@@ -201,6 +201,9 @@ def _copy(db: CompanySession, strategy: Strategy, user_id: int) -> Strategy:
             text=item.text,
             reasoning=item.reasoning,
             evidence=item.evidence,
+            top_rank=item.top_rank,
+            period=item.period,
+            **suggested.values_of(item),
         )
         for item in items
     )

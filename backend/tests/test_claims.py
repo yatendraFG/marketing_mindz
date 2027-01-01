@@ -48,6 +48,7 @@ def test_only_the_companys_own_facts_count(monkeypatch):
     found = [
         {"text_id": "a", "statement": "We are certified"},
         {"text_id": "unknown", "statement": "We won"},
+        {"text_id": "b", "statement": "Hello", "is_supported": True},
     ]
     asked = reply_with(monkeypatch, {"unsupported": found})
     facts = {"about": "A bakery", "market_findings": ["Hygiene"], "strategy": {"a": 1}}

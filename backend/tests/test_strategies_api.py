@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.tenancy import CompanySession
 from tests.conftest import PASSWORD, PASSWORD_HASH
-from tests.test_research import fill_profile
+from tests.test_research import SUGGESTED, fill_profile
 from tests.test_strategy_flow import SECTIONS, add_research
 
 URL = "/api/strategies"
@@ -386,3 +386,31 @@ def test_two_clicks_at_the_same_moment(test_engine):
         with test_engine.begin() as connection:
             for table in reversed(Base.metadata.sorted_tables):
                 connection.execute(delete(table))
+
+
+# For whom, why, where and how
+
+
+def test_people_change_it(editor, written):
+    old = written(StrategyStatus.APPROVED)
+    first, second, *rest = old["items"]
+    assert first["top_rank"] is None and first["audience"] is None
+    first |= SUGGESTED | {"top_rank": "2", "period": " May "}
+    second |= {"platform": "", "top_rank": ""}
+    new = edit(editor, old, items=[first, second, *rest]).json()
+    assert new["id"] != old["id"]  # a copy of the approved one
+    assert SUGGESTED.items() <= new["items"][0].items()
+    assert (new["items"][0]["top_rank"], new["items"][0]["period"]) == (2, "May")
+    assert new["items"][1]["platform"] is None
+
+@pytest.mark.parametrize("wrong", [{"top_rank": 6}, {"platform": "myspace"}])
+def test_what_is_refused(editor, written, wrong):
+    old = written()
+    items = [old["items"][0] | wrong, *old["items"][1:]]
+    assert edit(editor, old, items=items).status_code == 422
+
+def test_one_item_for_each_place(editor, written):
+    old = written()
+    items = [item | {"top_rank": 1} for item in old["items"]]
+    response = edit(editor, old, items=items)
+    assert response.status_code == 422 and "same place" in response.text

@@ -13,7 +13,7 @@ from typing import Any, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, select
 
-from app import ai, claims, research_flow
+from app import ai, claims, research_flow, suggested
 from app.config import settings
 from app.content_tasks import TASKS
 from app.models import (
@@ -59,6 +59,7 @@ def _collect(db: CompanySession, content: Content) -> State:
         "title": topic.title,
         "text": topic.text,
         "reasoning": topic.reasoning,
+        **suggested.values_of(topic),
         "evidence": topic.evidence,
         "written_by_a_person": topic.added_by_id is not None,
     }

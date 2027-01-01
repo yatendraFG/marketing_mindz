@@ -66,9 +66,20 @@ def says(answer):
     return 200, {"status": "completed", "steps": steps}
 
 
+# The same question, but not marked as a simple one.
+USUAL = quick_post._replace(is_simple=False)
+
+
+def test_a_simple_question_goes_to_the_quick_model_first(web):
+    web.answers = [(429, {}), says(POST)]
+    ai.ask(quick_post, {"topic": "Rye"})
+    asked = [sent["model"] for _, sent, _ in web.sent]
+    assert asked == [gemini.QUICK_MODEL, gemini.OTHER_MODELS[0]]
+
+
 def test_an_answer_of_gemini(web):
     web.answers = [says(POST)]
-    result = ai.ask(quick_post, {"topic": "Rye"})
+    result = ai.ask(USUAL, {"topic": "Rye"})
     assert (result.model, result.is_sample) == (settings.gemini_model, False)
     assert result.answer.hashtags == ["Rye"]
     [(url, sent, headers)] = web.sent
@@ -96,14 +107,14 @@ def test_an_unusable_answer(web, text):
 def test_problems_that_do_not_go_away(web, status, code, words):
     web.answers = [(status, {"error": {"code": code, "message": "the-secret"}})]
     with pytest.raises(ai.AiUnavailable, match=words) as problem:
-        ai.ask(quick_post, {})
+        ai.ask(USUAL, {})
     assert "the-secret" not in str(problem.value)
     assert web.pauses == []
 
 
 def test_temporary_problems_are_tried_again(web):
     web.answers = [(429, {}), (None, None), says(POST)]
-    result = ai.ask(quick_post, {})
+    result = ai.ask(USUAL, {})
     assert result.answer.title == "Fresh rye"
     asked = [sent["model"] for _, sent, _ in web.sent]
     assert asked == [settings.gemini_model, *gemini.OTHER_MODELS[:2]]
@@ -111,16 +122,16 @@ def test_temporary_problems_are_tried_again(web):
     assert web.pauses == []
     # Only when all of them are busy, it waits.
     web.answers = [(503, {})] * 4 + [says(POST)]
-    assert ai.ask(quick_post, {}).model == settings.gemini_model
+    assert ai.ask(USUAL, {}).model == settings.gemini_model
     assert len(web.pauses) == 1
 
 
 def test_a_model_that_hangs(web):
     web.answers = [("slow", None), says(POST)]
-    assert ai.ask(quick_post, {}).model == gemini.OTHER_MODELS[0]
+    assert ai.ask(USUAL, {}).model == gemini.OTHER_MODELS[0]
     web.answers = [("slow", None)] * 40
     with pytest.raises(ai.AiUnavailable, match="has a problem"):
-        ai.ask(quick_post, {}, 20)
+        ai.ask(USUAL, {}, 20)
 
 
 @pytest.mark.parametrize(

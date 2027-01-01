@@ -39,6 +39,16 @@ MARKET = f"{URL}/market"
 MONTH = {"period": "month"}
 
 
+# What strategies and topics say about for whom, why, where and how.
+SUGGESTED = {
+    "audience": "Families",
+    "objective": "More orders",
+    "platform": "facebook",
+    "post_type": "video",
+    "priority": "high",
+}
+
+
 def fill_profile(db, company, word="Gamma"):
     owned = {"company_id": company.id}
     db.add_all(

@@ -3,12 +3,13 @@
 import enum
 from datetime import date, datetime
 from datetime import time as Clock
-from typing import Annotated, ClassVar, Literal, NotRequired, Self
+from typing import Annotated, ClassVar, Literal, NotRequired, Self, TypeVar
 from zoneinfo import available_timezones
 
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -31,6 +32,8 @@ from app.models import (
     Metric,
     Platform,
     PostStatus,
+    PostType,
+    Priority,
     ProductKind,
     ResearchPeriod,
     ResearchStatus,
@@ -42,6 +45,7 @@ from app.models import (
     TopicStatus,
 )
 from app.platforms import clean_hashtags
+from app.suggested import ClockTime
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -237,6 +241,40 @@ Word = Annotated[
 Words = Annotated[list[Word], Field(max_length=200), AfterValidator(_unique_words)]
 
 
+T = TypeVar("T")
+# An empty choice in a form is sent as "".
+Chosen = Annotated[T, BeforeValidator(lambda value: None if value == "" else value)]
+Language = Literal[
+    "English",
+    "Hindi",
+    "Hinglish (Hindi in English letters)",
+    "Bengali",
+    "Gujarati",
+    "Kannada",
+    "Malayalam",
+    "Marathi",
+    "Punjabi",
+    "Tamil",
+    "Telugu",
+    "Urdu",
+    "Arabic",
+    "French",
+    "German",
+    "Portuguese",
+    "Spanish",
+]
+
+
+class SuggestedData(BaseModel):
+    """For whom, why, where and how. All of it may stay empty."""
+
+    audience: ShortText = None
+    objective: ShortText = None
+    platform: Chosen[Platform | None] = None
+    post_type: Chosen[PostType | None] = None
+    priority: Chosen[Priority | None] = None
+
+
 class VersionNumber(BaseModel):
     """The version that the user was looking at when they made a change."""
 
@@ -252,6 +290,13 @@ class ProfileUpdate(VersionNumber):
     industry: ShortText = None
     category: ShortText = None
     target_market: LongText = None
+    # Nothing chosen is saved as nothing.
+    platforms: Annotated[
+        list[Platform] | None,
+        Field(max_length=len(Platform)),
+        AfterValidator(lambda names: list(dict.fromkeys(names or [])) or None),
+    ] = None
+    language: Chosen[Language | None] = None
 
 
 class ProfileInfo(ProfileUpdate):
@@ -507,8 +552,14 @@ class StrategyDecision(StrategySubmission):
     action: Literal["approved", "rejected", "revision_requested"]
 
 
-class StrategyItemUpdate(BaseModel):
+class StrategyItemUpdate(SuggestedData):
     id: int | None = None  # empty for a new item
+    top_rank: Chosen[Annotated[int, Field(ge=1, le=5)] | None] = None
+    period: Annotated[
+        str | None,
+        StringConstraints(strip_whitespace=True, max_length=100),
+        AfterValidator(lambda text: text or None),
+    ] = None
     section: StrategySection
     title: Name
     text: LongText
@@ -525,6 +576,9 @@ class StrategyUpdate(StrategyVersion):
         ids = [item.id for item in self.items if item.id is not None]
         if len(ids) != len(set(ids)):
             raise ValueError("An item is in the list twice")
+        ranks = [item.top_rank for item in self.items if item.top_rank is not None]
+        if len(ranks) != len(set(ranks)):
+            raise ValueError("Two items have the same place in the top five")
         return self
 
 
@@ -565,7 +619,7 @@ class Evidence(TypedDict):
     url: NotRequired[str]  # the page of a competitor that gave the idea
 
 
-class StrategyItemInfo(BaseModel):
+class StrategyItemInfo(SuggestedData):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -574,6 +628,8 @@ class StrategyItemInfo(BaseModel):
     text: str
     reasoning: str
     evidence: list[Evidence]  # empty when a person has added the item
+    top_rank: int | None  # 1 to 5: the best opportunities
+    period: str | None
 
 
 class ReviewInfo(BaseModel):
@@ -638,8 +694,9 @@ class PlanningInfo(BaseModel):
     strategy_title: str | None
 
 
-class TopicData(BaseModel):
+class TopicData(SuggestedData):
     planned_on: date
+    planned_time: Chosen[ClockTime] = None  # where the company is
     kind: TopicKind
     title: Name
     text: LongText
@@ -733,10 +790,12 @@ class TopicInfo(TopicData):
         "id",
         "version",
         "planned_on",
+        "planned_time",
         "kind",
         "title",
         "text",
         "reasoning",
+        *SuggestedData.model_fields,
         "evidence",
         "status",
         "error",
@@ -909,6 +968,7 @@ class DraftInfo(BaseModel):
     notes: list[str]  # what the person should know before posting
     is_by_ai: bool
     day: date  # the next free one
+    time: str  # such as "10:00"
 
 
 class PlatformCheck(BaseModel):

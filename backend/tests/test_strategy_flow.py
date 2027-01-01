@@ -12,6 +12,9 @@ from app.models import (
     BrandGuidelines,
     Company,
     Competitor,
+    Platform,
+    PostType,
+    Priority,
     Product,
     ResearchFinding,
     ResearchKind,
@@ -27,7 +30,7 @@ from app.models import (
     User,
 )
 from app.strategy_tasks import StrategyAnswer
-from tests.test_research import fill_profile
+from tests.test_research import SUGGESTED, fill_profile
 
 SECTIONS = list(StrategySection)
 
@@ -422,3 +425,19 @@ def test_a_strategy_of_another_company_is_never_written(test_engine, waiting, sa
     with pytest.raises(strategy_flow.ResearchFailed, match="removed"):
         strategy_flow.run(test_engine, first.id, second.company_id)
     assert saved()[1] == []
+
+
+# For whom, why, where and how
+
+
+def test_it_is_saved_with_the_strategy(waiting, saved, same_program, monkeypatch):
+    reply = full()
+    reply[2] |= SUGGESTED | {"period": "Weeks 1 to 4", "top_rank": 1}
+    answers(monkeypatch, reply, full())
+    worker.do_waiting_work()
+    items = [i for i in saved()[1] if i.strategy_id == waiting[0].id]
+    best = next(i for i in items if i.top_rank == 1)
+    assert best.section == SECTIONS[2]
+    assert (best.platform, best.post_type) == (Platform.FACEBOOK, PostType.VIDEO)
+    assert (best.priority, best.period) == (Priority.HIGH, "Weeks 1 to 4")
+    assert sorted(i.top_rank for i in items if i.top_rank) == [1, 2, 3, 4, 5]

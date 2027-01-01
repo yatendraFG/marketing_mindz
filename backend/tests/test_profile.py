@@ -29,6 +29,8 @@ PROFILE = {
     "industry": "Bakery",
     "category": "Artisan bakery",
     "target_market": "Families in Pune",
+    "platforms": ["facebook", "instagram"],
+    "language": "Hindi",
 }
 BRAND = {
     "voice": "Warm and simple",

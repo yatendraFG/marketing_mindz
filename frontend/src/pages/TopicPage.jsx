@@ -12,6 +12,7 @@ import {
 } from '../hooks.js'
 import { evidenceText, TOPIC_KINDS } from '../labels.js'
 import { ReviewHistory } from '../Review.jsx'
+import { SuggestedFacts } from '../Suggested.jsx'
 import { TopicForm, TopicStatus } from '../Topic.jsx'
 import {
   Badge,
@@ -182,6 +183,7 @@ function Topic({ id }) {
                 <p className="text">
                   <strong>Why:</strong> {topic.reasoning}
                 </p>
+                <SuggestedFacts one={topic} />
                 <small className="muted">{evidenceText(topic.evidence)}</small>
                 {topic.evidence
                   .filter(({ url }) => url)

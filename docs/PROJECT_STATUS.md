@@ -10,7 +10,7 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 
 | Module | Status | Still to come |
 |---|---|---|
-| 1 Onboarding and business profile | Works | |
+| 1 Onboarding and business profile | Works, with wanted platforms and the language of posts | |
 | 2 Knowledge base | Works | XLS and DOC files (decision of the user) |
 | 3 Market intelligence | Works with the free AI, for test data, with real links | Search trends if a source is allowed |
 | 4 Competitor intelligence | Built for the free AI. Competitor websites are really read | Trying it out with a real competitor |
@@ -103,6 +103,8 @@ errors, and starting again after a crash. The page tests use the real pages in M
 ## Known limitations
 
 - All posts are mocks. The real AI is a free plan for test data: it is sometimes busy, has limits, and can make mistakes, so read everything.
+- The suggested time of a topic is a guess of the AI, not measured. It can only be measured with real posts.
+- On the free plan, content for one platform took up to two minutes when Google was busy.
 - A second question to the AI compares topics and posts with your own information. In tests it found the made-up claims, but it can miss one. Strategies are not compared.
 - Research depends on what the search finds. The links are real pages, but a summary can still be wrong: open the link before using a fact.
 - A ready post on Create post is put together from sentences of your own information, without AI. Its text is as good as that information, and in the same language.

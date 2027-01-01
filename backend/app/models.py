@@ -1,7 +1,7 @@
 """Database tables."""
 
 import enum
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 
 from sqlalchemy import (
     JSON,
@@ -159,6 +159,19 @@ class Platform(enum.StrEnum):
     X = "x"
     YOUTUBE = "youtube"
     PINTEREST = "pinterest"
+
+
+class PostType(enum.StrEnum):
+    PICTURE = "picture"
+    CAROUSEL = "carousel"  # several pictures
+    VIDEO = "video"
+    TEXT = "text"
+
+
+class Priority(enum.StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
 
 
 class ContentStatus(enum.StrEnum):
@@ -391,6 +404,19 @@ class Versioned:
         return {"version_id_col": cls.__table__.c.version}
 
 
+class Suggested:
+    """For whom, why, where and how: what the AI suggests, and people may change.
+
+    Empty when nobody said it, as in everything from before these columns.
+    """
+
+    audience: Mapped[str | None] = mapped_column(String(200))
+    objective: Mapped[str | None] = mapped_column(String(200))
+    platform: Mapped[Platform | None] = mapped_column(_enum(Platform, "platform"))
+    post_type: Mapped[PostType | None] = mapped_column(_enum(PostType, "post_type"))
+    priority: Mapped[Priority | None] = mapped_column(_enum(Priority, "priority"))
+
+
 class BusinessProfile(Versioned, CompanyOwned, Base):
     """What a company says about itself. Empty fields are not filled in yet."""
 
@@ -404,6 +430,10 @@ class BusinessProfile(Versioned, CompanyOwned, Base):
     industry: Mapped[str | None] = mapped_column(String(200))
     category: Mapped[str | None] = mapped_column(String(200))  # within the industry
     target_market: Mapped[str | None] = mapped_column(Text)
+    # Where the company wants to post. Empty: it did not say.
+    platforms: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    # Of the posts. Empty: English. Strategies and topics are always in English.
+    language: Mapped[str | None] = mapped_column(String(50))
 
 
 class Product(Versioned, CompanyOwned, Base):
@@ -626,11 +656,15 @@ class Strategy(Versioned, CompanyOwned, Base):
     changed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
 
-class StrategyItem(CompanyOwned, Base):
+class StrategyItem(Suggested, CompanyOwned, Base):
     """One opportunity, recommendation or campaign of a strategy."""
 
     __tablename__ = "strategy_items"
-    __table_args__ = (UniqueConstraint("strategy_id", "position"),)
+    __table_args__ = (
+        UniqueConstraint("strategy_id", "position"),
+        UniqueConstraint("strategy_id", "top_rank"),
+        CheckConstraint("top_rank BETWEEN 1 AND 5", "top_rank"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     strategy_id: Mapped[int] = mapped_column(
@@ -640,6 +674,8 @@ class StrategyItem(CompanyOwned, Base):
     section: Mapped[StrategySection] = mapped_column(
         _enum(StrategySection, "section")
     )
+    top_rank: Mapped[int | None] = mapped_column()  # 1 to 5: the best ones
+    period: Mapped[str | None] = mapped_column(String(100))  # such as "Weeks 1 to 4"
     title: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
     reasoning: Mapped[str] = mapped_column(Text)
@@ -694,7 +730,7 @@ class TopicPlan(CompanyOwned, Base):
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
-class Topic(Versioned, CompanyOwned, Base):
+class Topic(Suggested, Versioned, CompanyOwned, Base):
     """Something to post about on one day. Content is only made from approved ones."""
 
     __tablename__ = "topics"
@@ -714,6 +750,7 @@ class Topic(Versioned, CompanyOwned, Base):
         ForeignKey("strategies.id"), index=True
     )
     planned_on: Mapped[date] = mapped_column(index=True)
+    planned_time: Mapped[time | None] = mapped_column()  # where the company is
     kind: Mapped[TopicKind] = mapped_column(_enum(TopicKind, "kind"))
     title: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)

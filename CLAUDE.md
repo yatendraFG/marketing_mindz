@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Gemini and Tavily connected, statements about the company checked)
+Last updated: 2027-01-01 (step 2 of `docs/GAP_REPORT.md`: for whom, why, where and how; top five; language)
 
 ## Product
 
@@ -57,7 +57,7 @@ Each stage still builds its backend and pages together, instead of the whole bac
 - Local Windows PC only: no cloud deployment and no paid services without approval.
 - Always show clearly what is mock and what is real. Never invent analytics.
 - Secrets live only in `.env` (ignored by Git).
-- The user writes in Hinglish; replies in Hinglish are fine. Product content is English only.
+- The user writes in Hinglish; replies in Hinglish are fine. The pages are in English only. Posts are in the language of the business profile.
 
 ## Technology
 
@@ -133,6 +133,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | 10 | Analytics and main dashboard | 14, 15 | Done |
 | 11 | Remaining settings, full security and workflow testing | 16 | Done |
 | Ideas | Topics from competitors' pages, research a subject, choosing for each day | 4, 6, 7 | Done |
+| Plan V2, 1 and 2 | Free real AI with a check of its statements; audience, objective, platform, type, time, priority, top five, language | 3, 4, 5, 6, 10 | Done |
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
 | 12 | Real AI, then Facebook and Instagram (first choice of the user), then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
@@ -193,7 +194,15 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   An instruction alone (`NO_CLAIMS`) was not enough. Topics with such a statement are left out, and the AI is told when it tries again. Content is
   written once more; what is left is in `contents.error`, starting with `claims.NOTE`, and the API gives it as a warning until a person
   changes the text. A ready post gets a note. Findings never count as facts about the company; what a person wrote does. Strategies are not checked.
-  Tasks with `is_simple` ask `gemini.QUICK_MODEL` first, which takes 2 to 3 seconds.
+  Tasks with `is_simple` ask `gemini.QUICK_MODEL` first, which takes 2 to 3 seconds: this check, and ready posts.
+  The AI must name the closest fact for each statement; without that it reported true sentences in Hindi.
+- `backend/app/suggested.py`: audience, objective, platform, post type and priority, shared by strategy items and topics (`Suggested` in
+  `models.py`, `SuggestedData` in `schemas.py`, `Suggested.jsx`). All may be empty. Items also have a `period` and a `top_rank`: `with_top()` always
+  gives the best five a number. Topics also have a `planned_time`, which a ready post and "Schedule" start with. The suggested
+  platform is ticked when content is made. A time is a guess of the AI, because there are no numbers of real posts yet.
+- `business_profiles.platforms` (the AI suggests only these) and `language`. Only tasks with `is_public` (content and ready posts) use the language;
+  strategies, topics and prompts stay in English. The list of languages is in `schemas.py` and in `labels.js`. Without AI, a ready post
+  keeps the language of the company's own text.
 - `backend/app/ai.py`: the only place that talks to an AI, through `ask(task, facts)`. `AI_MODE=mock` gives samples; `anthropic` is
   refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
 - `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`

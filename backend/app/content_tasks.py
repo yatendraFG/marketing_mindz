@@ -60,8 +60,10 @@ def _task(platform: Platform, rules: Rules) -> Task[BaseModel]:
     return Task(
         name=f"{platform.value}_content",
         instructions=f"Write a post for {NAMES[platform]} about this approved topic, in"
-        f" a style that fits {NAMES[platform]}. {_limits(rules)} The prompts describe a"
-        " picture or video that a person can make. When there are requested changes,"
+        f" a style that fits {NAMES[platform]}. {_limits(rules)} Write it for the"
+        " audience and objective of the topic. The prompts describe a picture or video"
+        " that a person can make, and fit the post_type of the topic when it has one. Write the prompts in English."
+        " When there are requested changes,"
         " improve the previous content with them. When there are problems, your last"
         " answer had them: solve them. Use only the given facts, and never general"
         " ideas that would fit any company. Never invent events, numbers, prices or"
@@ -71,6 +73,7 @@ def _task(platform: Platform, rules: Rules) -> Task[BaseModel]:
         " the topic itself claims it, unless written_by_a_person is true: what a person"
         " wrote in the topic or the requested changes is a fact too.",
         answer=answer,
+        is_public=True,
         sample=lambda facts: answer(**_sample(platform, rules, facts)),
     )
 

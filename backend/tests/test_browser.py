@@ -1583,6 +1583,88 @@ def next_month_of(page):
     return json.loads(call(page, "GET", "/topics/planning")["text"])["months"][-1]
 
 
+def test_for_whom_why_where_and_how(new_page, work):
+    admin, viewer = new_page(), new_page()
+    register(admin, "Detail Bakery", "admin@detail.example")
+    invite(admin, viewer, "viewer@detail.example", "viewer")
+    fill_in_profile(admin)
+
+    # 1. Where the company posts, and in which language.
+    open_from_menu(admin, "Business profile")
+    social = admin.get_by_role("region", name="Social media")
+    social.get_by_label("Facebook").check()
+    social.get_by_label("Instagram").check()
+    social.get_by_label("Language").select_option("Hindi")
+    social.get_by_role("button", name="Save").click()
+    expect(social.get_by_text("Saved")).to_be_visible()
+    social.get_by_label("Facebook").uncheck()
+    social.get_by_role("button", name="Save").click()
+    expect(social.get_by_text("Saved")).to_be_visible()
+    open_from_menu(viewer, "Business profile")
+    seen = viewer.get_by_role("region", name="Social media")
+    expect(seen).to_contain_text("Instagram")
+    expect(seen).to_contain_text("Hindi")
+    expect(seen).not_to_contain_text("Facebook")
+
+    # 2. The strategy has its five best opportunities on top.
+    call(admin, "POST", "/research/market", {"period": "month"})
+    work()
+    call(admin, "POST", "/strategies", {"months": 3})
+    work()
+    open_from_menu(admin, "Strategy")
+    admin.get_by_role("link", name="Sample strategy").first.click()
+    top = admin.get_by_role("region", name="Top opportunities")
+    expect(top.get_by_role("listitem")).to_have_count(5)
+    growth = admin.get_by_role("region", name="Growth opportunities")
+    expect(growth).to_contain_text("Sample audience")
+    admin.get_by_role("button", name="Edit").click()
+    first = admin.get_by_role("region", name="Item 1")
+    first.get_by_label("Audience").fill("Young parents")
+    first.get_by_label("Priority").select_option("High")
+    first.get_by_label("When").fill("Weeks 2 to 3")
+    first.get_by_label("Top five").select_option("2")
+    admin.get_by_role("button", name="Save").click()
+    expect(admin.get_by_role("alert")).to_contain_text("same place in the top five")
+    first.get_by_label("Top five").select_option("No")
+    admin.get_by_role("button", name="Save").click()
+    expect(top.get_by_role("listitem")).to_have_count(4)
+    for text in ("Young parents", "High", "Weeks 2 to 3"):
+        expect(growth).to_contain_text(text)
+
+    # 3. A topic has the same parts, and a time.
+    approve_strategy(admin, work)
+    month = next_month_of(admin)
+    admin.goto(f"/topics?view=month&day={month}")
+    admin.get_by_role("button", name="Add topic").click()
+    new = admin.get_by_role("region", name="New topic")
+    new.get_by_label("Day").fill(f"{month[:8]}15")
+    new.get_by_label("Title").fill("How we bake")
+    new.get_by_label("Text").fill("Show the oven")
+    new.get_by_label("Why").fill("People ask for it")
+    new.get_by_label("Time").fill("18:30")
+    new.get_by_label("Platform").select_option("Instagram")
+    new.get_by_label("Type of post").select_option("Video")
+    new.get_by_role("button", name="Save").click()
+    admin.get_by_role("list", name="Calendar").get_by_role(
+        "link", name="How we bake"
+    ).click()
+    topic = admin.get_by_role("region", name="Topic")
+    for text in ("18:30", "Instagram", "Video"):
+        expect(topic).to_contain_text(text)
+    expect(topic).not_to_contain_text("Priority")
+
+    # 4. Its platform is ticked already, and a ready post has its time.
+    admin.get_by_role("button", name="Approve").click()
+    topic_id = admin.url.rsplit("/", 1)[1]
+    admin.get_by_role("link", name="Platforms and content").click()
+    platforms = admin.get_by_role("region", name="Platforms")
+    expect(platforms.get_by_label("Instagram")).to_be_checked()
+    expect(platforms.get_by_label("LinkedIn")).not_to_be_checked()
+    admin.goto(f"/create?topic={topic_id}&day={month[:8]}20")
+    when = admin.get_by_role("textbox", name="Day and time")
+    expect(when).to_have_value(f"{month[:8]}20T18:30")
+
+
 def test_topic_pages(new_page, work):
     admin, viewer = new_page(), new_page()
     register(admin, "Topic Bakery", "admin@topic.example")

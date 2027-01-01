@@ -1,6 +1,6 @@
 """The workflow that writes topics, and the worker that runs it."""
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 import pytest
 from sqlalchemy import delete, select, update
@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.planning import weeks_of
 from app.topic_tasks import TopicsAnswer, TopicText
-from tests.test_research import fill_profile
+from tests.test_research import SUGGESTED, fill_profile
 from tests.test_strategy_flow import add_research
 
 FEBRUARY = date(2027, 2, 1)  # starts on a Monday, and has exactly four weeks
@@ -472,3 +472,16 @@ def test_another_companys_work_is_never_done(test_engine, waiting, saved, same_p
     topics = saved()[1]
     with pytest.raises(topic_flow.ResearchFailed, match="removed"):
         topic_flow.write_again(test_engine, topics[0].id, second.company_id)
+
+
+# For whom, why, where and how
+
+
+def test_it_is_saved_with_the_topics(waiting, saved, same_program, monkeypatch):
+    reply = full(**SUGGESTED, planned_time="18:30:00Z")
+    told = answers(monkeypatch, reply, full())
+    worker.do_waiting_work()
+    topic = saved()[1][0]
+    assert {name: getattr(topic, name) for name in SUGGESTED} == SUGGESTED
+    assert topic.planned_time == time(18, 30)
+    assert "top_rank" in told[0]["strategy"]["items"][0]

@@ -38,6 +38,7 @@ class Task(NamedTuple, Generic[Answer]):
     answer: type[Answer]
     sample: Callable[[dict[str, Any]], Answer]  # what the mock answers
     is_simple: bool = False  # a small, quick model can do it
+    is_public: bool = False  # for customers: in the language of the company
 
 
 class Result(NamedTuple, Generic[Answer]):
@@ -67,9 +68,10 @@ class GeminiProvider:
         key, model = settings.gemini_api_key, settings.gemini_model
         if task.is_simple:
             model = gemini.QUICK_MODEL
+        language = (task.is_public and facts.get("language")) or "English"
         try:
             text, model = gemini.ask(
-                key, model, task.instructions, facts, task.answer, seconds
+                key, model, task.instructions, facts, task.answer, seconds, language
             )
         except gemini.GeminiFailed as error:
             raise AiUnavailable(str(error)) from None

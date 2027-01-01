@@ -16,7 +16,7 @@ from typing import Any, NamedTuple, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, select
 
-from app import ai, claims, planning, research_flow
+from app import ai, claims, planning, research_flow, suggested
 from app.config import settings
 from app.models import (
     ResearchStatus,
@@ -86,6 +86,9 @@ def collect_strategy(db: CompanySession, strategy_id: int | None) -> Facts:
                 "section": item.section.value,
                 "title": item.title,
                 "text": item.text,
+                "top_rank": item.top_rank,
+                "period": item.period,
+                **suggested.values_of(item),
             }
             for item in items
         ],
@@ -290,6 +293,8 @@ def write_again(engine: Engine, topic_id: int, company_id: int) -> None:
             "title": topic.title,
             "text": topic.text,
             "reasoning": topic.reasoning,
+            "planned_time": topic.planned_time,
+            **suggested.values_of(topic),
         }
         known.facts["requested_changes"] = db.scalar(
             select(TopicReview.comment)
@@ -331,6 +336,8 @@ def _text(topic: TopicText, known: Facts) -> dict[str, Any]:
         "title": topic.title,
         "text": topic.text,
         "reasoning": topic.reasoning,
+        "planned_time": topic.planned_time,
+        **suggested.values_of(topic),
         "evidence": [known.sources[key] for key in topic.evidence],
     }
 

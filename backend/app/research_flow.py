@@ -100,6 +100,8 @@ def company_facts(db: CompanySession) -> dict[str, Any]:
         "target_market": profile.target_market,
         "location": profile.location,
         "website": profile.website,
+        "platforms": profile.platforms,
+        "language": profile.language,
         "products": [
             {"kind": row.kind.value, "name": row.name, "description": row.description}
             for row in db.scalars(select(Product).order_by(Product.id))

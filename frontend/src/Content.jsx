@@ -252,7 +252,14 @@ function Actions({ content, name, busy, change, onEdit }) {
 }
 
 // onChanged loads everything on the page again.
-export default function Content({ content, rules, files, canEdit, onChanged }) {
+export default function Content({
+  content,
+  rules,
+  files,
+  canEdit,
+  time,
+  onChanged,
+}) {
   const [editing, setEditing] = useState(false)
   const [showOlder, setShowOlder] = useState(false)
   const { busy, error, run } = useAction()
@@ -369,6 +376,7 @@ export default function Content({ content, rules, files, canEdit, onChanged }) {
                 content={content}
                 post={post}
                 day={content.planned_on}
+                time={time}
                 onChanged={onChanged}
               />
             </section>

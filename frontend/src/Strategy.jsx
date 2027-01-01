@@ -2,7 +2,14 @@
 import { useState } from 'react'
 import { api } from './api.js'
 import { useUnsaved } from './hooks.js'
-import { evidenceText, STRATEGY_SECTIONS, STRATEGY_STATUS } from './labels.js'
+import {
+  evidenceText,
+  FIELDS,
+  STRATEGY_SECTIONS,
+  STRATEGY_STATUS,
+  suggestedValues,
+} from './labels.js'
+import { SuggestedFacts, SuggestedFields } from './Suggested.jsx'
 import { Badge, Field, Options, SaveForm } from './ui.jsx'
 
 const KINDS = {
@@ -20,12 +27,28 @@ export function StrategyStatus({ status }) {
 }
 
 export function StrategyText({ strategy }) {
+  const top = strategy.items
+    .filter((item) => item.top_rank)
+    .sort((a, b) => a.top_rank - b.top_rank)
   return (
     <>
       <section aria-label="Summary">
         <h2>Summary</h2>
         <p className="text">{strategy.summary}</p>
       </section>
+      {top.length > 0 && (
+        <section className="panel" aria-label="Top opportunities">
+          <h2>Top opportunities</h2>
+          <ol>
+            {top.map((item) => (
+              <li key={item.id}>
+                <strong>{item.title}</strong>{' '}
+                <span className="muted">{STRATEGY_SECTIONS[item.section]}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {Object.entries(STRATEGY_SECTIONS).map(([section, title]) => {
         const items = strategy.items.filter((item) => item.section === section)
         if (items.length === 0) return null
@@ -41,6 +64,7 @@ export function StrategyText({ strategy }) {
                     <p>
                       <strong>Why:</strong> {item.reasoning}
                     </p>
+                    <SuggestedFacts one={item} />
                     <small className="muted">
                       {evidenceText(item.evidence)}
                     </small>
@@ -89,6 +113,9 @@ export function StrategyEditor({ strategy, onSaved, onCancel }) {
           title: values[`${key}-title`],
           text: values[`${key}-text`],
           reasoning: values[`${key}-reasoning`],
+          top_rank: values[`${key}-top_rank`],
+          period: values[`${key}-period`],
+          ...suggestedValues(values, `${key}-`),
         }))
         .sort((a, b) => ORDER.indexOf(a.section) - ORDER.indexOf(b.section)),
     })
@@ -112,7 +139,7 @@ export function StrategyEditor({ strategy, onSaved, onCancel }) {
         maxLength={5000}
         defaultValue={strategy.summary}
       />
-      {items.map(({ key, section, title, text, reasoning }, index) => (
+      {items.map(({ key, section, title, text, reasoning, ...rest }, index) => (
         <section key={key} aria-label={`Item ${index + 1}`}>
           <div className="bar">
             <h2>Item {index + 1}</h2>
@@ -153,6 +180,27 @@ export function StrategyEditor({ strategy, onSaved, onCancel }) {
             maxLength={5000}
             defaultValue={reasoning}
           />
+          <SuggestedFields one={rest} prefix={`${key}-`} />
+          <div className="inline">
+            <Field
+              label={FIELDS.period}
+              name={`${key}-period`}
+              required={false}
+              maxLength={100}
+              defaultValue={rest.period ?? ''}
+              hint="For example: Weeks 1 to 4"
+            />
+            <Field
+              label={FIELDS.top_rank}
+              name={`${key}-top_rank`}
+              options
+              required={false}
+              defaultValue={rest.top_rank ?? ''}
+            >
+              <option value="">No</option>
+              <Options labels={{ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }} />
+            </Field>
+          </div>
         </section>
       ))}
       <p>

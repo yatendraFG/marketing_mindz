@@ -15,11 +15,12 @@ from typing import Any, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, func, select
 
-from app import ai, research_flow
+from app import ai, research_flow, suggested
 from app.config import settings
 from app.models import (
     BrandGuidelines,
     Competitor,
+    Priority,
     ResearchFinding,
     ResearchKind,
     ResearchRun,
@@ -185,6 +186,9 @@ def _previous(db: CompanySession, strategy_id: int) -> dict[str, Any]:
                     "title": item.title,
                     "text": item.text,
                     "reasoning": item.reasoning,
+                    "top_rank": item.top_rank,
+                    "period": item.period,
+                    **suggested.values_of(item),
                 }
                 for item in items
             ],
@@ -213,6 +217,29 @@ def usable(items: list[Item], sources: dict) -> list[Item]:
             unique.setdefault(key, item.model_copy(update={"evidence": evidence}))
     order = list(StrategySection)
     return sorted(unique.values(), key=lambda item: order.index(item.section))
+
+
+TOP = 5
+
+
+def with_top(items: list[Item]) -> list[Item]:
+    """Exactly the best five get a number, whatever numbers the AI gave.
+
+    When it chose fewer, those with the highest priority follow.
+    """
+    priorities = [*Priority, None]
+    best = sorted(
+        range(len(items)),
+        key=lambda place: (
+            items[place].top_rank or len(items) + TOP,
+            priorities.index(items[place].priority),
+        ),
+    )[:TOP]
+    ranks = {place: rank for rank, place in enumerate(best, 1)}
+    return [
+        item.model_copy(update={"top_rank": ranks.get(place)})
+        for place, item in enumerate(items)
+    ]
 
 
 def run(engine: Engine, strategy_id: int, company_id: int) -> None:
@@ -262,7 +289,7 @@ def run(engine: Engine, strategy_id: int, company_id: int) -> None:
         answer = state["answer"]
         items = usable(answer.items, state["sources"]) if answer else []
         if {item.section for item in items} == set(StrategySection):
-            return {"items": items}
+            return {"items": with_top(items)}
         if state["tries"] >= MAX_TRIES:
             raise ResearchFailed(
                 "The AI gave no usable answer. Please start the strategy again."
@@ -286,6 +313,9 @@ def run(engine: Engine, strategy_id: int, company_id: int) -> None:
                     text=item.text,
                     reasoning=item.reasoning,
                     evidence=[state["sources"][key] for key in item.evidence],
+                    top_rank=item.top_rank,
+                    period=item.period,
+                    **suggested.values_of(item),
                 )
                 for position, item in enumerate(state["items"], 1)
             )

@@ -17,7 +17,7 @@ from app.models import (
     TopicPlan,
     TopicStatus,
 )
-from tests.test_research import fill_profile
+from tests.test_research import SUGGESTED, fill_profile
 
 URL = "/api/topics"
 TODAY = date(2027, 1, 15)
@@ -369,3 +369,22 @@ def test_another_company_cannot_reach_it(
     assert other.post(f"{URL}/plans", json=body).status_code == 409
     assert other.post(URL, json=NEW).status_code == 409
     assert editor.get(f"{URL}/{topic['id']}").json() == topic
+
+
+# For whom, why, where and how
+
+
+def test_a_topic_by_a_person(editor, db):
+    new = NEW | SUGGESTED | {"planned_time": "18:30"}
+    topic = editor.post(URL, json=new).json()
+    assert SUGGESTED.items() <= topic.items()
+    assert topic["planned_time"] == "18:30:00"
+    draft = editor.post("/api/quick-posts/draft", json={"topic_id": topic["id"]})
+    assert draft.json()["time"] == "18:30"
+    emptied = topic | {name: "" for name in (*SUGGESTED, "planned_time")}
+    url = f"{URL}/{topic['id']}"
+    saved = editor.put(url, json=emptied).json()
+    assert all(saved[name] is None for name in (*SUGGESTED, "planned_time"))
+    draft = editor.post("/api/quick-posts/draft", json={"topic_id": topic["id"]})
+    assert draft.json()["time"] == "10:00"
+    assert db.get(Topic, topic["id"]).platform is None

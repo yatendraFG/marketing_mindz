@@ -340,7 +340,7 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
     setHashtags(withSign(found.hashtags))
     setOwnTexts(found.own_texts)
     setWritten(found)
-    if (!day && wanted.version === 0) setAt(`${found.day}T10:00`)
+    if (wanted.version === 0) setAt(`${day || found.day}T${found.time}`)
   })
   // A shorter text that the app made belongs to the text that it wrote.
   const change = (set) => (event) => {
