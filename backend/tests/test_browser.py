@@ -1197,6 +1197,47 @@ def add_numbers(page, file):
     expect(page.get_by_text("Added Average price, Sales.")).to_be_visible()
 
 
+def test_choosing_a_real_account(new_page):
+    """With made-up answers, because tests never ask Buffer."""
+    page = new_page()
+    register(page, "Real Bakery", "admin@real.example")
+    row = {"platform": "facebook", "can_be_real": True, "version": 0}
+    empty = {"name": None, "is_mock": False, "is_connected": False, "scheduled_posts": 0}
+    mock = empty | {"platform": "x", "can_be_real": False, "version": 0}
+    personal = {"id": "2", "name": "Asha", "kind": "Group", "problem": "Use a Page."}
+    bakery = {"id": "1", "name": "Real Page", "kind": "Page", "problem": None}
+    found, sent = [personal], []
+
+    def connect(route):
+        sent.append(route.request.post_data_json)
+        done = {"name": "Real Page", "is_connected": True, "connected_by": "Asha"}
+        row.update(done | {"connected_at": "2027-01-01T10:00:00Z", "version": 1})
+        route.fulfill(json=[row, mock])
+
+    row |= empty
+    page.route("**/api/accounts", lambda route: route.fulfill(json=[row, mock]))
+    page.route(
+        "**/api/accounts/facebook/channels", lambda route: route.fulfill(json=found)
+    )
+    page.route("**/api/accounts/facebook/connect", connect)
+    page.goto("/accounts")
+    expect(page.get_by_text("never sees your password")).to_be_visible()
+    facebook = page.get_by_role("listitem", name="Facebook")
+    facebook.get_by_role("button", name="Connect").click()
+    expect(facebook).to_contain_text("Asha (Group): Use a Page.")
+    expect(facebook.get_by_role("link", name="Open Buffer")).to_be_visible()
+    facebook.get_by_role("button", name="Cancel").click()
+    found.append(bakery)
+    facebook.get_by_role("button", name="Connect").click()
+    facebook.get_by_label("Your Facebook account").select_option("Real Page (Page)")
+    facebook.get_by_role("button", name="Save").click()
+    expect(facebook.get_by_role("status")).to_contain_text("Connected Real")
+    expect(facebook.get_by_role("status")).not_to_contain_text("Mock")
+    assert sent == [{"channel_id": "1"}]
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+
+
 def test_business_reports(new_page, work):
     admin, viewer = new_page(), new_page()
     register(admin, "Report Bakery", "admin@report.example")

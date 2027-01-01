@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (step 3 of `docs/GAP_REPORT.md`: business numbers, charts, reports and downloads)
+Last updated: 2027-01-01 (step 4 of `docs/GAP_REPORT.md`: Facebook and Instagram through Buffer, not yet tried with a real account)
 
 ## Product
 
@@ -71,6 +71,7 @@ Each stage still builds its backend and pages together, instead of the whole bac
 | Internet search | Tavily, 1,000 free searches a month |
 | Knowledge search | Local embeddings (`BAAI/bge-small-en-v1.5`) stored in MySQL, compared in Python |
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
+| Real posting | Buffer's web API (free plan: 3 accounts) for Facebook and Instagram; an own Meta app later |
 | Testing | pytest; Playwright for key screens |
 
 LangChain and LangGraph are installed for Stage 4. Loading both takes about 60 MB, so only the separate research program does it.
@@ -136,7 +137,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Plan V2, 1 and 2 | Free real AI with a check of its statements; audience, objective, platform, type, time, priority, top five, language | 3, 4, 5, 6, 10 | Done |
 | Plan V2, 3 | Business reports: numbers from CSV and XLSX, charts, a report of the AI, Word and Excel downloads | 14, 15 | Done |
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
-| 12 | Real AI, then Facebook and Instagram (first choice of the user), then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
+| Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Built; the first real post is still to be tried |
+| 12 | Paid AI, an own Meta app, then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
 
@@ -315,14 +317,22 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/publisher.py`: posts what is due, every 5 seconds in the worker, beside the other work and with its own MySQL lock.
   It checks approval, account and files once more. The state `publishing` is saved before the platform is asked, so a crash never causes a
   second post: `is_uncertain` then asks a person to look. Only `social.NotPosted` with `temporary` is tried again.
-- `backend/app/social.py`: the only place that talks to platforms. `SOCIAL_MODE_DEFAULT=mock` posts nothing; `real` is refused until Stage 12.
+- `backend/app/social.py`: the only place that talks to platforms. `SOCIAL_MODE_DEFAULT=mock` posts nothing; with `buffer`, Facebook and Instagram
+  are real and the others stay mocks; `real` (own apps) is refused. A mock account or post never becomes real by changing the mode.
+- `backend/app/buffer.py`: Buffer's web API, only used by `social.py`. `BUFFER_API_KEY` belongs to one Buffer account, so only the company
+  `BUFFER_COMPANY_ID` may see and use it. `BufferProblem` means that certainly nothing was posted; `Unclear` that nobody knows. Buffer has
+  no protection against sending twice, so after `Unclear` a person must look. Tests answer for Buffer: nothing is sent.
+- A real post stays `publishing` with an `external_id` until `_follow_up()` in `publisher.py` hears from Buffer that it is sent or refused.
+  `posts.channel_id` keeps the account that the person saw: when another one is connected later, the post is not sent there.
+- `backend/app/post_numbers.py`: fills `post_metrics` twice a day for 31 days. Buffer itself asks the platforms once a day, and says 0
+  when a platform gave no number for something.
 - `backend/app/accounts.py`: `/api/accounts` (all platforms), `/<platform>/connect` and `/disconnect`. `posts_api.py`: `/api/posts` with
   `group` (attention, upcoming, history), `/api/contents/<id>/post`, `/api/posts/<id>` (`PUT` moves it), `/<id>/cancel`, and
   `/api/calendar`. Times in requests and answers are in the company's time zone; MySQL has UTC.
 - `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `Calendar.jsx`: month and week,
   shared by `/topics` and `/calendar` (`usePeriod` in `hooks.js` keeps the view in the address). `/accounts`: social accounts.
 - `backend/app/analytics.py`: `/api/analytics` (`days`: 30, 90 or 365), with `statuses` (posts in each state, real and mock apart) and `OFFERED`: which numbers each platform gives for a post.
-  Table `post_metrics` has the newest number of each kind for real posts. Nothing fills it yet: Stage 12 lets the worker ask the platforms.
+  Table `post_metrics` has the newest number of each kind for real posts.
 - `backend/app/dashboard.py`: `/api/dashboard`, the overview on Home (`frontend/src/Dashboard.jsx`). `to_decide` has only what this role
   may decide about; add a name and page for each new kind to `TO_DECIDE` in `labels.js`.
 - `backend/tests/test_security.py`: goes through every API: roles, other websites and safe headers. A new API that changes something
@@ -573,6 +583,16 @@ Step 3 of `docs/GAP_REPORT.md`, built on 2027-01-01 and reported to the user.
 - H5: Company Admin and Marketing Manager add numbers and ask for reports; everyone in the company sees and downloads them.
 - H6: removing a table removes its numbers. Older numbers that it replaced do not come back.
 - H7: with the free AI, the page warns that only test numbers may be used, because reports and strategies send them to Google.
+
+## Real posting rules (built)
+
+Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an own Meta app later.
+
+- I1: a person signs in to Facebook and Instagram on buffer.com, and chooses the Page or account under Accounts. No passwords in MarketMind.
+- I2: one key in `.env` serves one company. Before selling to others, each company needs its own sign-in (Buffer's OAuth, or a Meta app).
+- I3: our worker sends a post at its time. It is not planned at Buffer, so changing, cancelling and the approvals keep working here.
+- I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.
+- I5: ask the user before the first real post.
 
 ## Before going live
 

@@ -7,6 +7,8 @@ checks everything once more right before posting:
 - A post is marked as "publishing" before the platform is asked. When the program
   stops in between, nobody knows whether it was posted, so a person must look.
 - Only after an answer that nothing was posted is it tried again, up to 3 times.
+- A real post is still on its way when Buffer has taken it. It stays "publishing",
+  and the publisher asks what became of it until it is known.
 """
 
 import logging
@@ -36,6 +38,8 @@ from app.tenancy import ALL_COMPANIES, CompanySession
 MAX_DELAY = timedelta(minutes=10)
 MAX_TRIES = 3
 SECONDS_BEFORE_NEXT_TRY = 60
+SECONDS_BEFORE_ASKING = 10  # what became of a real post
+LONGEST_WAY = timedelta(minutes=30)
 UNCERTAIN = (
     "Something went wrong while posting, so it is not known whether it was posted."
     " Look at the platform first."
@@ -51,6 +55,7 @@ def publish_due(engine: Engine, lock: AbstractContextManager[bool]) -> None:
         if not allowed:
             return
         _pick_up_leftovers(engine)
+        _follow_up(engine)
         while found := _next(engine):
             publish(engine, *found)
 
@@ -59,11 +64,42 @@ def _pick_up_leftovers(engine: Engine) -> None:
     """Nobody else publishes now, so these were left behind by a crash."""
     with CompanySession(engine) as db:
         found = db.execute(
-            select(Post.id, Post.company_id).where(Post.status == S.PUBLISHING),
+            select(Post.id, Post.company_id).where(
+                Post.status == S.PUBLISHING, Post.external_id.is_(None)
+            ),
             execution_options=ALL_COMPANIES,
         ).all()
     for post_id, company_id in found:
         _finish(engine, post_id, company_id, error=UNCERTAIN, is_uncertain=True)
+
+
+def _follow_up(engine: Engine) -> None:
+    """Asks once about each real post that is on its way."""
+    now = utc_now()
+    with CompanySession(engine) as db:
+        found = db.execute(
+            select(Post.id, Post.company_id, Post.external_id, Post.scheduled_at).where(
+                Post.status == S.PUBLISHING,
+                Post.external_id.is_not(None),
+                Post.next_try_at <= now,
+            ),
+            execution_options=ALL_COMPANIES,
+        ).all()
+    for post_id, company_id, external_id, scheduled_at in found:
+        try:
+            state = social.state(external_id)
+        except Exception as error:  # asking changes nothing, so it is asked again
+            logger.warning("Post %s: %s", post_id, type(error).__name__)
+            state = None
+        if state is not None and state.is_sent:
+            result = {"url": state.url}
+        elif state is not None and state.error:
+            result = {"error": state.error, "is_uncertain": state.needs_person}
+        elif now - scheduled_at > LONGEST_WAY:
+            result = {"error": UNCERTAIN, "is_uncertain": True}
+        else:
+            result = {"external_id": external_id}
+        _finish(engine, post_id, company_id, **result)
 
 
 def _next(engine: Engine) -> tuple[int, int] | None:
@@ -101,6 +137,8 @@ def _problem(db: CompanySession, post: Post, content: Content, files) -> str | N
         return "The account is not connected any more. Connect it again."
     if account.is_mock is not post.is_mock:
         return "The account was changed. Check the post, and schedule it again."
+    if account.channel_id != post.channel_id:
+        return "Another account is connected now. Check the post, and schedule it again."
     if content is None or content.version != post.content_version:
         return "The approval does not count any more. Approve the topic and content."
     if content.is_sample and not account.is_mock:
@@ -151,7 +189,9 @@ def _start(db: CompanySession, post_id: int) -> tuple[social.Post, bool] | None:
     post.status = S.PUBLISHING
     post.tries += 1
     paths = [storage.path_of(file.company_id, file.storage_key) for file in files]
-    order = social.Post(content.platform, post.title, post.text, paths)
+    order = social.Post(
+        content.platform, post.title, post.text, paths, post.company_id, post.channel_id
+    )
     return order, post.is_mock
 
 
@@ -202,7 +242,7 @@ def publish(engine: Engine, post_id: int, company_id: int) -> None:
         logger.warning("Post %s: %s", post_id, type(error).__name__)
         result = {"error": UNCERTAIN, "is_uncertain": True}
     else:
-        result = {"url": posted.url}
+        result = {"url": posted.url, "external_id": posted.external_id}
     _finish(engine, post_id, company_id, **result)
 
 
@@ -212,6 +252,7 @@ def _finish(
     company_id: int,
     *,
     url: str | None = None,
+    external_id: str | None = None,
     error: str | None = None,
     again: bool = False,
     is_uncertain: bool = False,
@@ -222,7 +263,10 @@ def _finish(
         if post is None or post.status is not S.PUBLISHING:
             return
         post.is_uncertain = is_uncertain
-        if error is None:
+        if external_id is not None:  # on its way
+            post.external_id = external_id
+            post.next_try_at = utc_now() + timedelta(seconds=SECONDS_BEFORE_ASKING)
+        elif error is None:
             post.status = S.PUBLISHED
             post.published_at = utc_now()
             post.url = url

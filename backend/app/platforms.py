@@ -7,7 +7,9 @@
 - YouTube: title 100 characters, description 5,000 bytes, neither with < or >,
   from the page about "videos" in the YouTube Data API.
 - Pinterest: title 100 and description 800 characters, from "Create Pin".
-- Facebook: Meta names no limit. 63,206 is what others have observed.
+- Facebook: 5,000 characters, which is the limit of Buffer. Meta names no limit.
+- Facebook and Instagram are counted like Buffer does: an emoji is 2 or more, and
+  on Instagram every new line is 2. From its page "Character limits".
 
 Check them again before the first real post on a platform.
 """
@@ -41,6 +43,14 @@ _EMOJI_PART = re.compile(
 
 def _bytes(text: str) -> int:
     return len(text.encode())
+
+
+def facebook_length(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def instagram_length(text: str) -> int:
+    return facebook_length(text) + text.count("\n")
 
 
 def x_length(text: str) -> int:
@@ -95,13 +105,14 @@ RULES = {
     Platform.INSTAGRAM: Rules(
         "caption",
         2200,
+        count=instagram_length,
         max_hashtags=30,
         max_mentions=20,
         media=frozenset({MediaKind.JPG, MediaKind.MP4}),
         needs_media=True,
         max_picture_bytes=8_000_000,
     ),
-    Platform.FACEBOOK: Rules("caption", 63_206),
+    Platform.FACEBOOK: Rules("caption", 5000, count=facebook_length),
     Platform.X: Rules(
         "caption",
         280,

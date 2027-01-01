@@ -119,6 +119,7 @@ def add_post(
         content_version=content.version,
         account_id=account.id,
         is_mock=account.is_mock,
+        channel_id=account.channel_id,
         scheduled_at=time,
         requested_by_id=user_id,
     )
@@ -190,6 +191,7 @@ def reschedule(
     account = _account(db, content.platform)
     post.content_version = content.version
     post.account_id, post.is_mock = account.id, account.is_mock
+    post.channel_id, post.external_id = account.channel_id, None
     post.scheduled_at = time
     post.status = S.SCHEDULED
     post.tries, post.next_try_at = 0, None

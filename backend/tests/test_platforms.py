@@ -6,6 +6,8 @@ from app.models import Content, Media, MediaKind, Platform
 from app.platforms import (
     RULES,
     banned_words_in,
+    facebook_length,
+    instagram_length,
     media_problems,
     posted_text,
     text_problems,
@@ -28,7 +30,7 @@ FIELDS = {
 LIMITS = {
     P.LINKEDIN: 3000,
     P.INSTAGRAM: 2200,
-    P.FACEBOOK: 63_206,
+    P.FACEBOOK: 5000,
     P.X: 280,
     P.YOUTUBE: 5000,
     P.PINTEREST: 800,
@@ -157,3 +159,8 @@ def test_banned_words_only_as_whole_words():
     text.title = "Bread"
     assert banned_words_in(P.YOUTUBE, text, ["cheap", "कम"]) == []
     assert len(banned_words_in(P.YOUTUBE, content(P.YOUTUBE, "a कम b"), ["कम"])) == 1
+
+
+def test_buffer_counts_more_than_letters():
+    assert facebook_length("a😀\n") == 4
+    assert instagram_length("a😀\n") == 5

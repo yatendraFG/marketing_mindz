@@ -6,7 +6,8 @@ from pathlib import Path
 
 # Tests never ask a real AI or search, whatever .env says. This comes before app.
 os.environ |= {"AI_MODE": "mock", "GEMINI_API_KEY": "", "TAVILY_API_KEY": ""}
-os.environ["SOCIAL_MODE_DEFAULT"] = "mock"
+os.environ |= {"SOCIAL_MODE_DEFAULT": "mock", "BUFFER_API_KEY": ""}
+os.environ["BUFFER_COMPANY_ID"] = ""
 
 import pytest
 from alembic import command

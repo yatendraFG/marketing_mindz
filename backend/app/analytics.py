@@ -2,7 +2,7 @@
 
 A mock post was never on a platform, so it has no numbers. A number that is not
 known is empty (None), which is something else than 0. Real numbers are stored in
-post_metrics. Stage 12 fills that table, when real platforms are connected.
+post_metrics. post_numbers.py fills that table for posts on real accounts.
 """
 
 from datetime import datetime, timedelta

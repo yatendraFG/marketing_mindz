@@ -1,8 +1,8 @@
 """The company's accounts on social platforms: one for each platform.
 
 In mock mode nobody signs in anywhere, and the account does not exist. Real
-accounts are connected with the platform's own sign-in page (OAuth), in Stage
-12. MarketMind never asks for the password of an account.
+accounts are connected on buffer.com, with the platform's own sign-in page, and
+chosen here. MarketMind never asks for the password of an account.
 """
 
 from typing import Annotated
@@ -25,7 +25,12 @@ from app.models import (
 from app.permissions import Permission, require
 from app.platforms import NAMES
 from app.profile import CHANGED_BY_SOMEONE_ELSE
-from app.schemas import SocialAccountConnect, SocialAccountInfo, ContentVersion
+from app.schemas import (
+    ContentVersion,
+    SocialAccountConnect,
+    SocialAccountInfo,
+    SocialChannel,
+)
 from app.tenancy import CompanySession
 
 router = APIRouter(prefix="/accounts", tags=["social accounts"])
@@ -48,14 +53,18 @@ def _list(db: CompanySession) -> list[SocialAccountInfo]:
         ).all()
     )
     infos = []
+    real = social.real_platforms()
     for platform in Platform:
         account, name = found.get(platform, (None, None))
         if account is None:
-            infos.append(SocialAccountInfo(platform=platform))
+            infos.append(
+                SocialAccountInfo(platform=platform, can_be_real=platform in real)
+            )
             continue
         infos.append(
             SocialAccountInfo(
                 platform=platform,
+                can_be_real=platform in real,
                 version=account.version,
                 name=account.name,
                 is_mock=account.is_mock,
@@ -72,6 +81,19 @@ def _list(db: CompanySession) -> list[SocialAccountInfo]:
 def list_accounts(db: Db):
     """All platforms, also those without an account."""
     return _list(db)
+
+
+def _channels(platform: Platform, account: Account) -> list:
+    try:
+        return social.channels(platform, account.company.id)
+    except social.NotPosted as problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
+
+
+@router.get("/{platform}/channels", response_model=list[SocialChannel])
+def list_channels(platform: Platform, account: Connector):
+    """The real accounts to choose from. Empty where accounts are mocks."""
+    return _channels(platform, account)
 
 
 def _lock(db: CompanySession, platform: Platform) -> SocialAccount | None:
@@ -92,11 +114,25 @@ def connect(
     request: Request,
     db: Db,
 ):
-    """Connects a mock account, or connects it again."""
+    """Connects a mock account or one of the real ones, or connects it again."""
     try:
-        is_mock = social.accounts_are_mock()
+        is_mock = social.accounts_are_mock(platform)
     except social.NotPosted as problem:
         raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
+    name, channel_id = data.name, None
+    if is_mock and not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter a name.")
+    if not is_mock:
+        # Asked again, so that nobody connects an account that is not on the list.
+        found = {channel.id: channel for channel in _channels(platform, account)}
+        chosen = found.get(data.channel_id)
+        if chosen is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose an account of the list."
+            )
+        if chosen.problem:
+            raise HTTPException(status.HTTP_409_CONFLICT, chosen.problem)
+        name, channel_id = chosen.name, chosen.id
     row = _lock(db, platform)
     if row is not None and row.status is AccountStatus.CONNECTED:
         raise HTTPException(
@@ -106,7 +142,8 @@ def connect(
     if row is None:
         row = SocialAccount(platform=platform)
         db.add(row)
-    row.name = data.name
+    row.name = name
+    row.channel_id = channel_id
     row.is_mock = is_mock
     row.status = AccountStatus.CONNECTED
     row.connected_by_id = account.user.id

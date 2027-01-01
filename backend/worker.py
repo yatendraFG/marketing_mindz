@@ -22,7 +22,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import publisher, storage
+from app import post_numbers, publisher, storage
 from app.database import engine
 from app.embeddings import ModelUnavailable, embed_in_separate_program
 from app.models import (
@@ -48,6 +48,7 @@ from app.tenancy import ALL_COMPANIES, CompanySession
 from app.website import MAX_PAGES
 
 SECONDS_BETWEEN_CHECKS = 5
+MINUTES_BETWEEN_NUMBERS = 10  # each post is asked about only twice a day
 SECONDS_PER_FILE = 120
 SECONDS_PER_WEBSITE = 240  # website.py itself stops after 150, with what it has
 SECONDS_PER_RESEARCH = 300
@@ -551,11 +552,21 @@ def publish_waiting_posts() -> None:
         logger.warning("MySQL problem: %s", type(error).__name__)
 
 
+def update_post_numbers() -> None:
+    try:
+        with only_worker("numbers") as allowed:
+            if allowed:
+                post_numbers.update(engine)
+    except SQLAlchemyError as error:
+        logger.warning("MySQL problem: %s", type(error).__name__)
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
     )
     logging.getLogger("apscheduler").setLevel(logging.ERROR)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     scheduler = BlockingScheduler()
     scheduler.add_job(
         do_waiting_work,
@@ -568,6 +579,13 @@ def main() -> None:
         publish_waiting_posts,
         "interval",
         seconds=SECONDS_BETWEEN_CHECKS,
+        coalesce=True,
+        next_run_time=datetime.now(),
+    )
+    scheduler.add_job(
+        update_post_numbers,
+        "interval",
+        minutes=MINUTES_BETWEEN_NUMBERS,
         coalesce=True,
         next_run_time=datetime.now(),
     )

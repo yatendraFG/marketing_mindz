@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from app import audit
+from app import audit, social
 from app.auth import Account, Db
 from app.config import settings
 from app.permissions import Permission, require
@@ -38,6 +38,7 @@ def list_connections(account: Admin):
         search_is_connected=settings.ai_mode != "mock"
         and bool(settings.tavily_api_key.get_secret_value()),
         social_is_mock=settings.social_mode_default == "mock",
+        real_platforms=social.real_platforms(),
         search_model=settings.embedding_model,
     )
 

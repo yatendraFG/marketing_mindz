@@ -5,6 +5,57 @@ import { canConnectAccounts, useAccount, useAction, useLoad } from '../hooks.js'
 import { formatTime, PLATFORMS } from '../labels.js'
 import { Badge, ConfirmButton, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
 
+// The real accounts that are connected at Buffer. One of them is chosen.
+function Channels({ platform, onCancel, onSave }) {
+  const { data, error } = useLoad(`/accounts/${platform}/channels`)
+  const name = PLATFORMS[platform]
+  const usable = data?.filter((channel) => !channel.problem)
+  return (
+    <>
+      <ErrorMessage>{error}</ErrorMessage>
+      {!data && !error && <p role="status">Looking for your accounts…</p>}
+      {data?.length === 0 && (
+        <p className="notice">
+          There is no {name} account in Buffer yet. Connect it there first, then come
+          back.
+        </p>
+      )}
+      {data
+        ?.filter((channel) => channel.problem)
+        .map((channel) => (
+          <p className="notice" key={channel.id}>
+            {channel.name} ({channel.kind}): {channel.problem}
+          </p>
+        ))}
+      {usable?.length > 0 ? (
+        <SaveForm onCancel={onCancel} onSave={onSave}>
+          <Field label={`Your ${name} account`} name="channel_id" options>
+            {usable.map((channel) => (
+              <option key={channel.id} value={channel.id}>
+                {channel.name} ({channel.kind})
+              </option>
+            ))}
+          </Field>
+        </SaveForm>
+      ) : (
+        <div className="row">
+          <a
+            className="button"
+            href="https://publish.buffer.com/channels/connect"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open Buffer
+          </a>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
 function Platform({ row, canEdit, onChanged }) {
   const [connecting, setConnecting] = useState(false)
   const { busy, error, run } = useAction()
@@ -20,6 +71,11 @@ function Platform({ row, canEdit, onChanged }) {
       }
     })
   const waiting = row.scheduled_posts
+  const connect = async (values) => {
+    await api.post(`/accounts/${row.platform}/connect`, values)
+    setConnecting(false)
+    onChanged()
+  }
   return (
     <li aria-label={name}>
       <div className="text">
@@ -29,7 +85,8 @@ function Platform({ row, canEdit, onChanged }) {
             {row.is_connected && row.is_mock && <Badge kind="sample">Mock</Badge>}{' '}
             <Badge kind={row.is_connected ? 'good' : 'neutral'}>
               {row.is_connected ? 'Connected' : 'Not connected'}
-            </Badge>
+            </Badge>{' '}
+            {row.is_connected && !row.is_mock && <Badge kind="good">Real</Badge>}
           </span>
         </div>
         {row.name && (
@@ -46,15 +103,23 @@ function Platform({ row, canEdit, onChanged }) {
             connect it again in time.
           </p>
         )}
+        {row.is_connected && row.is_mock && row.can_be_real && (
+          <p className="notice">
+            A real account is possible here. Disconnect the mock account first.
+          </p>
+        )}
         <ErrorMessage>{error}</ErrorMessage>
-        {connecting && (
+        {connecting && row.can_be_real && (
+          <Channels
+            platform={row.platform}
+            onCancel={() => setConnecting(false)}
+            onSave={connect}
+          />
+        )}
+        {connecting && !row.can_be_real && (
           <SaveForm
             onCancel={() => setConnecting(false)}
-            onSave={async (values) => {
-              await api.post(`/accounts/${row.platform}/connect`, values)
-              setConnecting(false)
-              onChanged()
-            }}
+            onSave={connect}
           >
             <Field
               label="Name of the mock account"
@@ -94,13 +159,28 @@ function Platform({ row, canEdit, onChanged }) {
 export default function Accounts() {
   const canEdit = canConnectAccounts(useAccount().account)
   const { data, error, reload } = useLoad('/accounts')
+  const real = (data ?? [])
+    .filter((row) => row.can_be_real)
+    .map((row) => PLATFORMS[row.platform])
   return (
     <Page title="Social accounts">
-      <p className="notice">
-        <Badge kind="sample">Mock</Badge>
-        Real accounts cannot be connected yet. A mock account lets you try out
-        scheduling and publishing, and nothing is posted anywhere.
-      </p>
+      {real.length > 0 && (
+        <p className="notice">
+          {real.join(' and ')}: you sign in on buffer.com, and choose the account here.
+          MarketMind uses the Buffer API and never sees your password. Posts on a real
+          account are public.
+        </p>
+      )}
+      {data?.some((row) => !row.can_be_real) && (
+        <p className="notice">
+          <Badge kind="sample">Mock</Badge>
+          {real.length > 0
+            ? 'The other platforms cannot be connected for real yet.'
+            : 'Real accounts cannot be connected yet.'}{' '}
+          A mock account lets you try out scheduling and publishing, and nothing is
+          posted anywhere.
+        </p>
+      )}
       <ErrorMessage>{error}</ErrorMessage>
       <ul className="list" aria-label="Platforms">
         {data?.map((row) => (

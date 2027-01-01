@@ -956,6 +956,7 @@ class SocialAccount(Versioned, CompanyOwned, Base):
     status: Mapped[AccountStatus] = mapped_column(_enum(AccountStatus, "status"))
     connected_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    channel_id: Mapped[str | None] = mapped_column(String(100))  # empty for a mock
 
 
 class Post(Versioned, CompanyOwned, Base):
@@ -995,6 +996,11 @@ class Post(Versioned, CompanyOwned, Base):
     requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
     published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # The real account that the person saw when they planned it.
+    channel_id: Mapped[str | None] = mapped_column(String(100))
+    # The post at Buffer. With "publishing": it is on its way there.
+    external_id: Mapped[str | None] = mapped_column(String(100))
+    numbers_checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class PostMetric(CompanyOwned, Base):

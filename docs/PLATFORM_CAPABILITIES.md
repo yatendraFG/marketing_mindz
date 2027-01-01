@@ -59,10 +59,21 @@ Read on 2027-01-01. Nothing of this is built.
 - Facebook: [Page Public Content Access](https://developers.facebook.com/docs/features-reference/page-public-content-access) gives public posts
   of other Pages. It needs App Review and business verification.
 
+## Buffer, used for Facebook and Instagram
+
+Checked on 2027-01-01 in its [guides](https://developers.buffer.com/guides/posts-and-scheduling.html) and [reference](https://developers.buffer.com/reference.html).
+
+- Free plan: 3 accounts, 10 scheduled posts for each, 150 requests in 15 minutes and 600 a day.
+- Automatic: Facebook Pages, Instagram business and creator accounts. Only a reminder on a phone: personal Instagram accounts, Facebook groups.
+- Files are uploaded first: pictures up to 40 MB, videos up to 100 MB in one request. No public address is needed.
+- Numbers only with a personal key, once a day, until 30 days after the post.
+- A personal key is for the own account only. Accounts of customers need an app at Buffer with OAuth, and that cannot read the numbers.
+- The product may say that it uses the Buffer API, but not use Buffer's name or logo as its own.
+
 ## Not available, or not certain
 
 - Instagram: a post needs a picture or video. PNG pictures are not accepted. Whether and how videos can be posted must be checked.
-- Facebook: Meta names no text limit. The 63,206 characters in `platforms.py` are what others have observed.
+- Facebook: Meta names no text limit. `platforms.py` uses the 5,000 characters of Buffer.
 - LinkedIn: the 3,000 characters come from an older page.
 - X: whether an uploaded picture costs extra is not clear; developers report that it does.
 - "Not found" means that the pages above did not say it. It does not mean that it is impossible or free.

@@ -48,6 +48,6 @@ https://developers.google.com/search/apis/trends
 1. Real AI and internet search with the free services: research, strategy, topics and posts become real.
 2. The missing fields of strategies and topics, the preferred language, and the top five.
 3. Business intelligence: import of data, charts and downloadable reports.
-4. Real Facebook, then Instagram, then their numbers in Analytics.
+4. Real Facebook, then Instagram, then their numbers in Analytics. Through Buffer, chosen on 2027-01-01; Meta's own app later.
 5. Day view, DOC files, request limits, Docker files and the rest.
 6. Paid AI, after the free test.

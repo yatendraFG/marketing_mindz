@@ -18,12 +18,12 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 | 6 Topic planner | Works with the free AI, for test data. Topics from your documents, products and competitors' websites, and My topics, are real | Searching the internet for a subject |
 | 7 Topic approval | Works | |
 | 8 Platform selection | Works | |
-| 9 Social account management | Mock | Real sign-in at each platform |
+| 9 Social account management | Facebook and Instagram through Buffer are built, not yet tried with a real account. The others are mocks | The first real account |
 | 10 AI content studio | Works with the free AI, for test data | Pictures and videos are uploaded by people |
 | 11 Content approval | Works | |
 | 12 Social media calendar | Works | |
-| 13 Publishing manager | Mock, with Create post as the short way | Real posting, Facebook and Instagram first |
-| 14 Analytics | The chart of post status works. There are no performance numbers yet | Reading numbers from real platforms |
+| 13 Publishing manager | Works with mocks, with Create post as the short way. Facebook and Instagram through Buffer are built | The first real post |
+| 14 Analytics | The chart of post status works. Reading numbers of real posts is built, not yet tried | Numbers of a real post |
 | 14 Business reports | Works: numbers from CSV and XLSX, charts, Word and Excel downloads. The text of a report uses the free AI, for test data | Numbers of social media |
 | 15 Main dashboard | Works | |
 | 16 Settings and administration | Works | |
@@ -66,7 +66,9 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 | `AI_MODE` | `gemini` | The real AI on a free plan, with the two keys below. `mock` gives samples |
 | `GEMINI_API_KEY` | Set | Free key from https://aistudio.google.com/apikey. Only for test data: Google may use and read it |
 | `TAVILY_API_KEY` | Set | Free key from https://app.tavily.com, for internet search in research |
-| `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted |
+| `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted. `buffer`: Facebook and Instagram are real |
+| `BUFFER_API_KEY` | Empty | Key of a free account on buffer.com, with all permissions |
+| `BUFFER_COMPANY_ID` | Empty | The one company that may use this Buffer account. The Accounts page tells the number |
 | `APP_ENV` | `development` | Anything else needs HTTPS |
 
 ## Try the short way
@@ -103,6 +105,16 @@ These pages are behind "More" in the menu.
 2. Check what each column means, and press Add these numbers. See the charts for weeks, months and quarters.
 3. Press Write a monthly report. The worker must be running. Download the report as Word, and the numbers as Excel.
 
+## Connect a real Facebook Page or Instagram account
+
+Not yet tried with a real account. Instagram must be a business or creator account; that is free in the Instagram app.
+
+1. Make a free account on buffer.com, and connect the Page or Instagram account there.
+2. Create a key with all permissions on https://publish.buffer.com/settings/api. Put it in `.env` behind `BUFFER_API_KEY=`, never in a chat.
+3. Set `SOCIAL_MODE_DEFAULT=buffer` in `.env`, and start the backend and the worker again.
+4. Open Accounts, disconnect the mock account, and press Connect. The page tells the number for `BUFFER_COMPANY_ID`. Enter it, and start both again.
+5. Choose the Page or account. From now on, posts on it are public.
+
 ## Tests
 
 `CLAUDE.md` says how to run them. They cover sign-in, roles, company isolation, every module, the approvals, scheduling, publishing,
@@ -110,7 +122,10 @@ errors, and starting again after a crash. The page tests use the real pages in M
 
 ## Known limitations
 
-- All posts are mocks. The real AI is a free plan for test data: it is sometimes busy, has limits, and can make mistakes, so read everything.
+- Posts are mocks until Buffer is connected. Real posting was only tested with made-up answers of Buffer.
+- Buffer checks the size and shape of a picture or the length of a video only when the post goes out, so a post can still be refused then.
+- Numbers of real posts come once a day, and for 30 days. Buffer says 0 when a platform gives no number.
+- The real AI is a free plan for test data: it is sometimes busy, has limits, and can make mistakes, so read everything.
 - The suggested time of a topic is a guess of the AI, not measured. It can only be measured with real posts.
 - On the free plan, content for one platform took up to two minutes when Google was busy.
 - A second question to the AI compares topics and posts with your own information. In tests it found the made-up claims, but it can miss one. Strategies are not compared.

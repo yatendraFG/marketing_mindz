@@ -1094,13 +1094,28 @@ class MediaInfo(BaseModel):
 
 
 class SocialAccountConnect(BaseModel):
-    name: Name
+    """A name for a mock account, or the chosen one of the real accounts."""
+
+    name: Name | None = None
+    channel_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class SocialChannel(BaseModel):
+    """A real account that can be connected."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    kind: str
+    problem: str | None
 
 
 class SocialAccountInfo(BaseModel):
     """Everything is empty for a platform that never had an account."""
 
     platform: Platform
+    can_be_real: bool = False  # a new connection is a real account
     version: int = 0
     name: str | None = None
     is_mock: bool = False
@@ -1242,6 +1257,7 @@ class Connections(BaseModel):
     ai_model: str | None  # who writes, when it is not a mock
     search_is_connected: bool  # of the internet
     social_is_mock: bool
+    real_platforms: list[Platform]
     search_model: str
 
 

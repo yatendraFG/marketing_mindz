@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { api } from '../api.js'
 import { useAccount, useLoad } from '../hooks.js'
-import { FIELDS } from '../labels.js'
+import { FIELDS, PLATFORMS } from '../labels.js'
 import { Badge, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
 
 function Connection({ name, isMock, children }) {
@@ -42,7 +42,7 @@ function Connections() {
           <Connection name="Social media" isMock={data.social_is_mock}>
             {data.social_is_mock
               ? 'Nothing is posted on a real platform.'
-              : 'Approved content is posted on your real accounts.'}{' '}
+              : `${data.real_platforms.map((name) => PLATFORMS[name]).join(' and ')}: approved content is posted on your real accounts, through Buffer. The other platforms are mocks.`}{' '}
             <Link to="/accounts">Social accounts</Link>
           </Connection>
           <Connection name="Search in your documents">

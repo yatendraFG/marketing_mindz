@@ -1,13 +1,16 @@
-"""The only place that talks to social platforms. Everything else calls publish().
+"""The only place that talks to social platforms.
 
 SOCIAL_MODE_DEFAULT in .env chooses what happens:
 - "mock": nothing leaves this PC. Every account and post says that it is a mock.
-- "real": official APIs with OAuth. Built in Stage 12, and refused until then.
+- "buffer": Facebook and Instagram are real, through Buffer. See buffer.py.
+  The other platforms stay mocks.
+- "real": our own apps at the platforms. Not built yet, and refused until then.
 """
 
 from pathlib import Path
 from typing import NamedTuple
 
+from app import buffer
 from app.config import settings
 from app.models import Platform
 
@@ -29,21 +32,61 @@ class Post(NamedTuple):
     title: str | None
     text: str
     files: list[Path]
+    company_id: int | None = None
+    channel_id: str | None = None  # empty for a mock
 
 
 class Posted(NamedTuple):
     url: str | None  # empty for a mock: there is nothing to look at
+    # When this is given, it is still on its way: ask state() what became of it.
+    external_id: str | None = None
 
 
-def accounts_are_mock() -> bool:
-    if settings.social_mode_default == "mock":
-        return True
-    raise NotPosted(
-        "Real accounts are not connected yet. Set SOCIAL_MODE_DEFAULT to mock."
-    )
+def real_platforms() -> list[Platform]:
+    return list(buffer.SERVICES) if settings.social_mode_default == "buffer" else []
+
+
+def accounts_are_mock(platform: Platform) -> bool:
+    if settings.social_mode_default == "real":
+        raise NotPosted(
+            "Real accounts are not connected yet. Set SOCIAL_MODE_DEFAULT to mock."
+        )
+    return platform not in real_platforms()
+
+
+def channels(platform: Platform, company_id: int) -> list[buffer.Channel]:
+    """The real accounts that this company can choose from."""
+    if accounts_are_mock(platform):
+        return []
+    try:
+        buffer.check_company(company_id)
+        return buffer.channels(platform)
+    except buffer.BufferProblem as problem:
+        raise NotPosted(str(problem)) from None
 
 
 def publish(post: Post, *, is_mock: bool) -> Posted:
-    if is_mock and accounts_are_mock():
+    if is_mock is not accounts_are_mock(post.platform):
+        raise NotPosted(
+            "Accounts changed between mock and real. Connect the account again, and"
+            " then schedule the post again."
+        )
+    if is_mock:
         return Posted(url=None)
-    raise NotPosted("Real posting is not built yet.")
+    try:
+        buffer.check_company(post.company_id)
+        if not post.channel_id:
+            raise NotPosted("The account is not connected any more. Connect it again.")
+        made = buffer.create(post.platform, post.channel_id, post.text, post.files)
+    except buffer.BufferProblem as problem:
+        raise NotPosted(str(problem), temporary=problem.temporary) from None
+    return Posted(url=None, external_id=made)
+
+
+def state(external_id: str) -> buffer.State:
+    """What became of a real post that was on its way."""
+    return buffer.state(external_id)
+
+
+def numbers(external_ids: list[str]) -> dict[str, buffer.Numbers]:
+    return buffer.numbers(external_ids)
