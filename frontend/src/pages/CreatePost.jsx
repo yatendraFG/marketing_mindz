@@ -473,8 +473,9 @@ function Editor({ accounts, rules, today, day, startIdea, onDone }) {
               </button>
             )}
             <small className="muted">
-              Put together from your own information, without AI. Read it before you
-              post.
+              {written.is_by_ai
+                ? 'Written by AI from your information. It can make mistakes, so check every fact before you post.'
+                : 'Put together from your own information, without AI. Read it before you post.'}
             </small>
           </div>
         )}

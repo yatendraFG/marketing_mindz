@@ -907,6 +907,7 @@ class DraftInfo(BaseModel):
     hashtags: list[str]
     own_texts: dict[Platform, str]  # shorter ones, where the text does not fit
     notes: list[str]  # what the person should know before posting
+    is_by_ai: bool
     day: date  # the next free one
 
 
@@ -1175,5 +1176,7 @@ class Connections(BaseModel):
     """What is real and what is a mock. Never contains keys or passwords."""
 
     ai_is_mock: bool
+    ai_model: str | None  # who writes, when it is not a mock
+    search_is_connected: bool  # of the internet
     social_is_mock: bool
     search_model: str

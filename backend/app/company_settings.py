@@ -34,6 +34,9 @@ def list_time_zones(account: Member):
 def list_connections(account: Admin):
     return Connections(
         ai_is_mock=settings.ai_mode == "mock",
+        ai_model=settings.gemini_model if settings.ai_mode == "gemini" else None,
+        search_is_connected=settings.ai_mode != "mock"
+        and bool(settings.tavily_api_key.get_secret_value()),
         social_is_mock=settings.social_mode_default == "mock",
         search_model=settings.embedding_model,
     )

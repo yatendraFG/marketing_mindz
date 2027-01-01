@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 import worker
-from app import ai, embeddings, knowledge, research_flow, research_tasks
+from app import ai, embeddings, knowledge, research_flow, research_tasks, web_search
 from app.config import settings
 from app.models import (
     Audience,
@@ -551,3 +551,37 @@ def test_the_backend_and_the_waiting_worker_stay_small():
         text=True,
     )
     assert result.stdout.strip() == "False", result.stderr
+
+
+def test_real_research_with_a_search(waiting, saved, same_program, monkeypatch):
+    """The whole workflow with the real AI, whose answers come from here."""
+    page = {
+        "url": "https://news.example/rye",
+        "title": "Rye",
+        "published_on": "2027-01-12",
+        "text": "Rye is back",
+    }
+    seen = []
+
+    def ask(task, facts):
+        seen.append(facts["web_pages"])
+        one = {"category": "trend", "title": "Rye", "summary": "S", "relevance": "R"}
+        made_up = one | {"title": "No", "source_url": "https://made.up.example"}
+        findings = [one | {"source_url": page["url"]}, made_up]
+        return ai.Result(task.answer(findings=findings), "gemini-test", False)
+
+    monkeypatch.setattr(settings, "ai_mode", "gemini")
+    monkeypatch.setattr(web_search, "find", lambda *args: [page])
+    monkeypatch.setattr(ai, "ask", ask)
+    worker.do_waiting_work()
+    runs, findings = saved()
+    assert all(run.status is ResearchStatus.READY for run in runs)
+    assert not any(run.is_sample for run in runs) and seen[0] == [page]
+    assert {row.title for row in findings} == {"Rye"}
+    assert str(findings[0].published_on) == "2027-01-12"
+
+
+def test_a_search_problem_is_explained(waiting, saved, same_program, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "gemini")
+    worker.do_waiting_work()
+    assert "TAVILY_API_KEY" in saved()[0][0].error

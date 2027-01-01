@@ -26,7 +26,10 @@ class Settings(BaseSettings):
     model_dir: Path = PROJECT_ROOT / "models"
 
     # "mock" is free and gives sample answers. See ai.py.
-    ai_mode: Literal["mock", "anthropic"] = "mock"
+    ai_mode: Literal["mock", "gemini", "anthropic"] = "mock"
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.8-flash"
+    tavily_api_key: SecretStr = SecretStr("")  # internet search: see web_search.py
 
     # "mock" posts nothing anywhere. See social.py.
     social_mode_default: Literal["mock", "real"] = "mock"

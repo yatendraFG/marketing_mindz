@@ -1,4 +1,5 @@
-"""Does one piece of research: collect facts, ask the AI, check the answer, save.
+"""Does one piece of research: collect facts, search the internet (with the real AI),
+ask the AI, check the answer, save.
 
 The steps are a LangGraph workflow. LangGraph and the search model need a lot of
 memory, so the worker runs this file as a separate program for each research:
@@ -13,12 +14,13 @@ import json
 import sys
 from collections.abc import Callable
 from typing import Any, TypedDict
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import ai, embeddings, knowledge
+from app import ai, embeddings, knowledge, planning, web_search
 from app.competitors import MAX_COMPETITORS
 from app.config import settings
 from app.models import (
@@ -165,6 +167,46 @@ def add_suggestions(
             pass  # MySQL decides whether this name is already in the list
 
 
+def with_known_source(
+    findings: list[Finding], facts: dict[str, Any]
+) -> list[Finding]:
+    """Only findings from a page that we really gave to the AI. The day comes from
+    the search, never from the AI.
+    """
+    days = {page["location"]: None for page in facts.get("competitor_pages", [])}
+    days |= {page["url"]: page["published_on"] for page in facts["web_pages"]}
+    pages = {(url or "").rstrip("/"): (url, day) for url, day in days.items()}
+    known = []
+    for finding in findings:
+        address = (finding.source_url or "").rstrip("/")
+        if address and address in pages:
+            url, day = pages[address]
+            values = finding.model_dump() | {
+                "source_url": url,
+                "source_name": finding.source_name or urlsplit(url).hostname,
+                "published_on": day,
+            }
+            known.append(Finding(**values))
+    return known
+
+
+def really_named(
+    found: list[SuggestedCompetitor], facts: dict[str, Any]
+) -> list[SuggestedCompetitor]:
+    """Only companies that a page names, and websites that a page shows."""
+    texts = " ".join(
+        f"{page['url']} {page['title']} {page['text']}" for page in facts["web_pages"]
+    ).casefold()
+    named = []
+    for one in found:
+        if one.name.casefold() in texts:
+            host = urlsplit(one.website or "").hostname or ""
+            is_shown = host and host.removeprefix("www.") in texts
+            website = one.website if is_shown else None
+            named.append(one.model_copy(update={"website": website}))
+    return named
+
+
 def usable(findings: list[Finding], is_sample: bool) -> list[Finding]:
     """Leaves out repeated findings, and real ones that name no source."""
     unique = {}
@@ -210,6 +252,19 @@ def run(engine: Engine, run_id: int, company_id: int) -> None:
                 ).all()
             return {"kind": row.kind, "facts": facts, "gaps": gaps, "tries": 0}
 
+    def look_up(state: State) -> State:
+        if settings.ai_mode != "gemini":  # samples need nothing
+            return {}
+        with open_session() as db:
+            today = planning.company_today(db)
+        pages = web_search.find(state["kind"], state["facts"], today)
+        if not pages and not state["facts"].get("competitor_pages"):
+            raise ResearchFailed(
+                "The internet search found nothing. Describe your industry and"
+                " location in the business profile in other words, and try again."
+            )
+        return {"facts": state["facts"] | {"web_pages": pages}}
+
     def ask(state: State) -> State:
         tries = state["tries"] + 1
         try:
@@ -227,7 +282,10 @@ def run(engine: Engine, run_id: int, company_id: int) -> None:
         }
 
     def check(state: State) -> State:
-        found = state["found"]
+        found, facts = state["found"], state["facts"]
+        if found is not None and "web_pages" in facts:
+            is_suggestion = state["kind"] is ResearchKind.SUGGESTIONS
+            found = (really_named if is_suggestion else with_known_source)(found, facts)
         # No suggestions at all is an answer too, but research must find something.
         if found is not None and state["kind"] is not ResearchKind.SUGGESTIONS:
             found = usable(found, state["is_sample"]) or None
@@ -263,10 +321,11 @@ def run(engine: Engine, run_id: int, company_id: int) -> None:
         return {}
 
     graph = StateGraph(State)
-    for step in (collect, ask, check, save):
+    for step in (collect, look_up, ask, check, save):
         graph.add_node(step.__name__, step)
     graph.add_edge(START, "collect")
-    graph.add_edge("collect", "ask")
+    graph.add_edge("collect", "look_up")
+    graph.add_edge("look_up", "ask")
     graph.add_edge("ask", "check")
     graph.add_conditional_edges(
         "check",
@@ -285,7 +344,7 @@ def explain(work: Callable[[], None]) -> dict[str, str]:
     """Does the work. Problems become {"error": "..."}, in words for the user."""
     try:
         work()
-    except (ResearchFailed, ai.AiUnavailable) as error:
+    except (ResearchFailed, ai.AiUnavailable, web_search.SearchFailed) as error:
         return {"error": str(error)}
     except embeddings.ModelUnavailable:
         return {

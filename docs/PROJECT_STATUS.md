@@ -62,7 +62,9 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 
 | Setting | Now | Meaning |
 |---|---|---|
-| `AI_MODE` | `mock` | Samples, no cost |
+| `AI_MODE` | `mock` | Samples, no cost. `gemini` is the real AI on a free plan: needs the two keys below |
+| `GEMINI_API_KEY` | Empty | Free key from https://aistudio.google.com/apikey. Only for test data: Google may use and read it |
+| `TAVILY_API_KEY` | Empty | Free key from https://app.tavily.com, for internet search in research |
 | `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted |
 | `APP_ENV` | `development` | Anything else needs HTTPS |
 

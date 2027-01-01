@@ -4,6 +4,10 @@ import itertools
 import os
 from pathlib import Path
 
+# Tests never ask a real AI or search, whatever .env says. This comes before app.
+os.environ |= {"AI_MODE": "mock", "GEMINI_API_KEY": "", "TAVILY_API_KEY": ""}
+os.environ["SOCIAL_MODE_DEFAULT"] = "mock"
+
 import pytest
 from alembic import command
 from alembic.config import Config

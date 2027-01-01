@@ -30,8 +30,15 @@ function Connections() {
           <Connection name="AI" isMock={data.ai_is_mock}>
             {data.ai_is_mock
               ? 'Research, strategies, topics and content are samples. Nothing is sent to an AI company.'
-              : 'Your company information is sent to the AI to write for you.'}
+              : `Google Gemini (${data.ai_model}) writes for you. On its free plan, Google may use what it gets, and people may read it. Use it only with test data, never with private information.`}
           </Connection>
+          {!data.ai_is_mock && (
+            <Connection name="Internet search">
+              {data.search_is_connected
+                ? 'Research searches the internet with Tavily. It is told what you do and where, your products and the names of competitors.'
+                : 'Not connected, so research cannot start. Enter TAVILY_API_KEY in .env.'}
+            </Connection>
+          )}
           <Connection name="Social media" isMock={data.social_is_mock}>
             {data.social_is_mock
               ? 'Nothing is posted on a real platform.'

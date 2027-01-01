@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (a topic becomes a ready post)
+Last updated: 2027-01-01 (Gemini and Tavily built, waiting for the user's keys)
 
 ## Product
 
@@ -24,7 +24,8 @@ publish or schedule -> analytics -> dashboard.
 
 `docs/MASTER_PROMPT_V2.md` came from the user on 2027-01-01, word for word; do not edit it. `docs/GAP_REPORT.md` compares it with the project.
 The user wants the flow completed by it, tested with free APIs first and paid ones later. It asks for approval of decisions about
-architecture, security, database structure and scope. The order of the work waits for the user's answer.
+architecture, security, database structure and scope. The user approved on 2027-01-01: keep the project, follow the order in
+`docs/GAP_REPORT.md`, and send research questions and data of test companies to Google Gemini and Tavily (free plans).
 
 ## The user's master plan
 
@@ -66,7 +67,8 @@ Each stage still builds its backend and pages together, instead of the whole bac
 | Backend | FastAPI, SQLAlchemy, Alembic, Python 3.11 |
 | Database | MySQL Server 8.0.46 locally; upgrade to 8.4 LTS before going live |
 | AI | LangChain and LangGraph behind a replaceable provider layer |
-| Models | Mock during development; later `claude-sonnet-5-6` (main) and `claude-haiku-5-5` (simple tasks) |
+| Models | Samples, or Google Gemini `gemini-3.8-flash` on its free plan for tests; later `claude-sonnet-5-6` (main) and `claude-haiku-5-5` (simple tasks) |
+| Internet search | Tavily, 1,000 free searches a month |
 | Knowledge search | Local embeddings (`BAAI/bge-small-en-v1.5`) stored in MySQL, compared in Python |
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
 | Testing | pytest; Playwright for key screens |
@@ -180,6 +182,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   After changing `EMBEDDING_MODEL`, every document must be read again.
 - `backend/app/knowledge.py`: `search()` finds the best sections of one company, with source and score. Results below
   `MIN_SCORE` (0.45, tried out with 20 questions) are left out. The AI stages must get document facts through this function.
+- `backend/app/gemini.py` (through `ai.py` only) and `web_search.py` (through `research_flow.py` only) are plain web calls, without new packages.
+  With `AI_MODE=gemini`, research first searches the internet (5 searches for the market, 3 for a competitor, 2 for suggestions). A finding counts
+  only with the address of a page that we gave to the AI, and its date comes from the search. Suggested competitors must be named on a page.
+  A search never has documents, goals or the company's name. Google may use and read what the free plan gets: test data only.
+  Tests never ask the real services: `conftest.py` forces the mock, and `test_gemini.py` gives the answers itself.
 - `backend/app/ai.py`: the only place that talks to an AI, through `ask(task, facts)`. `AI_MODE=mock` gives samples; `anthropic` is
   refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
 - `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`
@@ -236,7 +243,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `GET /api/ideas/website` (`website_ideas()` in `ideas.py`): every page of the company's own website and the headings on it as topics, with the
   state of the reading. Find topics has the button that asks the worker to read it. `/api/ideas/knowledge` leaves the website out.
 - `backend/app/drafts.py`: `POST /api/quick-posts/draft` makes a ready post (title, text, hashtags, shorter texts where needed, next free day)
-  from a topic, without AI and without saving. Stage 12: the real AI can give the same answer. `version` 1, 2, ... are other versions.
+  from a topic, without saving. The real AI writes it when there is one; otherwise, or when it fails, it is put together without AI.
+  `version` 1, 2, ... are other versions.
 - "My topics" is the table `saved_ideas`, with `/api/ideas/saved` in `ideas.py`. A used one gets its `topic_id` and leaves the list.
   `/api/ideas/knowledge` shows products and parts of documents as ideas, without AI.
 - `frontend/src/pages/CreatePost.jsx` (`/create`, with `?idea=`, `?topic=` and `?day=`). `Day.jsx`: everything of one day, shared by `/calendar`
