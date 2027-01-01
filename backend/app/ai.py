@@ -37,6 +37,7 @@ class Task(NamedTuple, Generic[Answer]):
     instructions: str  # what the real AI is told
     answer: type[Answer]
     sample: Callable[[dict[str, Any]], Answer]  # what the mock answers
+    is_simple: bool = False  # a small, quick model can do it
 
 
 class Result(NamedTuple, Generic[Answer]):
@@ -64,8 +65,10 @@ class GeminiProvider:
         self, task: Task[Answer], facts: dict[str, Any], seconds: float
     ) -> Result[Answer]:
         key, model = settings.gemini_api_key, settings.gemini_model
+        if task.is_simple:
+            model = gemini.QUICK_MODEL
         try:
-            text = gemini.ask(
+            text, model = gemini.ask(
                 key, model, task.instructions, facts, task.answer, seconds
             )
         except gemini.GeminiFailed as error:

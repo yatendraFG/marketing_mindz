@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from app import media, storage
+from app import claims, media, storage
 from app.auth import Account
 from app.contents import choose_media
 from app.models import (
@@ -207,6 +207,16 @@ def test_banned_words_are_a_warning(editor, draft, db, two_companies):
     db.commit()
     saved = change(editor, draft(), caption="Cheap bread").json()
     assert "cheap" in saved["warnings"][0] and saved["problems"] == []
+
+
+def test_an_unconfirmed_statement_is_shown_until_the_text_changes(editor, draft):
+    note = claims.note(["We are certified"])
+    saved = draft(error=note)
+    assert saved["warnings"] == [note] and saved["error"] is None
+    sent = send(editor, saved).json()  # who approves it must see it too
+    assert sent["status"] == "in_review" and sent["warnings"] == [note]
+    changed = change(editor, sent, caption="We bake").json()
+    assert changed["warnings"] == [] and changed["error"] is None
 
 
 @pytest.mark.parametrize("status", [S.WAITING, S.WRITING])

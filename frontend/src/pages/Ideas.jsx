@@ -155,7 +155,8 @@ function SubjectSearch({ planner }) {
       <h2>Research a subject</h2>
       <p className="muted">
         Shows what your own documents and your competitors’ websites say about it.
-        The internet is not searched yet: that needs the real AI.
+        The internet is searched by <Link to="/market">Market research</Link>, when the
+        real AI is connected.
       </p>
       <form className="panel inline" onSubmit={search}>
         <Field

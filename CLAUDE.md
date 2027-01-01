@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (Gemini and Tavily built, waiting for the user's keys)
+Last updated: 2027-01-01 (Gemini and Tavily connected, statements about the company checked)
 
 ## Product
 
@@ -186,7 +186,14 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   With `AI_MODE=gemini`, research first searches the internet (5 searches for the market, 3 for a competitor, 2 for suggestions). A finding counts
   only with the address of a page that we gave to the AI, and its date comes from the search. Suggested competitors must be named on a page.
   A search never has documents, goals or the company's name. Google may use and read what the free plan gets: test data only.
+  When the chosen Gemini model is busy or at its limit (about 5 questions a minute), `OTHER_MODELS` take over. Long list limits make Gemini
+  refuse a schema, so `simple_schema()` tells them in words.
   Tests never ask the real services: `conftest.py` forces the mock, and `test_gemini.py` gives the answers itself.
+- `backend/app/claims.py`: `check()` asks the AI a second question: what do these texts say about the company that its own facts do not say?
+  An instruction alone (`NO_CLAIMS`) was not enough. Topics with such a statement are left out, and the AI is told when it tries again. Content is
+  written once more; what is left is in `contents.error`, starting with `claims.NOTE`, and the API gives it as a warning until a person
+  changes the text. A ready post gets a note. Findings never count as facts about the company; what a person wrote does. Strategies are not checked.
+  Tasks with `is_simple` ask `gemini.QUICK_MODEL` first, which takes 2 to 3 seconds.
 - `backend/app/ai.py`: the only place that talks to an AI, through `ask(task, facts)`. `AI_MODE=mock` gives samples; `anthropic` is
   refused until Stage 12. `research_tasks.py`: the questions, the shape of the answers, and the samples (no numbers, links or names).
 - `backend/app/competitors.py`: `/api/competitors`, at most 10 per company. Tables for research: `competitors`, `research_runs`

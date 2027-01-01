@@ -83,6 +83,16 @@ or "competitor_pages", and the name of that website. Leave out what you cannot s
 with one of these pages, and leave out a category when no page says anything about it.
 Never invent numbers, dates or names."""
 
+# For everything that is written in the name of the company.
+NO_CLAIMS = """ Say about the company only what its own facts say: about, products,
+audiences, documents and brand. Never claim or suggest that it has, did, checked,
+tested, won or guarantees something else, such as certificates, licences, hygiene or
+safety checks, awards, ingredients, health effects, delivery times, new products,
+discounts or taking part in an event. Findings are about the market and about others:
+they can be a reason for a subject, but never a fact about the company. When a subject
+would need such a claim, give useful general information or ask the readers a question
+instead."""
+
 _WHAT: dict[FindingCategory, str] = {
     C.TREND: "a trend in the industry",
     C.DEVELOPMENT: "a change in the market, such as prices, demand or rules",

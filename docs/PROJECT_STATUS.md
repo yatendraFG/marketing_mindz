@@ -5,21 +5,21 @@ Last updated: 2027-01-01. Asked for in Part 11 and section 13 of the master plan
 ## Status of the 16 modules
 
 - **Works**: built and tested with real data.
-- **Works with samples**: the whole workflow is built and tested, but the AI's texts are samples.
+- **Works with the free AI**: tried out with Google Gemini and a made-up company. With `AI_MODE=mock` the texts are samples.
 - **Mock**: the whole workflow is built and tested, but nothing leaves this PC.
 
 | Module | Status | Still to come |
 |---|---|---|
 | 1 Onboarding and business profile | Works | |
 | 2 Knowledge base | Works | XLS and DOC files (decision of the user) |
-| 3 Market intelligence | Works with samples | Real AI and sources; search trends if a source is allowed |
-| 4 Competitor intelligence | Works with samples | Real AI. Competitor websites are really read |
-| 5 AI marketing strategy | Works with samples | Real AI |
-| 6 Topic planner | Works with samples. Topics from your documents, products and competitors' websites, and My topics, are real | Real AI; searching the internet for a subject |
+| 3 Market intelligence | Works with the free AI, for test data, with real links | Search trends if a source is allowed |
+| 4 Competitor intelligence | Built for the free AI. Competitor websites are really read | Trying it out with a real competitor |
+| 5 AI marketing strategy | Works with the free AI, for test data | Paid AI for private data |
+| 6 Topic planner | Works with the free AI, for test data. Topics from your documents, products and competitors' websites, and My topics, are real | Searching the internet for a subject |
 | 7 Topic approval | Works | |
 | 8 Platform selection | Works | |
 | 9 Social account management | Mock | Real sign-in at each platform |
-| 10 AI content studio | Works with samples | Real AI. Pictures and videos are uploaded by people |
+| 10 AI content studio | Works with the free AI, for test data | Pictures and videos are uploaded by people |
 | 11 Content approval | Works | |
 | 12 Social media calendar | Works | |
 | 13 Publishing manager | Mock, with Create post as the short way | Real posting, Facebook and Instagram first |
@@ -62,9 +62,9 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 
 | Setting | Now | Meaning |
 |---|---|---|
-| `AI_MODE` | `mock` | Samples, no cost. `gemini` is the real AI on a free plan: needs the two keys below |
-| `GEMINI_API_KEY` | Empty | Free key from https://aistudio.google.com/apikey. Only for test data: Google may use and read it |
-| `TAVILY_API_KEY` | Empty | Free key from https://app.tavily.com, for internet search in research |
+| `AI_MODE` | `gemini` | The real AI on a free plan, with the two keys below. `mock` gives samples |
+| `GEMINI_API_KEY` | Set | Free key from https://aistudio.google.com/apikey. Only for test data: Google may use and read it |
+| `TAVILY_API_KEY` | Set | Free key from https://app.tavily.com, for internet search in research |
 | `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted |
 | `APP_ENV` | `development` | Anything else needs HTTPS |
 
@@ -102,7 +102,9 @@ errors, and starting again after a crash. The page tests use the real pages in M
 
 ## Known limitations
 
-- Everything that the AI writes is a sample, and all posts are mocks. Samples are not based on the content of your documents.
+- All posts are mocks. The real AI is a free plan for test data: it is sometimes busy, has limits, and can make mistakes, so read everything.
+- A second question to the AI compares topics and posts with your own information. In tests it found the made-up claims, but it can miss one. Strategies are not compared.
+- Research depends on what the search finds. The links are real pages, but a summary can still be wrong: open the link before using a fact.
 - A ready post on Create post is put together from sentences of your own information, without AI. Its text is as good as that information, and in the same language.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
 - Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
@@ -117,7 +119,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 
 | Decision | Why it matters |
 |---|---|
-| API key and budget for the real AI | Stage 12 cannot start without it |
+| Paid AI, such as Claude | Needed before private data of real companies is used |
 | Facebook Page, Instagram professional account and Meta developer account | First real platforms |
 | Hosting for pictures | Instagram only takes them from a public web address |
 | Packages for old XLS and DOC files | They are not installed |

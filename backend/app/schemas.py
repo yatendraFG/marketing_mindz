@@ -989,7 +989,7 @@ class ContentInfo(ContentTexts):
     length: int  # as the platform counts it
     media_ids: list[int]
     problems: list[str]  # why it cannot be posted as it is
-    warnings: list[str]  # banned words of the brand guidelines
+    warnings: list[str]  # banned words, and statements that nobody has confirmed
 
 
 class ContentRewriteInfo(ContentTexts):

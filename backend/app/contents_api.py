@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import Select, select
 
-from app import audit
+from app import audit, claims
 from app.auth import Account, Db
 from app.contents import (
     TEXT_FIELDS,
@@ -119,9 +119,14 @@ def _info(
     problems = []
     if has_text:
         problems = text_problems(platform, content) + media_problems(platform, files)
+    warnings = banned_words_in(platform, content, banned) if has_text else []
+    texts = {name: getattr(content, name) for name in ContentInfo.COLUMNS}
+    if claims.is_note(content.error):  # not a failure, but something to check
+        warnings.append(content.error)
+        texts["error"] = None
     asked = content.status is ContentStatus.REVISION_REQUESTED and decision
     return ContentInfo(
-        **{name: getattr(content, name) for name in ContentInfo.COLUMNS},
+        **texts,
         topic_title=topic.title,
         planned_on=topic.planned_on,
         topic_version=topic.version,
@@ -132,7 +137,7 @@ def _info(
         length=RULES[platform].count(posted_text(platform, content)),
         media_ids=[media.id for media in files],
         problems=problems,
-        warnings=banned_words_in(platform, content, banned) if has_text else [],
+        warnings=warnings,
     )
 
 
@@ -274,6 +279,7 @@ def edit_content(
     ):
         return _details(db, content_id)  # nothing changed
     content = open_for_editing(db, content_id, data.version)
+    content.error = None  # a person has read the text and changed it
     for name, value in values.items():
         setattr(content, name, value)
     _record_edit(db, request, account, content)

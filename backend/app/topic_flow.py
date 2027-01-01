@@ -16,7 +16,7 @@ from typing import Any, NamedTuple, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, select
 
-from app import ai, planning, research_flow
+from app import ai, claims, planning, research_flow
 from app.config import settings
 from app.models import (
     ResearchStatus,
@@ -52,6 +52,7 @@ class State(TypedDict, total=False):
     tries: int
     result: ai.Result | None  # empty when the answer has the wrong shape
     topics: list[TopicText]
+    problems: list[str]  # what the last answer said without a fact for it
     note: str | None  # what the user should know about the answer
 
 
@@ -149,7 +150,10 @@ def _run(
 
     def ask_step(state: State) -> State:
         try:
-            result = ai.ask(task, state["known"].facts)
+            facts = state["known"].facts
+            if state.get("problems"):
+                facts = facts | {"problems": state["problems"]}
+            result = ai.ask(task, facts)
         except ValidationError:  # an answer in the wrong shape
             result = None
         return {"tries": state["tries"] + 1, "result": result}
@@ -157,14 +161,34 @@ def _run(
     def check_step(state: State) -> State:
         result = state["result"]
         topics, wanted = check(result.answer, state["known"]) if result else ([], 1)
+        # A topic that claims something untrue would end up in every post about it.
+        checked = claims.check(
+            state["known"].facts,
+            {str(key): f"{one.title}\n{one.text}" for key, one in enumerate(topics)},
+        )
+        topics = [one for key, one in enumerate(topics) if str(key) not in checked.found]
+        unchecked = None if checked.is_done else claims.NOT_CHECKED
         if len(topics) >= wanted:
-            return {"topics": topics, "note": None}
+            return {"topics": topics, "note": unchecked}
         if state["tries"] < MAX_TRIES:
-            return {"topics": []}
+            problems = [
+                f"The facts about the company do not say: {statement}"
+                for statements in checked.found.values()
+                for statement in statements
+            ]
+            return {"topics": [], "problems": problems}
+        if not topics and checked.found:
+            raise ResearchFailed(
+                "The AI wrote things about your company that your information does not"
+                " say. Add them to the business profile or a document when they are"
+                " true, or try again."
+            )
         if not topics:
             raise ResearchFailed("The AI gave no usable answer. Please try again.")
         note = f"Only {len(topics)} of {wanted} topics from the AI could be used."
-        return {"topics": topics, "note": note}
+        if checked.found:
+            note += " Others said things that your information does not say."
+        return {"topics": topics, "note": " ".join(filter(None, (note, unchecked)))}
 
     def save_step(state: State) -> State:
         with open_session() as db:
@@ -276,6 +300,9 @@ def write_again(engine: Engine, topic_id: int, company_id: int) -> None:
             .order_by(TopicReview.id.desc())
             .limit(1)
         )
+        known.facts["said_by_a_person"] = [known.facts["requested_changes"]]
+        if topic.added_by_id is not None:
+            known.facts["said_by_a_person"] += [topic.title, topic.text]
         return known
 
     def check(answer: TopicText, known: Facts):

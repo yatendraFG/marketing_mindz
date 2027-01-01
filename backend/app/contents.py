@@ -22,7 +22,7 @@
 from fastapi import HTTPException, Request, status
 from sqlalchemy import delete, select
 
-from app import audit
+from app import audit, claims
 from app.models import (
     Content,
     ContentMedia,
@@ -191,6 +191,12 @@ def choose_platforms(
     return new
 
 
+def _forget_error(content: Content) -> None:
+    """What to check in the text still counts until the text itself is changed."""
+    if not claims.is_note(content.error):
+        content.error = None
+
+
 def open_for_editing(db: CompanySession, content_id: int, version: int) -> Content:
     """The content as a draft. The caller changes and commits it.
 
@@ -201,7 +207,7 @@ def open_for_editing(db: CompanySession, content_id: int, version: int) -> Conte
     if content.status is S.FAILED:
         content.is_sample = False
     content.status = S.DRAFT  # an approval was for the old text
-    content.error = None
+    _forget_error(content)
     content.changed_at = utc_now()
     return content
 
@@ -346,7 +352,7 @@ def submit(
     _require_no_problems(db, content)
     _review(db, content, topic, ReviewAction.SUBMITTED, user_id)
     content.status = S.IN_REVIEW
-    content.error = None
+    _forget_error(content)
     _record(db, request, "content_submitted", user_id, topic, [content.platform])
     db.commit()
     return content

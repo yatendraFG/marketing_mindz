@@ -13,7 +13,7 @@ from typing import Any, TypedDict
 from pydantic import ValidationError
 from sqlalchemy import Engine, select
 
-from app import ai, research_flow
+from app import ai, claims, research_flow
 from app.config import settings
 from app.content_tasks import TASKS
 from app.models import (
@@ -25,7 +25,7 @@ from app.models import (
     TopicStatus,
     utc_now,
 )
-from app.platforms import RULES, banned_words_in, text_problems
+from app.platforms import RULES, banned_words_in, posted_text, text_problems
 from app.research_flow import MAX_TRIES, ResearchFailed
 from app.tenancy import CompanySession
 from app.topic_flow import collect_strategy
@@ -39,6 +39,7 @@ class State(TypedDict, total=False):
     tries: int
     result: ai.Result | None  # the last answer that can be used
     problems: list[str]  # what is wrong with it
+    note: str | None  # what a person should check
 
 
 def _collect(db: CompanySession, content: Content) -> State:
@@ -59,7 +60,9 @@ def _collect(db: CompanySession, content: Content) -> State:
         "text": topic.text,
         "reasoning": topic.reasoning,
         "evidence": topic.evidence,
+        "written_by_a_person": topic.added_by_id is not None,
     }
+    said = [topic.title, topic.text] if topic.added_by_id is not None else []
     facts["platform"] = content.platform.value
     comment = db.scalar(
         select(ContentRewrite.comment)
@@ -72,6 +75,8 @@ def _collect(db: CompanySession, content: Content) -> State:
         facts["previous_content"] = {
             name: getattr(content, name) for name in RULES[content.platform].fields
         }
+        said.append(comment)
+    facts["said_by_a_person"] = said
     return {"facts": facts, "topic_version": topic.version, "tries": 0}
 
 
@@ -117,10 +122,17 @@ def write(engine: Engine, content_id: int, company_id: int) -> None:
             return {"problems": []}
         text = Content(**result.answer.model_dump())
         banned = (state["facts"].get("brand") or {}).get("banned_words") or []
-        return {
-            "problems": text_problems(platform, text)
-            + banned_words_in(platform, text, banned)
-        }
+        problems = text_problems(platform, text)
+        problems += banned_words_in(platform, text, banned)
+        # The prompts are not published.
+        words = (text.title, posted_text(platform, text))
+        checked = claims.check(
+            state["facts"], {"post": "\n\n".join(filter(None, words))}
+        )
+        found = checked.found.get("post", [])
+        problems += [f"The facts about the company do not say: {one}" for one in found]
+        note = None if checked.is_done else claims.NOT_CHECKED
+        return {"problems": problems, "note": claims.note(found) if found else note}
 
     def what_next(state: State) -> str:
         # A draft with problems is still useful: the page shows what is wrong.
@@ -143,7 +155,7 @@ def write(engine: Engine, content_id: int, company_id: int) -> None:
             content.model = result.model
             content.is_sample = result.is_sample
             content.status = ContentStatus.DRAFT
-            content.error = None
+            content.error = state.get("note")
             content.changed_at = utc_now()
             db.commit()
         return {}

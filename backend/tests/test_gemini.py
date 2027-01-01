@@ -8,12 +8,13 @@ import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app import ai, gemini, research_flow, web_search
+from app import ai, claims, gemini, research_flow, web_search
 from app.config import settings
 from app.content_tasks import TASKS as CONTENT_TASKS
 from app.drafts import quick_post
 from app.models import ResearchKind
 from app.research_tasks import (
+    NO_CLAIMS,
     Finding,
     SuggestedCompetitor,
     competitor_research,
@@ -40,6 +41,8 @@ def web(monkeypatch):
         def post(self, url, json, headers, timeout):
             self.sent.append((url, json, headers))
             status, body = self.answers.pop(0)
+            if status == "slow":
+                raise httpx.ReadTimeout("the-secret")
             if status is None:
                 raise httpx.ConnectError("offline: the-secret")
             return httpx.Response(status, json=body)
@@ -100,12 +103,37 @@ def test_problems_that_do_not_go_away(web, status, code, words):
 
 def test_temporary_problems_are_tried_again(web):
     web.answers = [(429, {}), (None, None), says(POST)]
-    assert ai.ask(quick_post, {}).answer.title == "Fresh rye"
-    assert len(web.pauses) == 2
+    result = ai.ask(quick_post, {})
+    assert result.answer.title == "Fresh rye"
+    asked = [sent["model"] for _, sent, _ in web.sent]
+    assert asked == [settings.gemini_model, *gemini.OTHER_MODELS[:2]]
+    assert result.model == asked[-1]  # who really wrote it
+    assert web.pauses == []
+    # Only when all of them are busy, it waits.
+    web.answers = [(503, {})] * 4 + [says(POST)]
+    assert ai.ask(quick_post, {}).model == settings.gemini_model
+    assert len(web.pauses) == 1
+
+
+def test_a_model_that_hangs(web):
+    web.answers = [("slow", None), says(POST)]
+    assert ai.ask(quick_post, {}).model == gemini.OTHER_MODELS[0]
+    web.answers = [("slow", None)] * 40
+    with pytest.raises(ai.AiUnavailable, match="has a problem"):
+        ai.ask(quick_post, {}, 20)
+
+
+@pytest.mark.parametrize(
+    "task",
+    [marketing_strategy, monthly_topics, topic_again, quick_post, *CONTENT_TASKS.values()],
+    ids=lambda task: task.name,
+)
+def test_what_is_written_for_the_company_claims_nothing(task):
+    assert NO_CLAIMS in task.instructions
 
 
 def test_the_free_limit(web):
-    web.answers = [(429, {"error": {"code": "quota_exceeded"}})] * 9
+    web.answers = [(429, {"error": {"code": "quota_exceeded"}})] * 40
     with pytest.raises(ai.AiUnavailable, match="free limit"):
         ai.ask(quick_post, {}, 20)
 
@@ -253,7 +281,7 @@ def test_only_competitors_that_were_found_count():
 
 
 def test_the_ai_writes_a_ready_post(web, social, bakery):  # noqa: F811
-    web.answers = [says(POST)]
+    web.answers = [says(POST), says({"unsupported": []})]
     draft = write(social, title="Rye").json()
     assert draft["is_by_ai"] and draft["text"] == POST["text"]
     assert (draft["title"], draft["hashtags"]) == ("Fresh rye", ["Rye"])
@@ -267,6 +295,24 @@ def test_a_post_without_the_ai_when_it_fails(web, social, bakery, answer):  # no
     draft = write(social, title="Rye").json()
     assert not draft["is_by_ai"] and "We bake every morning" in draft["text"]
     assert "Written without AI" in draft["notes"][-1]
+
+
+@pytest.mark.parametrize(
+    "answer, words",
+    [
+        (says({"unsupported": [{"text_id": "post", "statement": "We bake it"}]}), "“We bake it”"),
+        ((401, {}), claims.NOT_CHECKED),
+    ],
+)
+def test_a_ready_post_is_compared_with_the_facts(  # noqa: F811
+    web, social, bakery, answer, words
+):
+    web.answers = [says(POST), answer]
+    draft = write(social, title="Rye").json()
+    assert draft["is_by_ai"] and words in draft["notes"][-1]
+    asked = json.loads(web.sent[1][1]["input"])
+    assert asked["texts"][0]["text"].startswith("Fresh rye")
+    assert asked["facts"]["said_by_a_person"][0] == "Rye"
 
 
 def test_connections_say_who_gets_the_data(web, sign_in, two_companies):
