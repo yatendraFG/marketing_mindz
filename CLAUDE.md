@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (a free demo for Render is prepared and tried with the real TiDB Cloud, but not online yet: `docs/RENDER_DEMO.md`)
+Last updated: 2027-01-02 (the free demo is online at https://marketmind-demo-mz8t.onrender.com: `docs/RENDER_DEMO.md`)
 
 ## Product
 
@@ -618,13 +618,14 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - I8: a real account can take the place of a mock with one button. Posts that were planned for the mock are then refused, never sent.
 - I7: no browser automation and no stored logins of Facebook or Instagram, also not through an MCP server.
 
-## Demo rules (prepared, not online yet)
+## Demo rules (online since 2027-01-02)
 
 - J1: the demo on Render is free, public and only mock. `DEMO=true` ignores every key, also by mistake (`config.py`).
 - J2: `backend/server.py` runs the backend and the worker in one program, only there: 512 MB of memory. On the PC they stay separate.
 - J3: its database is TiDB Cloud, because there is no lasting free MySQL. `DB_KIND=tidb` turns on TLS and `backend/app/tidb.py`, which changes
   three things in our SQL. New SQL must not need `SKIP LOCKED`, CHECK rules or other things that TiDB lacks. The PC stays on MySQL.
 - J4: `SERVE_PAGES=true` lets `backend/app/pages.py` send the built pages from the address of the API, with a `Content-Security-Policy`.
+- J6: new code reaches the demo only after a push and "Deploy latest commit" on Render. The values of its database are in `.env.demo` (ignored by Git).
 - J5: `VITE_DEMO=true` at the build shows `DemoNotice` on every page.
 
 ## Before going live

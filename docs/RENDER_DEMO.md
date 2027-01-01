@@ -1,5 +1,7 @@
 # Free demo on Render
 
+Address: https://marketmind-demo-mz8t.onrender.com
+
 A public demo for showing the app. Everything is mock: the AI gives samples, and nothing is posted.
 The facts about the two services were read on their own pages on 2027-01-01.
 
@@ -54,4 +56,5 @@ To end the demo, delete the service on Render and the instance on TiDB Cloud.
 On 2027-01-01 from the Windows PC with the real TiDB Cloud (Starter, Singapore): all database changes, the built pages,
 registration, research, strategy, topics, approval, content, upload, search, a mock post, a planned post, the same post sent
 twice at once, and that one company cannot see another one. The test data was removed afterwards.
-Not tested yet: Render itself. CHECK rules of the database are off on TiDB; the backend checks the same things.
+On 2027-01-02 the same was tried on Render, at https://marketmind-demo-mz8t.onrender.com, without a crash. The first search took 9 seconds.
+The free plan does not show how much memory is used, and many people at once were not tried. CHECK rules of the database are off on TiDB; the backend checks the same things.

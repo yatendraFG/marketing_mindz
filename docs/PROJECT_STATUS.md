@@ -138,7 +138,7 @@ Tried with a real Facebook Page (text only). Instagram and pictures are not trie
 
 ## Show a demo on the internet
 
-`docs/RENDER_DEMO.md` has the steps for a free demo with samples only. It is prepared, and not online yet.
+The free demo, with samples only: https://marketmind-demo-mz8t.onrender.com. `docs/RENDER_DEMO.md` explains it.
 
 ## Tests
 

@@ -3,6 +3,7 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects import mysql
 from sqlalchemy.schema import CreateTable
@@ -92,3 +93,11 @@ def test_files_of_the_pages(site):
 @pytest.mark.parametrize("path", ["/api/unknown", "/api", "/assets/old.js"])
 def test_unknown_addresses_are_not_a_page(site, path):
     assert site.get(path).status_code == 404
+
+
+def test_a_missing_setting_does_not_show_the_others(monkeypatch):
+    monkeypatch.delenv("DB_NAME", raising=False)
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, db_user="x", db_password="very-secret")
+    assert "db_name" in str(error.value)
+    assert "secret" not in str(error.value)
