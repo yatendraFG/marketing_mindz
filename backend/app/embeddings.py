@@ -15,6 +15,8 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from threading import Lock
@@ -61,6 +63,8 @@ def _embed(texts: list[str]) -> list[bytes]:
 
 
 def embed_question(question: str) -> bytes:
+    if settings.demo:  # slower, but the small server cannot keep the model loaded
+        return embed_in_separate_program([QUESTION + question])[0]
     return _embed([QUESTION + question])[0]
 
 
@@ -80,8 +84,22 @@ def embed_in_separate_program(texts: list[str]) -> list[bytes]:
     return [base64.b64decode(vector) for vector in vectors]
 
 
+@contextmanager
+def _one_at_a_time():
+    """The small server of the demo has no memory for two models at once."""
+    if not settings.demo or sys.platform == "win32":
+        yield
+        return
+    import fcntl
+
+    with open(Path(tempfile.gettempdir()) / "marketmind-model.lock", "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)  # freed when this program ends
+        yield
+
+
 def main() -> None:
-    vectors = _embed(json.load(sys.stdin.buffer))
+    with _one_at_a_time():
+        vectors = _embed(json.load(sys.stdin.buffer))
     print(json.dumps([base64.b64encode(vector).decode() for vector in vectors]))
 
 

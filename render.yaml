@@ -1,0 +1,41 @@
+# The free demo on Render. How to use it: docs/RENDER_DEMO.md
+# No keys belong here: this file is public. Render asks for the values with "sync: false".
+services:
+  - type: web
+    name: marketmind-demo
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      npm --prefix frontend ci --include=dev &&
+      npm --prefix frontend run build &&
+      echo '["ready"]' | (cd backend && python -m app.embeddings > /dev/null)
+    startCommand: python backend/server.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: APP_ENV
+        value: demo
+      - key: DEMO
+        value: "true"
+      - key: VITE_DEMO
+        value: "true"
+      - key: SERVE_PAGES
+        value: "true"
+      - key: DB_KIND
+        value: tidb
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: marketmind
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false

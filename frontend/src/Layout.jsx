@@ -30,7 +30,7 @@ import {
 import { NavLink, Outlet, useBlocker, useLocation } from 'react-router'
 import { api } from './api.js'
 import { canPublish, hasUnsavedChanges, useAccount, useAction } from './hooks.js'
-import { Brand, ErrorMessage } from './ui.jsx'
+import { Brand, DemoNotice, ErrorMessage } from './ui.jsx'
 
 // The pages for every day. Add new pages to one of these two lists.
 const mainPages = (account) =>
@@ -239,6 +239,7 @@ export default function Layout() {
           </div>
         </header>
         <main className="page">
+          <DemoNotice />
           <ErrorMessage>{error}</ErrorMessage>
           <Outlet />
         </main>

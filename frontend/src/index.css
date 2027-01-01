@@ -502,6 +502,11 @@ textarea {
   color: var(--good);
 }
 
+.demo {
+  background: var(--busy-bg);
+  color: var(--busy);
+}
+
 .saved {
   color: var(--good);
   font-weight: 600;

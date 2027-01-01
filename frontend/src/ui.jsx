@@ -140,12 +140,25 @@ export function Card({ title, children }) {
     <main className="welcome">
       <title>{`${title} · MarketMind`}</title>
       <Brand />
+      <DemoNotice />
       <div className="card">
         <h1>{title}</h1>
         {children}
       </div>
     </main>
   )
+}
+
+// Only on the public demo. The value is fixed when the pages are built.
+export function DemoNotice() {
+  return import.meta.env.VITE_DEMO === 'true' ? (
+    <p className="message demo" role="note">
+      <strong>This is a demo.</strong> The AI gives samples, and nothing is posted
+      on social media. Please do not enter real or private information. The demo
+      sleeps when nobody uses it: then uploaded files are lost, and planned posts
+      can miss their time.
+    </p>
+  ) : null
 }
 
 export function Brand() {

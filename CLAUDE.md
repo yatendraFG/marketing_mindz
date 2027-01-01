@@ -3,7 +3,7 @@
 Keep this file up to date: revise it at the end of every stage and whenever a decision changes.
 Never put passwords, API keys or other secrets in it.
 
-Last updated: 2027-01-01 (step 4 of `docs/GAP_REPORT.md`: Facebook and Instagram through Buffer, with a first real post on a Facebook Page; Instagram is not tried yet)
+Last updated: 2027-01-01 (a free demo for Render is prepared, but not online yet: `docs/RENDER_DEMO.md`)
 
 ## Product
 
@@ -54,7 +54,7 @@ Each stage still builds its backend and pages together, instead of the whole bac
   something, pushing to GitHub, or using real accounts and keys.
 - Do not add, remove or skip features without approval. Ask when a requirement is unclear.
 - Do not delete existing files or folders without approval, and do not overwrite existing configuration.
-- Local Windows PC only: no cloud deployment and no paid services without approval.
+- Local Windows PC only: no cloud deployment and no paid services without approval. On 2027-01-01 the user approved one exception: a free demo on Render, only with mocks.
 - Always show clearly what is mock and what is real. Never invent analytics.
 - Secrets live only in `.env` (ignored by Git).
 - The user writes in Hinglish; replies in Hinglish are fine. The pages are in English only. Posts are in the language of the business profile.
@@ -613,10 +613,23 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.
 - I5: ask the user before the first real post.
 - I6: "Post on Facebook myself" (also Instagram; approved by the user on 2027-01-01) is for people without a connected account. It copies the
+  text and opens the website; the person posts there and presses "I posted it". We believe them: `is_by_hand` on a post, which then counts as
+  real, without numbers. It is not offered while a real post still goes out by itself, and never for samples. `ByHand.jsx`, `by_hand()` in `publishing.py`.
+- I7: no browser automation and no stored logins of Facebook or Instagram, also not through an MCP server.
+- I6: "Post on Facebook myself" (also Instagram; approved by the user on 2027-01-01) is for people without a connected account. It copies the
   text and opens the website; the person posts there and says that the post is there, which can be taken back. We believe them: `is_by_hand` on a post, which then counts as
   real, without numbers. It is not offered while a real post still goes out by itself, and never for samples. `ByHand.jsx`, `by_hand()` in `publishing.py`.
 - I8: a real account can take the place of a mock with one button. Posts that were planned for the mock are then refused, never sent.
 - I7: no browser automation and no stored logins of Facebook or Instagram, also not through an MCP server.
+
+## Demo rules (prepared, not online yet)
+
+- J1: the demo on Render is free, public and only mock. `DEMO=true` ignores every key, also by mistake (`config.py`).
+- J2: `backend/server.py` runs the backend and the worker in one program, only there: 512 MB of memory. On the PC they stay separate.
+- J3: its database is TiDB Cloud, because there is no lasting free MySQL. `DB_KIND=tidb` turns on TLS and `backend/app/tidb.py`, which changes
+  three things in our SQL. New SQL must not need `SKIP LOCKED`, CHECK rules or other things that TiDB lacks. The PC stays on MySQL.
+- J4: `SERVE_PAGES=true` lets `backend/app/pages.py` send the built pages from the address of the API, with a `Content-Security-Policy`.
+- J5: `VITE_DEMO=true` at the build shows `DemoNotice` on every page.
 
 ## Before going live
 

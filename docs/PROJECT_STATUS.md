@@ -94,6 +94,11 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 Works without a real connected account. Schedule a post, and press "Post on Facebook myself" beside it on Create post, Calendar or Publishing.
 The text is copied and Facebook opens in your browser. Paste it, post it, come back, and press "I have posted it on Facebook".
 
+## Post on Facebook or Instagram yourself
+
+Works without a real connected account. Schedule a post, and press "Post on Facebook myself" beside it on Create post, Calendar or Publishing.
+The text is copied and Facebook opens in your browser. Paste it, post it, come back, and press "I posted it".
+
 ## Try a whole week at once
 
 1. Connect an account under Accounts, and have some products, documents or your website, so that there are topics.
@@ -135,6 +140,10 @@ Tried with a real Facebook Page (text only). Instagram and pictures are not trie
 3. Set `SOCIAL_MODE_DEFAULT=buffer` in `.env`, and start the backend and the worker again.
 4. Open Accounts, disconnect the mock account, and press Connect. The page tells the number for `BUFFER_COMPANY_ID`. Enter it, and start both again.
 5. Choose the Page or account. From now on, posts on it are public.
+
+## Show a demo on the internet
+
+`docs/RENDER_DEMO.md` has the steps for a free demo with samples only. It is prepared, and not online yet.
 
 ## Tests
 

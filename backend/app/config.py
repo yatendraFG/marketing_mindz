@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -16,7 +16,16 @@ class Settings(BaseSettings):
     )
 
     app_env: str = "development"
-    frontend_url: str = "http://localhost:5173"
+    # Render says itself under which address the app can be reached.
+    frontend_url: str = Field(
+        "http://localhost:5173",
+        validation_alias=AliasChoices("frontend_url", "render_external_url"),
+    )
+    serve_pages: bool = False  # see pages.py
+
+    # A public demo where anyone can register: never with a real AI or real accounts,
+    # and with little memory. See docs/RENDER_DEMO.md.
+    demo: bool = False
 
     # Uploaded documents. Private, and never saved in Git.
     storage_dir: Path = PROJECT_ROOT / "storage"
@@ -37,6 +46,7 @@ class Settings(BaseSettings):
     # The one company that may use the Buffer account of this key: see buffer.py.
     buffer_company_id: int | None = None
 
+    db_kind: Literal["mysql", "tidb"] = "mysql"  # see tidb.py
     db_host: str = "localhost"
     db_port: int = 3306
     db_name: str
@@ -47,6 +57,14 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _demo_is_never_real(self) -> "Settings":
+        if self.demo:
+            self.ai_mode = self.social_mode_default = "mock"
+            self.gemini_api_key = self.tavily_api_key = SecretStr("")
+            self.buffer_api_key, self.buffer_company_id = SecretStr(""), None
+        return self
 
 
 settings = Settings()

@@ -22,6 +22,7 @@ from app import (
     invitations,
     knowledge,
     media,
+    pages,
     passwords,
     posts_api,
     profile,
@@ -49,6 +50,8 @@ async def add_safe_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in SAFE_HEADERS.items():
         response.headers.setdefault(name, value)
+    if settings.demo:
+        response.headers["X-Robots-Tag"] = "noindex"  # not for search engines
     return response
 
 
@@ -118,3 +121,7 @@ def health(response: Response) -> dict[str, str]:
         "backend": "connected",
         "database": "connected" if connected else "unavailable",
     }
+
+
+if settings.serve_pages:  # last, because it answers every other address
+    app.include_router(pages.router)
