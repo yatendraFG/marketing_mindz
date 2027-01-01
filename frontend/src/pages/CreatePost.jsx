@@ -1,6 +1,5 @@
 // One page to write a post and to post or schedule it.
 import { useEffect, useEffectEvent, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { addDays, formatDate, formatLocalTime, isDay } from '../dates.js'
@@ -20,7 +19,8 @@ import {
   Page,
   SuccessMessage,
 } from '../ui.jsx'
-import Upload from '../Upload.jsx'
+import { Files, Media } from '../PostFiles.jsx'
+import { useCheck, withoutSign, withSign } from '../postDraft.js'
 
 const IDEAS_SHOWN = 62 // days, as many as the calendar gives at once
 
@@ -111,56 +111,6 @@ const fromSaved = (idea) => ({
   draft: { saved_idea_id: idea.id },
 })
 
-function Files({ files, onChange }) {
-  const { busy, error, run } = useAction()
-  const remove = (id) =>
-    run(async () => {
-      await api.delete(`/media/${id}`)
-      onChange((others) => others.filter((file) => file.id !== id))
-    })
-  return (
-    <>
-      <Upload
-        title="Add a picture or video"
-        hint="JPG or PNG up to 10 MB, MP4 up to 100 MB. Instagram needs JPG or MP4."
-        limits={{ jpg: 10, jpeg: 10, png: 10, mp4: 100 }}
-        path="/media"
-        onUploaded={(file) => onChange((others) => [...others, file])}
-      />
-      <ErrorMessage>{error}</ErrorMessage>
-      <ul className="media">
-        {files.map((file) => (
-          <li key={file.id}>
-            <Media file={file} />
-            <div className="bar">
-              <span className="grow">{file.name}</span>
-              <button
-                type="button"
-                className="icon"
-                aria-label={`Remove ${file.name}`}
-                title={`Remove ${file.name}`}
-                disabled={busy}
-                onClick={() => remove(file.id)}
-              >
-                <Trash2 />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </>
-  )
-}
-
-function Media({ file: { id, kind } }) {
-  const address = `/api/media/${id}/file`
-  return kind === 'mp4' ? (
-    <video controls preload="metadata" src={address} />
-  ) : (
-    <img src={address} alt="" />
-  )
-}
-
 // How it will look on one platform, and another text only for this one.
 function Preview({ found, account, files, ownText, text, onOwnText }) {
   const name = PLATFORMS[found.platform]
@@ -214,34 +164,6 @@ function Preview({ found, account, files, ownText, text, onOwnText }) {
       )}
     </li>
   )
-}
-
-// Asks the backend, shortly after the last change, how the post looks.
-function useCheck(draft) {
-  const [state, setState] = useState({ key: null, found: [], error: null })
-  const key =
-    draft.text.trim() && draft.platforms.length > 0 ? JSON.stringify(draft) : null
-  useEffect(() => {
-    if (!key) return
-    let current = true
-    const timer = setTimeout(async () => {
-      try {
-        const found = await api.post('/quick-posts/check', JSON.parse(key))
-        if (current) setState({ key, found, error: null })
-      } catch (error) {
-        if (current) setState({ key, found: [], error: error.message })
-      }
-    }, 400)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [key])
-  return {
-    found: key ? state.found : [],
-    error: key && state.key === key ? state.error : null,
-    isCurrent: key !== null && state.key === key,
-  }
 }
 
 function Result({ posts, wasNow, onAgain }) {
@@ -300,9 +222,6 @@ function useDraft(wanted, onWritten) {
   }, [wanted])
   return { isWriting: wanted !== state.wanted, error: state.error }
 }
-
-const withSign = (names) => names.map((name) => `#${name}`).join(' ')
-const withoutSign = (text) => text.split(/[\s,#]+/).filter(Boolean)
 
 function Editor({ accounts, rules, today, day, startIdea, onDone }) {
   const { account } = useAccount()

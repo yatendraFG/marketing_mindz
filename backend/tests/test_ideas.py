@@ -1,10 +1,12 @@
 """Ideas for topics: pages of competitors, and searching for a subject."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import delete, select, update
 
 import worker
-from app import embeddings, planning
+from app import drafts, embeddings, planning
 from app.models import (
     Audience,
     Competitor,
@@ -344,3 +346,58 @@ def test_my_topics_of_another_company(social, sign_in, two_companies):
     viewer = sign_in(Role.VIEWER, two_companies[0])
     assert saved(viewer) == [idea]
     assert save(viewer).status_code == 403
+
+
+def week(client, count=5):
+    return client.get("/api/ideas/week", params={"count": count})
+
+
+def test_topics_and_days_for_a_week(social, db, two_companies):
+    company = two_companies[0]
+    db.add(Product(company_id=company.id, kind="product", name="Rye", description="Dark"))
+    db.commit()
+    add_website(db, company, {"/news/flour": f"Our flour\n{PAGE}"})
+    first = save(social, "Collected first").json()
+    second = save(social, "Collected second").json()
+    answer = week(social).json()
+    titles = [topic["title"] for topic in answer["topics"]]
+    # What people collected, and then the website and the products in turn.
+    assert titles[:4] == [
+        "Collected first",
+        "Collected second",
+        "Our flour",
+        "Meet our product: Rye",
+    ]
+    assert [t["saved_idea_id"] for t in answer["topics"][:3]] == [
+        first["id"],
+        second["id"],
+        None,
+    ]
+    assert len(set(titles)) == len(titles)
+    # A saved one is not suggested twice, and nothing was saved by looking.
+    save(social, "Our flour")
+    again = [topic["title"] for topic in week(social).json()["topics"]]
+    assert again.count("Our flour") == 1
+    assert len(saved(social)) == 3
+
+
+@pytest.mark.parametrize(
+    ("count", "after"), [(3, [1, 3, 5]), (5, [1, 2, 3, 5, 6]), (7, [1, 2, 3, 4, 5, 6, 7])]
+)
+def test_the_days_are_spread_over_the_week(social, count, after):
+    days = [item["day"] for item in week(social, count).json()["days"]]
+    assert days == [(TODAY + timedelta(days=n)).isoformat() for n in after]
+
+
+def test_days_with_a_post_are_left_out(social, monkeypatch):
+    days = [TODAY + timedelta(days=number) for number in (2, 6, 9, 10)]
+    monkeypatch.setattr(drafts, "_free_days", lambda db: days)
+    found = [item["day"] for item in week(social, 3).json()["days"]]
+    assert found == [day.isoformat() for day in days[:3]]
+
+
+def test_who_sees_the_week(social, sign_in, two_companies):
+    save(social, "Only ours")
+    assert week(social, 4).status_code == 422
+    other = sign_in(Role.COMPANY_ADMIN, two_companies[1])
+    assert week(other).json()["topics"] == []

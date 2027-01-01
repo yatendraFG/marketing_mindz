@@ -224,9 +224,14 @@ function Hero({ account }) {
           <dd>{user.is_super_admin ? 'Super Admin' : ROLES[role]}</dd>
         </dl>
         {company && canPublish(account) && (
-          <Link className="button" to="/create">
-            Create post
-          </Link>
+          <div className="row">
+            <Link className="button" to="/week">
+              Plan my week
+            </Link>
+            <Link className="button" to="/create">
+              Create post
+            </Link>
+          </div>
         )}
       </div>
     </section>

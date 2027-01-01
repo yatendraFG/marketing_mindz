@@ -555,12 +555,13 @@ def test_stage_1_from_start_to_end(new_page, run_command):
         people[role] = new_page()
         invite(alpha, people[role], f"{role}@alpha.example", role)
         expect(people[role].locator("dd").filter(has_text=label)).to_be_visible()
-        pages = ["Home", "Find topics", "Create post", "Calendar", "Analytics"]
+        pages = ["Home", "Find topics", "Create post", "My week", "Calendar", "Analytics"]
         pages += ["Accounts", "Business profile", "Brand guidelines", "Documents"]
         pages += ["Search", "Business reports", "Market research", "Competitors", "Strategy"]
         pages += ["Monthly plan", "Content", "Publishing"]
         if role == "viewer":
             pages.remove("Create post")
+            pages.remove("My week")
         if role == "company_admin":
             pages += ["Team", "Audit log", "Company settings"]
         assert menu(people[role]) == pages
@@ -3830,6 +3831,81 @@ def test_the_whole_workflow(new_page, test_engine, start_worker, tmp_path):
     expect(admin.get_by_text("There are no performance numbers yet")).to_be_visible()
 
 
+def test_a_whole_week_at_once(new_page, test_engine, site_storage, monkeypatch):
+    monkeypatch.setattr(settings, "storage_dir", site_storage)
+    admin = new_page()
+    register(admin, "Week Bakery", "admin@week.example")
+    open_from_menu(admin, "My week")
+    expect(admin.get_by_text("First connect an account")).to_be_visible()
+    fill_in_profile(admin)
+    for platform in ("facebook", "instagram"):
+        path = f"/accounts/{platform}/connect"
+        assert call(admin, "POST", path, {"name": "Week Page"})["status"] == 200
+    for number in range(1, 5):
+        idea = {"title": f"Collected {number}", "text": f"Our bread number {number}."}
+        assert call(admin, "POST", "/ideas/saved", idea)["status"] == 201
+
+    # 1. Three ready posts, each on its own day.
+    admin.goto("/week")
+    admin.get_by_role("radio", name="3 posts").check()
+    admin.get_by_role("button", name="Prepare my week").click()
+    posts = admin.get_by_role("list", name="Posts of my week").locator("> li")
+    first, second, third = (
+        admin.get_by_role("listitem", name=f"Post {n}", exact=True) for n in (1, 2, 3)
+    )
+    expect(posts).to_have_count(3)
+    expect(third.get_by_role("status").first).to_contain_text("Your decision")
+    expect(first).to_contain_text("Our bread number 1.")
+    days = {post.get_by_role("heading").inner_text() for post in posts.all()}
+    assert len(days) == 3
+    plan = admin.get_by_role("button", name=re.compile("^Schedule"))
+    expect(plan).to_be_disabled()
+
+    # 2. Instagram needs a picture, so there is no OK without it.
+    expect(first).to_contain_text("Instagram: A picture or video is missing.")
+    ok = first.get_by_role("button", name="OK", exact=True)
+    expect(ok).to_be_disabled()
+    first.get_by_role("button", name="Change or add a picture").click()
+    picture = {"name": "a.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff\xe0 x"}
+    first.get_by_label("Add a picture").set_input_files(picture)
+    first.get_by_label("Title").fill("My own title")
+    expect(ok).to_be_enabled()
+    ok.click()
+    expect(first.get_by_role("status").first).to_contain_text("OK")
+    expect(first).to_contain_text("My own title")
+    expect(plan).to_have_text("Schedule 1 post")
+
+    # 3. A change needs a new OK.
+    first.get_by_role("button", name="Change or add a picture").click()
+    first.get_by_label("Title").fill("Another title")
+    expect(plan).to_be_disabled()
+    ok.click()
+
+    # 4. Another topic for the second one, only for Facebook. The third is refused.
+    second.get_by_role("button", name="Another topic").click()
+    expect(second).to_contain_text("Our bread number 4.")
+    second.get_by_role("button", name="Change or add a picture").click()
+    second.get_by_role("checkbox", name="Instagram").uncheck()
+    second.get_by_role("button", name="OK", exact=True).click()
+    third.get_by_role("button", name="Reject").click()
+    expect(posts).to_have_count(2)
+
+    # 5. One button plans them all, and nothing else.
+    expect(plan).to_have_text("Schedule 2 posts")
+    plan.click()
+    expect(admin.get_by_text("2 posts are scheduled")).to_be_visible()
+    made = json.loads(call(admin, "GET", "/posts?group=upcoming")["text"])
+    assert sorted(post["platform"] for post in made) == [
+        "facebook",
+        "facebook",
+        "instagram",
+    ]
+    assert {post["status"] for post in made} == {"scheduled"}
+    # Topics that were used or refused do not fill My topics. The others stay.
+    left = json.loads(call(admin, "GET", "/ideas/saved")["text"])
+    assert [idea["title"] for idea in left] == ["Collected 3", "Collected 2"]
+
+
 def test_every_page_fits_on_a_phone(new_page, work):
     page = new_page()
     page.set_viewport_size({"width": 360, "height": 740})
@@ -3895,6 +3971,7 @@ def test_every_page_fits_on_a_phone(new_page, work):
     add_numbers(page, {"name": "a_long_name" * 12 + ".csv", "mimeType": ""})
     assert fits()
     for path in (
+        "/week",
         "/business",
         "/business?period=week",
         "/ideas",

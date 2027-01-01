@@ -10,16 +10,17 @@ person reads and approves it. Of competitors, only the idea is used.
 import logging
 import re
 from itertools import zip_longest
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BeforeValidator
 from sqlalchemy import func, select
 
 from app import embeddings
 from app.auth import Account, Db
 from app.documents import document_info
-from app.drafts import QUESTIONS, sentences_of
+from app.drafts import QUESTIONS, USUAL_TIME, days_for_week, sentences_of
 from app.knowledge import NOT_READY, search, search_competitors
 from app.models import (
     Audience,
@@ -46,6 +47,9 @@ from app.schemas import (
     SavedIdeaInfo,
     SearchRequest,
     WebsiteIdeas,
+    WeekDay,
+    WeekSuggestion,
+    WeekTopic,
 )
 from app.tenancy import CompanySession
 from app.website import ARTICLE
@@ -56,6 +60,7 @@ MAX_TEXT = 1000  # of an idea from the own knowledge
 AUDIENCES_OF_ONE = 2  # how many topics for audiences each product gets
 MAX_IDEAS = 40
 MAX_SAVED = 200
+SPARE_TOPICS = 15  # of "My week", to choose another one
 # From one document: how many ideas, from how many sections at the beginning.
 IDEAS_OF_ONE, SECTIONS_OF_ONE = 6, 60
 SHORTEST_IDEA = 40  # characters
@@ -370,6 +375,45 @@ def list_knowledge_ideas(db: Db):
 def list_website_ideas(db: Db):
     """POST /api/knowledge/website asks the worker to read it."""
     return website_ideas(db)
+
+
+# A web address contains text, so the number is made from it first.
+PostsAWeek = Annotated[Literal[3, 5, 7], BeforeValidator(int)]
+
+
+@router.get("/week", response_model=WeekSuggestion, dependencies=[CanView])
+def suggest_week(db: Db, count: PostsAWeek = 5):
+    """Topics and free days for "My week". Changes nothing, and asks no AI.
+
+    What people collected comes first, the oldest before the others. Then the own
+    website and the own knowledge take turns, without what was used or planned.
+    """
+    topics = [
+        WeekTopic(
+            title=idea.title,
+            text=idea.text,
+            source=", ".join(item.label for item in idea.evidence) or "My topics",
+            saved_idea_id=idea.id,
+        )
+        for idea in reversed(_saved(db))
+    ]
+    known = {
+        title.casefold()
+        for table in (SavedIdea, Topic)
+        for title in db.scalars(select(table.title))
+    }
+    turns = zip_longest(website_ideas(db).ideas, knowledge_ideas(db))
+    for idea in (idea for turn in turns for idea in turn if idea):
+        if idea.title.casefold() not in known:
+            known.add(idea.title.casefold())
+            topics.append(WeekTopic(**idea.model_dump()))
+    return WeekSuggestion(
+        days=[
+            WeekDay(day=day, time=USUAL_TIME.isoformat("minutes"))
+            for day in days_for_week(db, count)
+        ],
+        topics=topics[: count + SPARE_TOPICS],
+    )
 
 
 # My topics

@@ -762,6 +762,22 @@ class WebsiteIdeas(BaseModel):
     ideas: list[KnowledgeIdea]
 
 
+class WeekTopic(KnowledgeIdea):
+    """A topic that "My week" suggests."""
+
+    saved_idea_id: int | None = None  # it is in "My topics" already
+
+
+class WeekDay(BaseModel):
+    day: date
+    time: str  # such as "10:00"
+
+
+class WeekSuggestion(BaseModel):
+    days: list[WeekDay]  # as many as were asked for
+    topics: list[WeekTopic]  # with more than needed, to choose another one
+
+
 class TopicUpdate(TopicData):
     version: int
 

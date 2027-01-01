@@ -83,6 +83,13 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 6. Open Calendar and choose the day, to move, cancel or publish the post. The worker must be running.
 7. See the chart and the list of posts in Analytics.
 
+## Try a whole week at once
+
+1. Connect an account under Accounts, and have some products, documents or your website, so that there are topics.
+2. Open My week, choose 3, 5 or 7 posts and the platforms, and press Prepare my week. With the free AI, this can take a few minutes.
+3. Read each post. Press OK, change it, ask for another topic, or reject it. Instagram needs a picture first.
+4. Press Schedule. Only the posts with your OK go into the calendar.
+
 ## Try the whole workflow with the AI's plan
 
 These pages are behind "More" in the menu.
@@ -135,6 +142,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 - Research depends on what the search finds. The links are real pages, but a summary can still be wrong: open the link before using a fact.
 - A ready post on Create post is put together from sentences of your own information, without AI. Its text is as good as that information, and in the same language.
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
+- Posts on My week that are not scheduled yet are lost when the page is closed. A rejected topic can be suggested again another time.
 - Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
 - There is no email service. Invitations and password links are copied and sent by hand.
 - One login belongs to one company.

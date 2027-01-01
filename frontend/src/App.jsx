@@ -30,6 +30,7 @@ import Home from './pages/Home.jsx'
 import Ideas from './pages/Ideas.jsx'
 import Login from './pages/Login.jsx'
 import MarketResearch from './pages/MarketResearch.jsx'
+import MyWeek from './pages/MyWeek.jsx'
 import MyAccount from './pages/MyAccount.jsx'
 import Publishing from './pages/Publishing.jsx'
 import Register from './pages/Register.jsx'
@@ -157,6 +158,7 @@ const router = createBrowserRouter(
             <Route path="/content" element={<Contents />} />
             <Route element={<Only allowed={canPublish} />}>
               <Route path="/create" element={<CreatePost />} />
+              <Route path="/week" element={<MyWeek />} />
             </Route>
             <Route path="/calendar" element={<SocialCalendar />} />
             <Route path="/publishing" element={<Publishing />} />

@@ -223,18 +223,34 @@ def _shorter(
     return text or None
 
 
-def _next_free_day(db: CompanySession, wanted: date | None) -> date:
-    """The day of the plan, or the first one after today without a post."""
+def _free_days(db: CompanySession) -> list[date]:
+    """The days after today without a post."""
     today = planning.company_today(db)
-    if wanted and wanted > today:
-        return wanted
     zone = planning.company_zone(db)
     moments = db.scalars(
         select(Post.scheduled_at).where(Post.is_active, Post.scheduled_at > utc_now())
     )
     taken = {moment.astimezone(zone).date() for moment in moments}
     days = (today + timedelta(days=number) for number in range(1, LOOK_AHEAD))
-    return next((day for day in days if day not in taken), today + timedelta(days=1))
+    return [day for day in days if day not in taken]
+
+
+def _next_free_day(db: CompanySession, wanted: date | None) -> date:
+    """The day of the plan, or the first free one."""
+    today = planning.company_today(db)
+    if wanted and wanted > today:
+        return wanted
+    return next(iter(_free_days(db)), today + timedelta(days=1))
+
+
+def days_for_week(db: CompanySession, count: int) -> list[date]:
+    """Free days, spread over the next seven. When these are too few, later ones."""
+    free = _free_days(db)
+    last = planning.company_today(db) + timedelta(days=7)
+    week = [day for day in free if day <= last]
+    if len(week) < count:
+        return free[:count]
+    return [week[number * len(week) // count] for number in range(count)]
 
 
 def _own_knowledge(db: CompanySession, title: str) -> tuple[str, str] | None:

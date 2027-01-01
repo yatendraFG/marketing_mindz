@@ -1524,3 +1524,39 @@ details .history {
     color: var(--muted);
   }
 }
+
+/* My week */
+
+.week-posts {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.week-posts > li {
+  margin: 0;
+  min-width: 0;
+}
+
+.week-posts fieldset:not(.options) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.week-posts > li > .row,
+.week-posts > li > small + .row {
+  margin-top: 0.6rem;
+}
+
+.post-text {
+  overflow-wrap: anywhere;
+}
+
+.post-text p {
+  white-space: pre-line;
+}

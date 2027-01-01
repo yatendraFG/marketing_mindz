@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Briefcase,
   Building2,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   ChartColumn,
@@ -38,6 +39,7 @@ const mainPages = (account) =>
         ['/', 'Home', House],
         ['/ideas', 'Find topics', Lightbulb],
         canPublish(account) && ['/create', 'Create post', SquarePen],
+        canPublish(account) && ['/week', 'My week', CalendarCheck],
         ['/calendar', 'Calendar', CalendarClock],
         ['/analytics', 'Analytics', ChartColumn],
         ['/accounts', 'Accounts', Share2],
