@@ -27,6 +27,26 @@ export default function FacebookSignIn({ status, result, canEdit, onChanged }) {
         onChanged()
       }
     })
+  if (status.state === 'not_offered') {
+    return (
+      <section className="card" aria-label="Your Facebook">
+        <div className="bar">
+          <h2>Your Facebook</h2>
+          <Badge kind="neutral">Not available yet</Badge>
+        </div>
+        <p>
+          Soon you can sign in on Facebook here, and choose the Page that MarketMind may
+          post on. It is not switched on yet, because our app at Meta is still being set
+          up.
+        </p>
+        <div className="row">
+          <button type="button" disabled>
+            Connect Facebook
+          </button>
+        </div>
+      </section>
+    )
+  }
   const isSignedIn = status.state === 'signed_in'
   const isNew = status.state === 'signed_out'
   return (

@@ -206,7 +206,7 @@ export default function Accounts() {
           real account are public.
         </p>
       )}
-      {offersFacebook && (
+      {meta.data && (
         <FacebookSignIn
           status={meta.data}
           result={result}

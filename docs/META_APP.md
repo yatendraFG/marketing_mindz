@@ -5,6 +5,8 @@ Built on 2027-01-02. It was tested with made-up answers of Facebook only, not wi
 Somebody who signs up in MarketMind presses "Connect Facebook" on the Accounts page, signs in on Facebook's own page, agrees, and
 chooses a Page. No Buffer account is needed, and MarketMind never sees a password.
 
+Without `META_APP_ID` and `META_APP_SECRET` the page shows the button switched off, and says that it is not available yet.
+
 ## What works before and after Meta's review
 
 | | Before the review (development mode) | After it (live) |

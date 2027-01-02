@@ -1245,6 +1245,10 @@ def test_choosing_a_real_account(new_page):
     )
     page.goto("/accounts")
     expect(page.get_by_text("never sees your password")).to_be_visible()
+    # Without our app at Meta, the page says so and the button does nothing.
+    direct = page.get_by_role("region", name="Your Facebook")
+    expect(direct).to_contain_text("not switched on yet")
+    expect(direct.get_by_role("button", name="Connect Facebook")).to_be_disabled()
     facebook = page.get_by_role("listitem", name="Facebook")
     expect(facebook).to_contain_text("Sign in to Buffer first")
     expect(facebook.get_by_role("button", name="Connect")).to_have_count(0)
