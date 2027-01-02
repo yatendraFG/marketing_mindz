@@ -402,6 +402,22 @@ def test_pages_that_need_no_login(new_page):
     page.goto("/login")
     page.get_by_role("link", name="Forgot password?").click()
     expect(page.get_by_text("Ask your Company Admin")).to_be_visible()
+    expect(page.get_by_label("Email")).to_have_count(0)  # no email is set up here
+
+    asked = []
+
+    def email_is_set_up(route):
+        if route.request.method == "POST":
+            asked.append(route.request.post_data_json)
+            return route.fulfill(status=204)
+        return route.fulfill(json={"by_email": True})
+
+    page.route("**/api/auth/forgot-password", email_is_set_up)
+    page.reload()
+    page.get_by_label("Email").fill("someone@example.com")
+    page.get_by_role("button", name="Send the link").click()
+    expect(page.get_by_role("status")).to_contain_text("If someone@example.com has")
+    assert asked == [{"email": "someone@example.com"}]
 
     page.goto("/reset-password")
     expect(page.get_by_role("alert")).to_contain_text("not complete")

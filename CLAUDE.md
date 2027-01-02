@@ -355,6 +355,10 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/team.py`: members, roles and invitations. `invitations.py`: accepting an invitation. A removed member's
   account stays, and they return with their old password. An email can be in only one company.
 - `backend/app/companies.py`: Super Admin lists, suspends and reopens companies.
+- `backend/app/mailer.py`: emails through Brevo's web API, because Render's free plan blocks mail servers. Needs `BREVO_API_KEY` and `MAIL_FROM`
+  (a sender confirmed at Brevo); these two also count in the demo. `POST /api/auth/forgot-password` emails a link for one hour, and its answer never
+  tells whether the account exists. At most one in 5 minutes and 5 a day for a person, 100 a day for all. Without the two settings,
+  `/forgot-password` says whom to ask. A link must never be shown to the person who asked for it. Tests answer for Brevo: nothing is sent.
 - Links that the React app handles: `/reset-password#token=...` and `/accept-invitation#token=...`.
 - `backend/app/audit_api.py`: `GET /api/audit-log`, for Company Admins only.
 - `backend/app/audit.py`: call `record()` in the same transaction as the change it describes.
@@ -404,8 +408,8 @@ wait
 1A tables, 1B registration/login/logout/audit log, 1C roles and company isolation, 1D team/invites/Super Admin,
 1E React pages, 1F full workflow test.
 
-- Team members join by a single-use invite link (48 hours) that the admin copies; there is no email service
-  yet. Before going live, invite and reset links will be sent by email (user's decision, 2026-12-31).
+- Team members join by a single-use invite link (48 hours) that the admin copies. Links for a forgotten password go by email since
+  2027-01-02, when Brevo is set up. Before going live, invitations will also be sent by email (user's decision, 2026-12-31).
 - Company Admins create reset links for their team. A Company Admin's own reset is a command on this PC;
   Super Admin cannot reset it, because that would open private data.
 - Login uses a secure server-side session cookie, valid 7 days. Passwords: 10+ characters, Argon2.
@@ -620,7 +624,8 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 
 ## Demo rules (online since 2027-01-02)
 
-- J1: the demo on Render is free, public and only mock. `DEMO=true` ignores every key, also by mistake (`config.py`).
+- J1: the demo on Render is free, public and only mock. `DEMO=true` ignores every key of the AI, search and Buffer, also by mistake (`config.py`).
+  Only emails with password links may be real.
 - J2: `backend/server.py` runs the backend and the worker in one program, only there: 512 MB of memory. On the PC they stay separate.
 - J3: its database is TiDB Cloud, because there is no lasting free MySQL. `DB_KIND=tidb` turns on TLS and `backend/app/tidb.py`, which changes
   three things in our SQL. New SQL must not need `SKIP LOCKED`, CHECK rules or other things that TiDB lacks. The PC stays on MySQL.
@@ -633,7 +638,7 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - The local `.env` uses the MySQL `root` account by the user's choice. Switch to a limited account
   (`marketmind_user` already exists) and set strong passwords.
 - Upgrade MySQL to 8.4 LTS.
-- Send invite and password reset links by email.
+- Send invitations by email (password links already can: `mailer.py`), from an own domain.
 - Review the login wait: anyone who knows an email can cause the 15-minute wait for it.
 - Set `APP_ENV` to something else than `development`: the login cookie then needs HTTPS, and `/docs` is off.
 - The server that sends the pages must add a `Content-Security-Policy` and `X-Frame-Options`; the backend only does it for the API.

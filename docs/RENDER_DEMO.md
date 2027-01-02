@@ -3,6 +3,7 @@
 Address: https://marketmind-demo-mz8t.onrender.com
 
 A public demo for showing the app. Everything is mock: the AI gives samples, and nothing is posted.
+Only emails with password links are real, when Brevo is set up.
 The facts about the two services were read on their own pages on 2027-01-01.
 
 | Part | Service | Free plan |
@@ -33,6 +34,10 @@ The facts about the two services were read on their own pages on 2027-01-01.
 5. Sign in on https://render.com with GitHub. Choose New, Blueprint, this repository, and the branch `stage-1-accounts`.
 6. Render reads `render.yaml` and asks for `DB_HOST`, `DB_USER` and `DB_PASSWORD`. Type them in, check that the plan is Free, and press Apply.
 7. Wait for the build, and open the address that Render shows.
+
+Optional, so that "Forgot password?" sends an email: make a free account on https://www.brevo.com, confirm a sender under Senders,
+and create an API key. Type the key into `BREVO_API_KEY` and the sender's address into `MAIL_FROM`, on Render under Environment.
+Without them the page only says whom to ask.
 
 New code is not taken over by itself: press Manual Deploy on Render.
 To end the demo, delete the service on Render and the instance on TiDB Cloud.

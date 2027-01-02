@@ -162,7 +162,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 - Posts go out only while the PC, MySQL and the worker are running. A post that is more than 10 minutes late is not sent; a person decides.
 - Posts on My week that are not scheduled yet are lost when the page is closed. A rejected topic can be suggested again another time.
 - Ideas come from at most 10 pages of each competitor's website, read when their research starts. Their social media is not read.
-- There is no email service. Invitations and password links are copied and sent by hand.
+- "Forgot password" sends a link by email only after `BREVO_API_KEY` and `MAIL_FROM` are filled in. Until then, and for invitations, links are copied and sent by hand.
 - One login belongs to one company.
 - Scanned PDFs, files with a password, and websites built only by JavaScript cannot be read.
 - Some limits of LinkedIn and Facebook are not confirmed: see `PLATFORM_CAPABILITIES.md`.

@@ -102,6 +102,14 @@ class AccountUpdate(BaseModel):
     full_name: Name
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: Email
+
+
+class ForgotPasswordInfo(BaseModel):
+    by_email: bool  # whether MarketMind can send the link itself
+
+
 class ResetPasswordRequest(BaseModel):
     token: Token
     password: NewPassword

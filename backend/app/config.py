@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # The one company that may use the Buffer account of this key: see buffer.py.
     buffer_company_id: int | None = None
 
+    # Emails with a password link, also in the demo. See mailer.py.
+    brevo_api_key: SecretStr = SecretStr("")
+    mail_from: str = ""  # a sender that was confirmed at Brevo
+
     db_kind: Literal["mysql", "tidb"] = "mysql"  # see tidb.py
     db_host: str = "localhost"
     db_port: int = 3306
