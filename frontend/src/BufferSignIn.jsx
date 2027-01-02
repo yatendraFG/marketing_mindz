@@ -50,7 +50,7 @@ export default function BufferSignIn({ status, canEdit, onChanged }) {
   }
   const isSignedIn = status.state === 'signed_in'
   return (
-    <section className="card" aria-label="Buffer">
+    <section className="panel" aria-label="Buffer">
       <div className="bar">
         <h2>Your Buffer account</h2>
         <Badge kind={isSignedIn ? 'good' : 'neutral'}>

@@ -349,7 +349,8 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 - `backend/app/accounts.py`: `/api/accounts` (all platforms), `/<platform>/connect` and `/disconnect`. `posts_api.py`: `/api/posts` with
   `group` (attention, upcoming, history), `/api/contents/<id>/post`, `/api/posts/<id>` (`PUT` moves it), `/<id>/cancel`, and
   `/api/calendar`. Times in requests and answers are in the company's time zone; MySQL has UTC.
-- `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `Calendar.jsx`: month and week,
+- `frontend/src/Post.jsx`: state and buttons of a post, shared by `/publishing` and `/content/<topic id>`. `PlatformMark.jsx`: the coloured letters of a platform, which
+  are not its logo. `Calendar.jsx`: month and week,
   shared by `/topics` and `/calendar` (`usePeriod` in `hooks.js` keeps the view in the address). `/accounts`: social accounts.
 - `backend/app/analytics.py`: `/api/analytics` (`days`: 30, 90 or 365), with `statuses` (posts in each state, real and mock apart) and `OFFERED`: which numbers each platform gives for a post.
   Table `post_metrics` has the newest number of each kind for real posts.

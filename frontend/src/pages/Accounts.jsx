@@ -6,7 +6,11 @@ import BufferSignIn from '../BufferSignIn.jsx'
 import FacebookSignIn from '../FacebookSignIn.jsx'
 import { canConnectAccounts, useAccount, useAction, useLoad } from '../hooks.js'
 import { formatTime, PLATFORMS } from '../labels.js'
+import PlatformMark from '../PlatformMark.jsx'
 import { Badge, ConfirmButton, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
+
+// The most important ones first.
+const ORDER = ['facebook', 'instagram', 'linkedin', 'youtube', 'x', 'pinterest']
 
 // The real accounts to choose from: of Buffer, of the person's Facebook, or both.
 function Channels({ platform, hasBuffer, onCancel, onSave }) {
@@ -84,7 +88,8 @@ function Platform({ row, canEdit, canBeReal, hasBuffer, signInFirst, isOpen, onC
     onChanged()
   }
   return (
-    <li aria-label={name}>
+    <li aria-label={name} className={row.is_connected ? 'on' : undefined}>
+      <PlatformMark platform={row.platform} />
       <div className="text">
         <div className="bar">
           <strong>{name}</strong>
@@ -198,8 +203,13 @@ export default function Accounts() {
     .map((row) => PLATFORMS[row.platform])
   return (
     <Page title="Social accounts">
+      {data && (
+        <p className="muted">
+          {data.filter((row) => row.is_connected).length} of {data.length} connected
+        </p>
+      )}
       {real.length > 0 && (
-        <p className="notice">
+        <p>
           {real.join(' and ')}: you sign in on{' '}
           {offersFacebook ? 'the website of the platform or on buffer.com' : 'buffer.com'},
           and choose the account here. MarketMind never sees your password. Posts on a
@@ -231,10 +241,12 @@ export default function Accounts() {
         </p>
       )}
       <ErrorMessage>{error ?? buffer.error ?? meta.error}</ErrorMessage>
-      <ul className="list" aria-label="Platforms">
+      <ul className="list accounts" aria-label="Platforms">
         {buffer.data &&
           meta.data &&
-          data?.map((row) => {
+          data
+            ?.toSorted((a, b) => ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform))
+            .map((row) => {
             const isFacebook = row.platform === 'facebook'
             const isReady = isFacebook && hasFacebook
             return (

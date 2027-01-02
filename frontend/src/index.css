@@ -1599,3 +1599,118 @@ details .history {
 .by-hand li {
   margin-bottom: 0.6rem;
 }
+
+/* Social accounts */
+
+.platform-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.8rem;
+  background: var(--mark);
+  color: #fff;
+  font: 700 1.125rem/1 'Bricolage Grotesque Variable', system-ui, sans-serif;
+}
+
+.platform-mark.facebook {
+  --mark: #1565d8;
+}
+
+.platform-mark.instagram {
+  --mark: linear-gradient(45deg, #b8480f, #c1246b 50%, #7a35b8);
+}
+
+.platform-mark.linkedin {
+  --mark: #0a62ad;
+}
+
+.platform-mark.x {
+  --mark: light-dark(#1c1c1f, #5a5a63);
+}
+
+.platform-mark.youtube {
+  --mark: #c8102e;
+}
+
+.platform-mark.pinterest {
+  --mark: #a80f22;
+}
+
+.connect {
+  display: flex;
+  gap: 1.1rem;
+}
+
+.connect .bar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 2.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.connect h2 {
+  margin: 0;
+}
+
+.connect .grow > :last-child {
+  margin-bottom: 0;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+}
+
+.accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: 0.9rem;
+}
+
+.accounts li {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 1.1rem;
+}
+
+.accounts li.on {
+  border-color: color-mix(in srgb, var(--good) 55%, transparent);
+}
+
+.accounts li > .text {
+  display: flex;
+  flex-basis: auto;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.accounts li > .text > .bar {
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.75rem;
+}
+
+.accounts .bar [role='status'] {
+  white-space: normal;
+}
+
+/* The buttons of a row stand on one line. */
+.accounts li > .text > .bar ~ .row {
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
