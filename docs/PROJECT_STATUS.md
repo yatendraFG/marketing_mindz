@@ -69,6 +69,7 @@ The file `.env` in the project folder has the settings. It is never saved in Git
 | `SOCIAL_MODE_DEFAULT` | `mock` | Nothing is posted. `buffer`: Facebook and Instagram are real |
 | `BUFFER_API_KEY` | Empty | Key of a free account on buffer.com, with all permissions |
 | `BUFFER_COMPANY_ID` | Empty | The one company that may use this Buffer account. The Accounts page tells the number |
+| `BUFFER_CLIENT_ID`, `BUFFER_CLIENT_SECRET`, `BUFFER_REDIRECT_URL` | Empty | So that every other company can sign in to its own Buffer account: `docs/BUFFER_SIGN_IN.md` |
 | `APP_ENV` | `development` | Anything else needs HTTPS |
 
 ## Try the short way
@@ -149,6 +150,7 @@ errors, and starting again after a crash. The page tests use the real pages in M
 
 - Posts are mocks until Buffer is connected. Real posting was only tested with made-up answers of Buffer.
 - Buffer checks the size and shape of a picture or the length of a video only when the post goes out, so a post can still be refused then.
+- The sign-in of each company at Buffer was only tested with made-up answers. Companies that use it get no likes and views.
 - Numbers of real posts come once a day, and for 30 days. Buffer says 0 when a platform gives no number.
 - The real AI is a free plan for test data: it is sometimes busy, has limits, and can make mistakes, so read everything.
 - The suggested time of a topic is a guess of the AI, not measured. It can only be measured with real posts.

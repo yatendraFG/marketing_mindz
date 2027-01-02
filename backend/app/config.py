@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     buffer_api_key: SecretStr = SecretStr("")
     # The one company that may use the Buffer account of this key: see buffer.py.
     buffer_company_id: int | None = None
+    # The sign-in at Buffer for all other companies: see buffer_login.py.
+    buffer_client_id: str = ""
+    buffer_client_secret: SecretStr = SecretStr("")
+    buffer_redirect_url: str = ""  # empty: on the address of the pages
+    token_encryption_key: SecretStr = SecretStr("")
 
     # Emails with a password link, also in the demo. See mailer.py.
     brevo_api_key: SecretStr = SecretStr("")
@@ -71,6 +76,7 @@ class Settings(BaseSettings):
             self.ai_mode = self.social_mode_default = "mock"
             self.gemini_api_key = self.tavily_api_key = SecretStr("")
             self.buffer_api_key, self.buffer_company_id = SecretStr(""), None
+            self.buffer_client_id, self.buffer_client_secret = "", SecretStr("")
         return self
 
 

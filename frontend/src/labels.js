@@ -454,6 +454,8 @@ const ACTIONS = {
   content_submitted: 'Sent content to review',
   account_connected: 'Connected a social account',
   account_disconnected: 'Disconnected a social account',
+  buffer_signed_in: 'Signed in to Buffer',
+  buffer_signed_out: 'Signed out of Buffer',
   post_requested: 'Asked to publish now',
   post_scheduled: 'Scheduled a post',
   post_rescheduled: 'Scheduled a post again',

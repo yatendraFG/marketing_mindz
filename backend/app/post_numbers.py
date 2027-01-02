@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from sqlalchemy import Engine, or_, select
 
-from app import social
+from app import buffer_login, social
 from app.models import Post, PostMetric, PostStatus, utc_now
 from app.tenancy import ALL_COMPANIES, CompanySession
 
@@ -52,7 +52,8 @@ def update(engine: Engine) -> None:
     while found := _next(engine):
         company_id, ids = found
         try:
-            numbers = social.numbers(list(ids))
+            access = buffer_login.for_worker(lambda: CompanySession(engine), company_id)
+            numbers = social.numbers(list(ids), access)
         except Exception as error:
             # Tried again in 12 hours. The posts themselves are not affected.
             logger.warning("No numbers of posts: %s", type(error).__name__)

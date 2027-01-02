@@ -21,13 +21,20 @@ def test_a_demo_is_never_real(monkeypatch):
     monkeypatch.setenv("AI_MODE", "gemini")
     monkeypatch.setenv("SOCIAL_MODE_DEFAULT", "buffer")
     monkeypatch.setenv("BUFFER_COMPANY_ID", "1")
-    for key in ("GEMINI_API_KEY", "TAVILY_API_KEY", "BUFFER_API_KEY"):
+    for key in (
+        "GEMINI_API_KEY",
+        "TAVILY_API_KEY",
+        "BUFFER_API_KEY",
+        "BUFFER_CLIENT_ID",
+        "BUFFER_CLIENT_SECRET",
+    ):
         monkeypatch.setenv(key, "secret")
 
     demo = Settings(_env_file=None, **DATABASE)
 
     assert (demo.ai_mode, demo.social_mode_default) == ("mock", "mock")
     assert demo.buffer_company_id is None
+    assert demo.buffer_client_id == demo.buffer_client_secret.get_secret_value() == ""
     for key in (demo.gemini_api_key, demo.tavily_api_key, demo.buffer_api_key):
         assert key.get_secret_value() == ""
 

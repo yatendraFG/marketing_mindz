@@ -7,12 +7,17 @@ SOCIAL_MODE_DEFAULT in .env chooses what happens:
 - "real": our own apps at the platforms. Not built yet, and refused until then.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
 from app import buffer
 from app.config import settings
 from app.models import Platform
+
+
+# Finds out what a company may use at Buffer. Only asked for real accounts.
+FindAccess = Callable[[], buffer.Access]
 
 
 class NotPosted(Exception):
@@ -32,7 +37,6 @@ class Post(NamedTuple):
     title: str | None
     text: str
     files: list[Path]
-    company_id: int | None = None
     channel_id: str | None = None  # empty for a mock
 
 
@@ -54,18 +58,19 @@ def accounts_are_mock(platform: Platform) -> bool:
     return platform not in real_platforms()
 
 
-def channels(platform: Platform, company_id: int) -> list[buffer.Channel]:
+def channels(platform: Platform, access: FindAccess) -> list[buffer.Channel]:
     """The real accounts that this company can choose from."""
     if accounts_are_mock(platform):
         return []
     try:
-        buffer.check_company(company_id)
-        return buffer.channels(platform)
+        return buffer.channels(access(), platform)
     except buffer.BufferProblem as problem:
         raise NotPosted(str(problem)) from None
 
 
-def publish(post: Post, *, is_mock: bool) -> Posted:
+def publish(
+    post: Post, *, is_mock: bool, access: FindAccess | None = None
+) -> Posted:
     if is_mock is not accounts_are_mock(post.platform):
         raise NotPosted(
             "Nothing was posted, because this post belongs to a mock account. Open"
@@ -76,19 +81,23 @@ def publish(post: Post, *, is_mock: bool) -> Posted:
     if is_mock:
         return Posted(url=None)
     try:
-        buffer.check_company(post.company_id)
+        allowed = access()
         if not post.channel_id:
             raise NotPosted("The account is not connected any more. Connect it again.")
-        made = buffer.create(post.platform, post.channel_id, post.text, post.files)
+        made = buffer.create(
+            allowed, post.platform, post.channel_id, post.text, post.files
+        )
     except buffer.BufferProblem as problem:
         raise NotPosted(str(problem), temporary=problem.temporary) from None
     return Posted(url=None, external_id=made)
 
 
-def state(external_id: str) -> buffer.State:
+def state(external_id: str, access: FindAccess) -> buffer.State:
     """What became of a real post that was on its way."""
-    return buffer.state(external_id)
+    return buffer.state(access(), external_id)
 
 
-def numbers(external_ids: list[str]) -> dict[str, buffer.Numbers]:
-    return buffer.numbers(external_ids)
+def numbers(external_ids: list[str], access: FindAccess) -> dict[str, buffer.Numbers]:
+    """Empty after a sign-in: Buffer gives the numbers only to a personal key."""
+    allowed = access()
+    return {} if allowed.is_signed_in else buffer.numbers(allowed, external_ids)

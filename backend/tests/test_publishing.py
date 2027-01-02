@@ -135,7 +135,7 @@ def platform_says(monkeypatch):
     def answer(*answers):
         orders, left = [], list(answers)
 
-        def publish(order, *, is_mock):
+        def publish(order, *, is_mock, access):
             orders.append(order)
             result = left.pop(0)
             if isinstance(result, Exception):
@@ -764,7 +764,7 @@ def test_several_people_publish_at_once(test_engine, real_content, monkeypatch):
     assert [r.status_code for r in results if r != "ok"] == [409] * 3
     orders = []
 
-    def publish(order, *, is_mock):
+    def publish(order, *, is_mock, access):
         orders.append(order)
         return social.Posted(None)
 

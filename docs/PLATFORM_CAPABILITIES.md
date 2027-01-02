@@ -68,6 +68,7 @@ Checked on 2027-01-01 in its [guides](https://developers.buffer.com/guides/posts
 - Files are uploaded first: pictures up to 40 MB, videos up to 100 MB in one request. No public address is needed.
 - Numbers only with a personal key, once a day, until 30 days after the post.
 - A personal key is for the own account only. Accounts of customers need an app at Buffer with OAuth, and that cannot read the numbers.
+  Built on 2027-01-02 (`docs/BUFFER_SIGN_IN.md`), from its guide on [sign-in](https://developers.buffer.com/guides/authentication.html). Redirects must be https; a refresh token works once.
 - The product may say that it uses the Buffer API, but not use Buffer's name or logo as its own.
 
 ## Not available, or not certain

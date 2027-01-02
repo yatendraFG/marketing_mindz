@@ -1167,6 +1167,26 @@ class SocialChannel(BaseModel):
     problem: str | None
 
 
+class BufferState(enum.StrEnum):
+    NOT_OFFERED = "not_offered"  # real accounts are switched off, or not set up
+    KEY = "key"  # the company of the key in .env
+    SIGNED_OUT = "signed_out"
+    SIGNED_IN = "signed_in"
+    ENDED = "ended"  # a person must sign in again
+
+
+class BufferStatus(BaseModel):
+    """The company's sign-in at Buffer. Never contains a token."""
+
+    state: BufferState
+    signed_in_by: str | None = None
+    signed_in_at: datetime | None = None
+
+
+class BufferSignIn(BaseModel):
+    url: str  # of Buffer's own page
+
+
 class SocialAccountInfo(BaseModel):
     """Everything is empty for a platform that never had an account."""
 

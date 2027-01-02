@@ -1,6 +1,7 @@
 // The company's accounts on the social platforms.
 import { useState } from 'react'
 import { api } from '../api.js'
+import BufferSignIn from '../BufferSignIn.jsx'
 import { canConnectAccounts, useAccount, useAction, useLoad } from '../hooks.js'
 import { formatTime, PLATFORMS } from '../labels.js'
 import { Badge, ConfirmButton, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
@@ -56,7 +57,8 @@ function Channels({ platform, onCancel, onSave }) {
   )
 }
 
-function Platform({ row, canEdit, onChanged }) {
+// canBeReal: false while nobody of the company is signed in to Buffer.
+function Platform({ row, canEdit, canBeReal, onChanged }) {
   const [connecting, setConnecting] = useState(false)
   const { busy, error, run } = useAction()
   const name = PLATFORMS[row.platform]
@@ -131,9 +133,12 @@ function Platform({ row, canEdit, onChanged }) {
             />
           </SaveForm>
         )}
+        {canEdit && !connecting && row.can_be_real && !canBeReal && !row.is_connected && (
+          <p className="muted">Sign in to Buffer first, to connect {name}.</p>
+        )}
         {canEdit && !connecting && (
           <div className="row">
-            {row.is_connected && row.is_mock && row.can_be_real && (
+            {row.is_connected && row.is_mock && row.can_be_real && canBeReal && (
               <button
                 type="button"
                 className="primary"
@@ -155,9 +160,11 @@ function Platform({ row, canEdit, onChanged }) {
                 Disconnect
               </ConfirmButton>
             ) : (
-              <button type="button" onClick={() => setConnecting(true)}>
-                {row.name ? 'Connect again' : 'Connect'}
-              </button>
+              (canBeReal || !row.can_be_real) && (
+                <button type="button" onClick={() => setConnecting(true)}>
+                  {row.name ? 'Connect again' : 'Connect'}
+                </button>
+              )
             )}
           </div>
         )}
@@ -169,6 +176,8 @@ function Platform({ row, canEdit, onChanged }) {
 export default function Accounts() {
   const canEdit = canConnectAccounts(useAccount().account)
   const { data, error, reload } = useLoad('/accounts')
+  const buffer = useLoad('/accounts/buffer')
+  const canBeReal = ['key', 'signed_in'].includes(buffer.data?.state)
   const real = (data ?? [])
     .filter((row) => row.can_be_real)
     .map((row) => PLATFORMS[row.platform])
@@ -181,6 +190,16 @@ export default function Accounts() {
           account are public.
         </p>
       )}
+      {real.length > 0 && buffer.data && (
+        <BufferSignIn
+          status={buffer.data}
+          canEdit={canEdit}
+          onChanged={() => {
+            buffer.reload()
+            reload()
+          }}
+        />
+      )}
       {data?.some((row) => !row.can_be_real) && (
         <p className="notice">
           <Badge kind="sample">Mock</Badge>
@@ -191,13 +210,14 @@ export default function Accounts() {
           posted anywhere.
         </p>
       )}
-      <ErrorMessage>{error}</ErrorMessage>
+      <ErrorMessage>{error ?? buffer.error}</ErrorMessage>
       <ul className="list" aria-label="Platforms">
         {data?.map((row) => (
           <Platform
             key={row.platform}
             row={row}
             canEdit={canEdit}
+            canBeReal={canBeReal}
             onChanged={reload}
           />
         ))}

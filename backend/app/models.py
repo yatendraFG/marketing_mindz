@@ -970,6 +970,21 @@ class SocialAccount(Versioned, CompanyOwned, Base):
     channel_id: Mapped[str | None] = mapped_column(String(100))  # empty for a mock
 
 
+class BufferConnection(CompanyOwned, Base):
+    """The company's own sign-in at Buffer. See buffer_login.py."""
+
+    __tablename__ = "buffer_connections"
+    __table_args__ = (UniqueConstraint("company_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    access_token: Mapped[str] = mapped_column(Text)  # encrypted, like the next one
+    refresh_token: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)  # of the access token
+    has_ended: Mapped[bool] = mapped_column(default=False)  # a person must sign in again
+    signed_in_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    signed_in_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Post(Versioned, CompanyOwned, Base):
     """Content that a person wants to post at one moment, and what became of it."""
 

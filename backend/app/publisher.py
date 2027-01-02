@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, or_, select
 
-from app import audit, social, storage
+from app import audit, buffer_login, social, storage
 from app.approved import approved_contents
 from app.models import (
     AccountStatus,
@@ -60,6 +60,10 @@ def publish_due(engine: Engine, lock: AbstractContextManager[bool]) -> None:
             publish(engine, *found)
 
 
+def _access(engine: Engine, company_id: int) -> social.FindAccess:
+    return buffer_login.for_worker(lambda: CompanySession(engine), company_id)
+
+
 def _pick_up_leftovers(engine: Engine) -> None:
     """Nobody else publishes now, so these were left behind by a crash."""
     with CompanySession(engine) as db:
@@ -87,7 +91,7 @@ def _follow_up(engine: Engine) -> None:
         ).all()
     for post_id, company_id, external_id, scheduled_at in found:
         try:
-            state = social.state(external_id)
+            state = social.state(external_id, _access(engine, company_id))
         except Exception as error:  # asking changes nothing, so it is asked again
             logger.warning("Post %s: %s", post_id, type(error).__name__)
             state = None
@@ -190,7 +194,7 @@ def _start(db: CompanySession, post_id: int) -> tuple[social.Post, bool] | None:
     post.tries += 1
     paths = [storage.path_of(file.company_id, file.storage_key) for file in files]
     order = social.Post(
-        content.platform, post.title, post.text, paths, post.company_id, post.channel_id
+        content.platform, post.title, post.text, paths, post.channel_id
     )
     return order, post.is_mock
 
@@ -234,7 +238,9 @@ def publish(engine: Engine, post_id: int, company_id: int) -> None:
     try:
         if not all(path.is_file() for path in order.files):
             raise social.NotPosted("A picture or video is missing on the server PC.")
-        posted = social.publish(order, is_mock=is_mock)
+        posted = social.publish(
+            order, is_mock=is_mock, access=_access(engine, company_id)
+        )
     except social.NotPosted as problem:
         result = {"error": str(problem), "again": problem.temporary}
     except Exception as error:

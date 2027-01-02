@@ -439,7 +439,7 @@ def test_mock_mode_asks_nobody(monkeypatch):
         raise AssertionError("Something was sent")
 
     monkeypatch.setattr(httpx, "post", never)
-    assert social.channels(Platform.FACEBOOK, 1) == []
+    assert social.channels(Platform.FACEBOOK, None) == []
     order = social.Post(Platform.FACEBOOK, None, "Hello", [])
     assert social.publish(order, is_mock=True) == social.Posted(None)
     post_numbers.update(None)

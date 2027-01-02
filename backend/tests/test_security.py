@@ -89,6 +89,9 @@ NOT_VIEWER = {
     "POST /posts/{post_id}/not-by-hand",
 }
 ADMIN_AND_SOCIAL = {
+    "POST /accounts/buffer/sign-in",
+    "GET /accounts/buffer/callback",
+    "POST /accounts/buffer/sign-out",
     "GET /accounts/{platform}/channels",
     "POST /accounts/{platform}/connect",
     "POST /accounts/{platform}/disconnect",

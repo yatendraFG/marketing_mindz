@@ -3,8 +3,9 @@
 Only social.py uses this. The accounts are connected on buffer.com, where a person
 signs in at Facebook or Instagram. MarketMind never sees a password.
 
-The key in .env belongs to one Buffer account, so only one company may use it
-(BUFFER_COMPANY_ID). Otherwise another company could post on these pages.
+Each company signs in to its own Buffer account: see buffer_login.py. The key in .env
+belongs to one Buffer account, so only one company may use it (BUFFER_COMPANY_ID).
+Otherwise another company could post on these pages.
 
 Checked on 2027-01-01: https://developers.buffer.com/reference.html
 """
@@ -72,6 +73,13 @@ class Unclear(Exception):
     """Nobody knows whether Buffer did it."""
 
 
+class Access(NamedTuple):
+    """What one company shows to Buffer with every question."""
+
+    token: str
+    is_signed_in: bool = False  # False: the key in .env
+
+
 class Channel(NamedTuple):
     id: str
     name: str
@@ -106,12 +114,19 @@ def check_company(company_id: int) -> None:
         raise BufferProblem("Real accounts are not available for your company yet.")
 
 
-def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {settings.buffer_api_key.get_secret_value()}"}
+def _headers(access: Access) -> dict[str, str]:
+    return {"Authorization": f"Bearer {access.token}"}
 
 
-def _refusal(status: int, code: str) -> BufferProblem | None:
+def _refusal(access: Access, status: int, code: str) -> BufferProblem | None:
     """None: it is not certain that nothing happened."""
+    if access.is_signed_in and (
+        status in (401, 403) or code in ("UNAUTHORIZED", "FORBIDDEN")
+    ):
+        return BufferProblem(
+            "Buffer does not accept the sign-in any more. Open Accounts, and sign in"
+            " to Buffer again."
+        )
     if status == 401 or code == "UNAUTHORIZED":
         return BufferProblem(
             "Buffer does not accept the API key. Check BUFFER_API_KEY in .env."
@@ -129,14 +144,16 @@ def _refusal(status: int, code: str) -> BufferProblem | None:
     return None
 
 
-def _ask(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+def _ask(
+    access: Access, query: str, variables: dict[str, Any] | None = None
+) -> dict[str, Any]:
     import httpx  # not needed while the accounts are mocks
 
     try:
         response = httpx.post(
             URL,
             json={"query": query, "variables": variables or {}},
-            headers=_headers(),
+            headers=_headers(access),
             timeout=SECONDS,
         )
     except (httpx.ConnectError, httpx.ConnectTimeout):
@@ -160,15 +177,17 @@ def _ask(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
         and any(value is not None for value in data.values())
     ):
         return data
-    raise _refusal(response.status_code, code) or Unclear(
+    raise _refusal(access, response.status_code, code) or Unclear(
         f"{response.status_code} {code}"
     )
 
 
-def _read(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+def _read(
+    access: Access, query: str, variables: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """A question that changes nothing, so a strange answer does no harm."""
     try:
-        return _ask(query, variables)
+        return _ask(access, query, variables)
     except Unclear:
         raise BufferProblem(
             "Buffer has a problem at the moment. Please try again later.",
@@ -199,11 +218,12 @@ def _channel(row: dict[str, Any]) -> Channel:
     )
 
 
-def channels(platform: Platform) -> list[Channel]:
-    data = _read("query { account { organizations { id } } }")
+def channels(access: Access, platform: Platform) -> list[Channel]:
+    data = _read(access, "query { account { organizations { id } } }")
     found = []
     for organization in data["account"]["organizations"]:
         rows = _read(
+            access,
             "query Channels($input: ChannelsInput!) { channels(input: $input)"
             f" {{ {CHANNEL} }} }}",
             {"input": {"organizationId": organization["id"]}},
@@ -212,9 +232,9 @@ def channels(platform: Platform) -> list[Channel]:
     return found
 
 
-def channel(platform: Platform, channel_id: str) -> Channel:
+def channel(access: Access, platform: Platform, channel_id: str) -> Channel:
     """One that can be used right now."""
-    for found in channels(platform):
+    for found in channels(access, platform):
         if found.id == channel_id:
             if found.problem:
                 raise BufferProblem(found.problem)
@@ -231,7 +251,7 @@ def _ending(path: Path) -> str:
     return "png" if start.startswith(b"\x89PNG") else "jpg"
 
 
-def _upload(path: Path, organization: str) -> str:
+def _upload(access: Access, path: Path, organization: str) -> str:
     """Returns the ID of the file at Buffer, when it can be used."""
     import httpx
 
@@ -245,7 +265,7 @@ def _upload(path: Path, organization: str) -> str:
         response = httpx.post(
             UPLOAD_URL,
             content=path.read_bytes(),
-            headers=_headers()
+            headers=_headers(access)
             | {
                 "Tus-Resumable": "1.0.0",
                 "Content-Type": "application/offset+octet-stream",
@@ -262,7 +282,7 @@ def _upload(path: Path, organization: str) -> str:
     if "id" not in body:
         if status in (413, 415, 422):
             raise BufferProblem("Buffer does not accept this picture or video.")
-        raise _refusal(status, "") or BufferProblem(
+        raise _refusal(access, status, "") or BufferProblem(
             "A picture or video could not be sent to Buffer.", temporary=True
         )
     ends, pause, state = time.monotonic() + SECONDS_TO_PREPARE, 5, body.get("status")
@@ -274,6 +294,7 @@ def _upload(path: Path, organization: str) -> str:
         time.sleep(pause)
         pause *= 2
         nodes = _read(
+            access,
             "query Assets($input: AssetsInput!) { assets(input: $input)"
             " { edges { node { id status } } } }",
             {"input": {"organizationId": organization, "ids": [body["id"]]}},
@@ -284,17 +305,20 @@ def _upload(path: Path, organization: str) -> str:
     return body["id"]
 
 
-def create(platform: Platform, channel_id: str, text: str, files: list[Path]) -> str:
+def create(
+    access: Access, platform: Platform, channel_id: str, text: str, files: list[Path]
+) -> str:
     """Posts it now. Returns the ID at Buffer, while the post is still on its way."""
-    target = channel(platform, channel_id)
+    target = channel(access, platform, channel_id)
     assets = []
     for path in files:
         kind = "video" if _ending(path) == "mp4" else "image"
-        assets.append({kind: {"id": _upload(path, target.organization)}})
+        assets.append({kind: {"id": _upload(access, path, target.organization)}})
     about = {"type": "post"}
     if platform is Platform.INSTAGRAM:
         about["shouldShareToFeed"] = True
     answer = _ask(
+        access,
         CREATE,
         {
             "input": {
@@ -314,8 +338,9 @@ def create(platform: Platform, channel_id: str, text: str, files: list[Path]) ->
     raise Unclear(answer["__typename"])
 
 
-def state(post_id: str) -> State:
+def state(access: Access, post_id: str) -> State:
     post = _read(
+        access,
         "query Post($input: PostInput!) { post(input: $input)"
         " { status externalLink error { message } } }",
         {"input": {"id": post_id}},
@@ -332,7 +357,7 @@ def state(post_id: str) -> State:
     return State(status == "sent", url=url)
 
 
-def numbers(post_ids: list[str]) -> dict[str, Numbers]:
+def numbers(access: Access, post_ids: list[str]) -> dict[str, Numbers]:
     """Only posts that the platform reported about. Buffer asks it once a day.
 
     Buffer also says 0 when the platform gave no number for something.
@@ -344,6 +369,7 @@ def numbers(post_ids: list[str]) -> dict[str, Numbers]:
         for n in range(len(ids))
     ]
     data = _read(
+        access,
         f"query Numbers({', '.join(names)}) {{ {' '.join(parts)} }}",
         {f"i{n}": {"id": post_id} for n, post_id in enumerate(ids)},
     )

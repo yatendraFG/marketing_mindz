@@ -6,4 +6,5 @@ __pycache__/
 .env.demo
 .ipynb_checkpoints/
 storage/
+certs/
 /models/

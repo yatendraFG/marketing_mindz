@@ -1237,9 +1237,23 @@ def test_choosing_a_real_account(new_page):
         "**/api/accounts/facebook/channels", lambda route: route.fulfill(json=found)
     )
     page.route("**/api/accounts/facebook/connect", connect)
+    sign_in = {"state": "signed_out", "signed_in_by": None, "signed_in_at": None}
+    page.route("**/api/accounts/buffer", lambda route: route.fulfill(json=sign_in))
+    page.route(
+        "**/api/accounts/buffer/sign-in",
+        lambda route: route.fulfill(json={"url": f"{SITE_URL}/accounts?buffer=done"}),
+    )
     page.goto("/accounts")
     expect(page.get_by_text("never sees your password")).to_be_visible()
     facebook = page.get_by_role("listitem", name="Facebook")
+    expect(facebook).to_contain_text("Sign in to Buffer first")
+    expect(facebook.get_by_role("button", name="Connect")).to_have_count(0)
+    sign_in |= {"state": "signed_in", "signed_in_by": "Asha"}
+    sign_in["signed_in_at"] = "2027-01-01T10:00:00Z"
+    page.get_by_role("button", name="Sign in to Buffer").click()
+    box = page.get_by_role("region", name="Buffer")
+    expect(box).to_contain_text("You are signed in to Buffer")
+    expect(box).to_contain_text("Signed in by Asha")
     facebook.get_by_role("button", name="Connect").click()
     expect(facebook).to_contain_text("Asha (Group): Use a Page.")
     expect(facebook.get_by_role("link", name="Open Buffer")).to_be_visible()

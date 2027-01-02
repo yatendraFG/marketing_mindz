@@ -139,6 +139,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Simple | Six everyday pages, My topics, Create post, chart of post status | 6, 12 to 15 | Done |
 | Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Done for Facebook; Instagram is still to be tried |
 | My week | Ready posts for a week, also several about the same topic; the selected ones are scheduled together | 6, 10 to 13 | Done |
+| Own accounts | Each company signs in to its own Buffer account | 9, 13 | Built; to be tried with the real Buffer |
 | 12 | Paid AI, an own Meta app, then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
@@ -328,9 +329,13 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   second post: `is_uncertain` then asks a person to look. Only `social.NotPosted` with `temporary` is tried again.
 - `backend/app/social.py`: the only place that talks to platforms. `SOCIAL_MODE_DEFAULT=mock` posts nothing; with `buffer`, Facebook and Instagram
   are real and the others stay mocks; `real` (own apps) is refused. A mock account or post never becomes real by changing the mode.
-- `backend/app/buffer.py`: Buffer's web API, only used by `social.py`. `BUFFER_API_KEY` belongs to one Buffer account, so only the company
-  `BUFFER_COMPANY_ID` may see and use it. `BufferProblem` means that certainly nothing was posted; `Unclear` that nobody knows. Buffer has
+- `backend/app/buffer.py`: Buffer's web API, only used by `social.py`. Every function gets an `Access` from `buffer_login.py`: for the company
+  `BUFFER_COMPANY_ID` the key `BUFFER_API_KEY`, for every other company its own sign-in. `BufferProblem` means that certainly nothing was posted; `Unclear` that nobody knows. Buffer has
   no protection against sending twice, so after `Unclear` a person must look. Tests answer for Buffer: nothing is sent.
+- `backend/app/buffer_login.py`: each company's sign-in at Buffer (OAuth with PKCE). Table `buffer_connections`, tokens encrypted with
+  `TOKEN_ENCRYPTION_KEY`. A refresh token works once, and using an old one ends the sign-in: so renew only in `access()`, which locks the row.
+  The API is in `accounts.py` (`/api/accounts/buffer`, `/sign-in`, `/callback`, `/sign-out`), the page in `BufferSignIn.jsx`.
+  `backend/https_callback.py` is only for the PC, because Buffer returns to https only. Setup: `docs/BUFFER_SIGN_IN.md`.
 - A real post stays `publishing` with an `external_id` until `_follow_up()` in `publisher.py` hears from Buffer that it is sent or refused.
   `posts.channel_id` keeps the account that the person saw: when another one is connected later, the post is not sent there.
 - `backend/app/post_numbers.py`: fills `post_metrics` twice a day for 31 days. Buffer itself asks the platforms once a day, and says 0
@@ -612,7 +617,9 @@ Step 3 of `docs/GAP_REPORT.md`, built on 2027-01-01 and reported to the user.
 Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an own Meta app later.
 
 - I1: a person signs in to Facebook and Instagram on buffer.com, and chooses the Page or account under Accounts. No passwords in MarketMind.
-- I2: one key in `.env` serves one company. Before selling to others, each company needs its own sign-in (Buffer's OAuth, or a Meta app).
+- I2: one key in `.env` serves one company. Every other company signs in to its own Buffer account (approved by the user on 2027-01-02; an own
+  Meta app later). Not tried with the real Buffer yet: it needs an App Client that the user registers.
+- I9: Company Admin and Social Media Manager sign in and out. Signing out disconnects the real accounts. No likes and views this way.
 - I3: our worker sends a post at its time. It is not planned at Buffer, so changing, cancelling and the approvals keep working here.
 - I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.
 - I5: ask the user before the first real post.

@@ -7,14 +7,17 @@ chosen here. MarketMind never asks for the password of an account.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import audit, social
+from app import audit, buffer, buffer_login, social
 from app.auth import Account, Db
+from app.config import settings
 from app.models import (
     AccountStatus,
+    BufferConnection,
     Platform,
     Post,
     PostStatus,
@@ -26,6 +29,9 @@ from app.permissions import Permission, require
 from app.platforms import NAMES
 from app.profile import CHANGED_BY_SOMEONE_ELSE
 from app.schemas import (
+    BufferSignIn,
+    BufferState,
+    BufferStatus,
     ContentVersion,
     SocialAccountConnect,
     SocialAccountInfo,
@@ -35,6 +41,7 @@ from app.tenancy import CompanySession
 
 router = APIRouter(prefix="/accounts", tags=["social accounts"])
 CanView = Depends(require(Permission.VIEW_COMPANY))
+Viewer = Annotated[Account, CanView]
 Connector = Annotated[Account, Depends(require(Permission.CONNECT_ACCOUNTS))]
 
 
@@ -83,17 +90,140 @@ def list_accounts(db: Db):
     return _list(db)
 
 
-def _channels(platform: Platform, account: Account) -> list:
+# The sign-in at Buffer
+
+SIGN_IN_COOKIE = "buffer_sign_in"
+COOKIE_PLACE = {"path": "/api/accounts/buffer", "httponly": True, "samesite": "lax"}
+
+
+@router.get("/buffer", response_model=BufferStatus)
+def buffer_status(account: Viewer, db: Db):
+    if settings.social_mode_default == "buffer" and buffer_login.uses_key(
+        account.company.id
+    ):
+        return BufferStatus(state=BufferState.KEY)
+    if not buffer_login.is_offered():
+        return BufferStatus(state=BufferState.NOT_OFFERED)
+    found = db.execute(
+        select(BufferConnection, User.full_name).join(
+            User, User.id == BufferConnection.signed_in_by_id
+        )
+    ).one_or_none()
+    if found is None:
+        return BufferStatus(state=BufferState.SIGNED_OUT)
+    row, name = found
+    return BufferStatus(
+        state=BufferState.ENDED if row.has_ended else BufferState.SIGNED_IN,
+        signed_in_by=name,
+        signed_in_at=row.signed_in_at,
+    )
+
+
+@router.post("/buffer/sign-in", response_model=BufferSignIn)
+def start_sign_in(account: Connector, response: Response):
+    """Gives the address of Buffer's page, where the person signs in and agrees."""
+    if buffer_login.uses_key(account.company.id) or not buffer_login.is_offered():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The sign-in at Buffer is not available here."
+        )
     try:
-        return social.channels(platform, account.company.id)
+        started = buffer_login.start(account.company.id, account.user.id)
+    except buffer.BufferProblem as problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
+    response.set_cookie(
+        SIGN_IN_COOKIE,
+        started.secret,
+        max_age=buffer_login.MINUTES_TO_SIGN_IN * 60,
+        secure=settings.app_env != "development",
+        **COOKIE_PLACE,
+    )
+    return BufferSignIn(url=started.url)
+
+
+@router.get("/buffer/callback")
+def finish_sign_in(
+    account: Connector,
+    request: Request,
+    db: Db,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    secret: Annotated[str | None, Cookie(alias=SIGN_IN_COOKIE)] = None,
+):
+    """Buffer sends the browser here. The page then says how it went."""
+    result = "failed"
+    if buffer_login.is_offered() and not buffer_login.uses_key(account.company.id):
+        try:
+            verifier = buffer_login.verifier_of(
+                secret, state, account.company.id, account.user.id
+            )
+            if error or not code:
+                result = "refused" if error == "access_denied" else "failed"
+            else:
+                _save_sign_in(db, request, account, buffer_login.exchange(code, verifier))
+                result = "done"
+        except (buffer_login.SignInEnded, buffer.BufferProblem, IntegrityError):
+            db.rollback()
+    answer = RedirectResponse(
+        f"{settings.frontend_url}/accounts?buffer={result}", status.HTTP_303_SEE_OTHER
+    )
+    answer.delete_cookie(SIGN_IN_COOKIE, **COOKIE_PLACE)
+    return answer
+
+
+def _save_sign_in(db, request, account: Account, tokens: buffer_login.Tokens) -> None:
+    db.commit()
+    row = buffer_login.locked(db)
+    if row is None:
+        row = BufferConnection()
+        db.add(row)
+    buffer_login.keep(row, tokens)
+    row.signed_in_by_id = account.user.id
+    row.signed_in_at = utc_now()
+    audit.record(db, "buffer_signed_in", request, user_id=account.user.id)
+    db.commit()
+
+
+@router.post("/buffer/sign-out", response_model=BufferStatus)
+def sign_out(account: Connector, request: Request, db: Db):
+    """Forgets the tokens. The real accounts are disconnected with them."""
+    db.commit()
+    row = buffer_login.locked(db)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nobody is signed in to Buffer.")
+    db.delete(row)
+    connected = db.scalars(
+        select(SocialAccount)
+        .where(
+            SocialAccount.is_mock.is_(False),
+            SocialAccount.status == AccountStatus.CONNECTED,
+        )
+        .with_for_update()
+    ).all()
+    for used in connected:
+        used.status = AccountStatus.DISCONNECTED
+        _record(db, "account_disconnected", request, account, used)
+    audit.record(db, "buffer_signed_out", request, user_id=account.user.id)
+    db.commit()
+    return buffer_status(account, db)
+
+
+# The accounts
+
+
+def _channels(db: CompanySession, platform: Platform, account: Account) -> list:
+    try:
+        return social.channels(
+            platform, lambda: buffer_login.access(db, account.company.id)
+        )
     except social.NotPosted as problem:
         raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
 
 
 @router.get("/{platform}/channels", response_model=list[SocialChannel])
-def list_channels(platform: Platform, account: Connector):
+def list_channels(platform: Platform, account: Connector, db: Db):
     """The real accounts to choose from. Empty where accounts are mocks."""
-    return _channels(platform, account)
+    return _channels(db, platform, account)
 
 
 def _lock(db: CompanySession, platform: Platform) -> SocialAccount | None:
@@ -128,7 +258,7 @@ def connect(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter a name.")
     if not is_mock:
         # Asked again, so that nobody connects an account that is not on the list.
-        found = {channel.id: channel for channel in _channels(platform, account)}
+        found = {channel.id: channel for channel in _channels(db, platform, account)}
         chosen = found.get(data.channel_id)
         if chosen is None:
             raise HTTPException(
