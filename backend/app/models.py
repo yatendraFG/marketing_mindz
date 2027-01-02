@@ -985,6 +985,21 @@ class BufferConnection(CompanyOwned, Base):
     signed_in_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class MetaConnection(CompanyOwned, Base):
+    """The company's own sign-in at Facebook. See meta_login.py."""
+
+    __tablename__ = "meta_connections"
+    __table_args__ = (UniqueConstraint("company_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_token: Mapped[str] = mapped_column(Text)  # encrypted, like the next one
+    page_token: Mapped[str | None] = mapped_column(Text)
+    page_id: Mapped[str | None] = mapped_column(String(100))  # empty: not chosen yet
+    has_ended: Mapped[bool] = mapped_column(default=False)  # a person must sign in again
+    signed_in_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    signed_in_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Post(Versioned, CompanyOwned, Base):
     """Content that a person wants to post at one moment, and what became of it."""
 

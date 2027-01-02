@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     buffer_client_id: str = ""
     buffer_client_secret: SecretStr = SecretStr("")
     buffer_redirect_url: str = ""  # empty: on the address of the pages
+    # Our own app at Meta, for Facebook Pages of every company: see meta_login.py.
+    meta_app_id: str = ""
+    meta_app_secret: SecretStr = SecretStr("")
+    meta_config_id: str = ""  # only for an app with "Facebook Login for Business"
+    meta_redirect_url: str = ""  # empty: on the address of the pages
+    meta_app_is_live: bool = False  # before, only testers can use it and see its posts
     token_encryption_key: SecretStr = SecretStr("")
 
     # Emails with a password link, also in the demo. See mailer.py.
@@ -77,6 +83,7 @@ class Settings(BaseSettings):
             self.gemini_api_key = self.tavily_api_key = SecretStr("")
             self.buffer_api_key, self.buffer_company_id = SecretStr(""), None
             self.buffer_client_id, self.buffer_client_secret = "", SecretStr("")
+            self.meta_app_id, self.meta_app_secret = "", SecretStr("")
         return self
 
 

@@ -59,6 +59,16 @@ Read on 2027-01-01. Nothing of this is built.
 - Facebook: [Page Public Content Access](https://developers.facebook.com/docs/features-reference/page-public-content-access) gives public posts
   of other Pages. It needs App Review and business verification.
 
+## Our own app at Meta, used for Facebook Pages
+
+Checked on 2027-01-02; the addresses are in `backend/app/meta.py`, the steps in `docs/META_APP.md`.
+
+- In development mode only people with a role on the app can use it, and only they can see its posts.
+- For everybody else: Advanced Access, which needs Business Verification and App Review.
+- Return addresses need https by default, and must be in a list, letter for letter.
+- A token of a person lasts about 60 days. The token of a Page that comes from it has no end date, but ends with a new password.
+- `post_impressions` is gone; `post_media_view` takes its place.
+
 ## Buffer, used for Facebook and Instagram
 
 Checked on 2027-01-01 in its [guides](https://developers.buffer.com/guides/posts-and-scheduling.html) and [reference](https://developers.buffer.com/reference.html).

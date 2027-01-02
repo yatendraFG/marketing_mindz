@@ -1,8 +1,8 @@
 """The company's accounts on social platforms: one for each platform.
 
 In mock mode nobody signs in anywhere, and the account does not exist. Real
-accounts are connected on buffer.com, with the platform's own sign-in page, and
-chosen here. MarketMind never asks for the password of an account.
+accounts are connected with the platform's own sign-in page, on buffer.com or directly
+(meta_api.py), and chosen here. MarketMind never asks for the password of an account.
 """
 
 from typing import Annotated
@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import audit, buffer, buffer_login, social
+from app import audit, buffer_login, connections, meta, meta_login, social, vault
 from app.auth import Account, Db
 from app.config import settings
 from app.models import (
@@ -28,10 +28,11 @@ from app.models import (
 from app.permissions import Permission, require
 from app.platforms import NAMES
 from app.profile import CHANGED_BY_SOMEONE_ELSE
+from app.provider import Problem
 from app.schemas import (
-    BufferSignIn,
-    BufferState,
-    BufferStatus,
+    SignInPage,
+    SignInState,
+    SignInStatus,
     ContentVersion,
     SocialAccountConnect,
     SocialAccountInfo,
@@ -96,30 +97,30 @@ SIGN_IN_COOKIE = "buffer_sign_in"
 COOKIE_PLACE = {"path": "/api/accounts/buffer", "httponly": True, "samesite": "lax"}
 
 
-@router.get("/buffer", response_model=BufferStatus)
+@router.get("/buffer", response_model=SignInStatus)
 def buffer_status(account: Viewer, db: Db):
     if settings.social_mode_default == "buffer" and buffer_login.uses_key(
         account.company.id
     ):
-        return BufferStatus(state=BufferState.KEY)
+        return SignInStatus(state=SignInState.KEY)
     if not buffer_login.is_offered():
-        return BufferStatus(state=BufferState.NOT_OFFERED)
+        return SignInStatus(state=SignInState.NOT_OFFERED)
     found = db.execute(
         select(BufferConnection, User.full_name).join(
             User, User.id == BufferConnection.signed_in_by_id
         )
     ).one_or_none()
     if found is None:
-        return BufferStatus(state=BufferState.SIGNED_OUT)
+        return SignInStatus(state=SignInState.SIGNED_OUT)
     row, name = found
-    return BufferStatus(
-        state=BufferState.ENDED if row.has_ended else BufferState.SIGNED_IN,
+    return SignInStatus(
+        state=SignInState.ENDED if row.has_ended else SignInState.SIGNED_IN,
         signed_in_by=name,
         signed_in_at=row.signed_in_at,
     )
 
 
-@router.post("/buffer/sign-in", response_model=BufferSignIn)
+@router.post("/buffer/sign-in", response_model=SignInPage)
 def start_sign_in(account: Connector, response: Response):
     """Gives the address of Buffer's page, where the person signs in and agrees."""
     if buffer_login.uses_key(account.company.id) or not buffer_login.is_offered():
@@ -127,17 +128,17 @@ def start_sign_in(account: Connector, response: Response):
             status.HTTP_409_CONFLICT, "The sign-in at Buffer is not available here."
         )
     try:
-        started = buffer_login.start(account.company.id, account.user.id)
-    except buffer.BufferProblem as problem:
+        url, secret = buffer_login.start(account.company.id, account.user.id)
+    except Problem as problem:
         raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
     response.set_cookie(
         SIGN_IN_COOKIE,
-        started.secret,
-        max_age=buffer_login.MINUTES_TO_SIGN_IN * 60,
+        secret,
+        max_age=vault.MINUTES_TO_SIGN_IN * 60,
         secure=settings.app_env != "development",
         **COOKIE_PLACE,
     )
-    return BufferSignIn(url=started.url)
+    return SignInPage(url=url)
 
 
 @router.get("/buffer/callback")
@@ -154,15 +155,15 @@ def finish_sign_in(
     result = "failed"
     if buffer_login.is_offered() and not buffer_login.uses_key(account.company.id):
         try:
-            verifier = buffer_login.verifier_of(
-                secret, state, account.company.id, account.user.id
+            verifier = vault.note_of(
+                secret, state, buffer_login.PURPOSE, account.company.id, account.user.id
             )
             if error or not code:
                 result = "refused" if error == "access_denied" else "failed"
             else:
                 _save_sign_in(db, request, account, buffer_login.exchange(code, verifier))
                 result = "done"
-        except (buffer_login.SignInEnded, buffer.BufferProblem, IntegrityError):
+        except (vault.Unreadable, buffer_login.SignInEnded, Problem, IntegrityError):
             db.rollback()
     answer = RedirectResponse(
         f"{settings.frontend_url}/accounts?buffer={result}", status.HTTP_303_SEE_OTHER
@@ -184,9 +185,9 @@ def _save_sign_in(db, request, account: Account, tokens: buffer_login.Tokens) ->
     db.commit()
 
 
-@router.post("/buffer/sign-out", response_model=BufferStatus)
+@router.post("/buffer/sign-out", response_model=SignInStatus)
 def sign_out(account: Connector, request: Request, db: Db):
-    """Forgets the tokens. The real accounts are disconnected with them."""
+    """Forgets the tokens. The accounts of Buffer are disconnected with them."""
     db.commit()
     row = buffer_login.locked(db)
     if row is None:
@@ -196,6 +197,7 @@ def sign_out(account: Connector, request: Request, db: Db):
         select(SocialAccount)
         .where(
             SocialAccount.is_mock.is_(False),
+            SocialAccount.channel_id.not_like(f"{meta.PREFIX}%"),
             SocialAccount.status == AccountStatus.CONNECTED,
         )
         .with_for_update()
@@ -213,9 +215,7 @@ def sign_out(account: Connector, request: Request, db: Db):
 
 def _channels(db: CompanySession, platform: Platform, account: Account) -> list:
     try:
-        return social.channels(
-            platform, lambda: buffer_login.access(db, account.company.id)
-        )
+        return connections.channels(db, account.company.id, platform)
     except social.NotPosted as problem:
         raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
 
@@ -226,8 +226,30 @@ def list_channels(platform: Platform, account: Connector, db: Db):
     return _channels(db, platform, account)
 
 
-def _lock(db: CompanySession, platform: Platform) -> SocialAccount | None:
+def _find_page(db: CompanySession, page_id: str) -> meta.Page:
+    """The same Page with its token, which the list of accounts never has."""
+    try:
+        for page in meta.pages(meta_login.access(db).person):
+            if page.channel.id == page_id and not page.channel.problem:
+                return page
+    except Problem as problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
+    raise CHANGED_BY_SOMEONE_ELSE
+
+
+def _keep_page(db: CompanySession, page: meta.Page) -> None:
+    row = meta_login.locked(db)
+    if row is None:  # somebody signed out at this moment
+        raise CHANGED_BY_SOMEONE_ELSE
+    meta_login.keep_page(row, page)
+
+
+def _lock(
+    db: CompanySession, platform: Platform, page: meta.Page | None = None
+) -> SocialAccount | None:
     db.commit()
+    if page:  # always before the account, so that nobody waits in a circle
+        _keep_page(db, page)
     return db.scalar(
         select(SocialAccount)
         .where(SocialAccount.platform == platform)
@@ -253,7 +275,7 @@ def connect(
         is_mock = social.accounts_are_mock(platform)
     except social.NotPosted as problem:
         raise HTTPException(status.HTTP_409_CONFLICT, str(problem)) from None
-    name, channel_id = data.name, None
+    name, channel_id, page = data.name, None, None
     if is_mock and not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter a name.")
     if not is_mock:
@@ -267,7 +289,9 @@ def connect(
         if chosen.problem:
             raise HTTPException(status.HTTP_409_CONFLICT, chosen.problem)
         name, channel_id = chosen.name, chosen.id
-    row = _lock(db, platform)
+        if channel_id.startswith(meta.PREFIX):
+            page = _find_page(db, channel_id)
+    row = _lock(db, platform, page)
     is_upgrade = row is not None and row.is_mock and not is_mock
     if row and row.status is AccountStatus.CONNECTED and not is_upgrade:
         raise HTTPException(

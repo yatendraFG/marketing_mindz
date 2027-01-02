@@ -71,7 +71,7 @@ Each stage still builds its backend and pages together, instead of the whole bac
 | Internet search | Tavily, 1,000 free searches a month |
 | Knowledge search | Local embeddings (`BAAI/bge-small-en-v1.5`) stored in MySQL, compared in Python |
 | Background jobs | APScheduler in a separate worker, with jobs saved in MySQL |
-| Real posting | Buffer's web API (free plan: 3 accounts) for Facebook and Instagram; an own Meta app later |
+| Real posting | Our own app at Meta for Facebook, and Buffer's web API (free plan: 3 accounts) for Facebook and Instagram |
 | Testing | pytest; Playwright for key screens |
 
 LangChain and LangGraph are installed for Stage 4. Loading both takes about 60 MB, so only the separate research program does it.
@@ -140,6 +140,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
 | Plan V2, 4 | Facebook and Instagram through Buffer, and their numbers | 9, 13, 14 | Done for Facebook; Instagram is still to be tried |
 | My week | Ready posts for a week, also several about the same topic; the selected ones are scheduled together | 6, 10 to 13 | Done |
 | Own accounts | Each company signs in to its own Buffer account | 9, 13 | Built; to be tried with the real Buffer |
+| Own Meta app | "Connect Facebook" without Buffer, for every company | 9, 13, 14 | Built; to be tried with the real Facebook |
 | 12 | Paid AI, an own Meta app, then YouTube | 3, 4, 5, 6, 10, 13, 14 | Not started |
 
 ## Current state
@@ -328,7 +329,7 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   It checks approval, account and files once more. The state `publishing` is saved before the platform is asked, so a crash never causes a
   second post: `is_uncertain` then asks a person to look. Only `social.NotPosted` with `temporary` is tried again.
 - `backend/app/social.py`: the only place that talks to platforms. `SOCIAL_MODE_DEFAULT=mock` posts nothing; with `buffer`, Facebook and Instagram
-  are real and the others stay mocks; `real` (own apps) is refused. A mock account or post never becomes real by changing the mode.
+  are real and the others stay mocks; `real` is only our own app at Meta, and refused without it. A mock account or post never becomes real by changing the mode.
 - `backend/app/buffer.py`: Buffer's web API, only used by `social.py`. Every function gets an `Access` from `buffer_login.py`: for the company
   `BUFFER_COMPANY_ID` the key `BUFFER_API_KEY`, for every other company its own sign-in. `BufferProblem` means that certainly nothing was posted; `Unclear` that nobody knows. Buffer has
   no protection against sending twice, so after `Unclear` a person must look. Tests answer for Buffer: nothing is sent.
@@ -336,6 +337,11 @@ The PC has 8 GB RAM and no dedicated graphics card: keep things light, with no D
   `TOKEN_ENCRYPTION_KEY`. A refresh token works once, and using an old one ends the sign-in: so renew only in `access()`, which locks the row.
   The API is in `accounts.py` (`/api/accounts/buffer`, `/sign-in`, `/callback`, `/sign-out`), the page in `BufferSignIn.jsx`.
   `backend/https_callback.py` is only for the PC, because Buffer returns to https only. Setup: `docs/BUFFER_SIGN_IN.md`.
+- `backend/app/meta.py`: Facebook Pages through Meta's Graph API, without Buffer. Its IDs begin with `meta:` in `channel_id` and `external_id`.
+  `provider.py` has what it shares with `buffer.py`; `vault.py` encrypts tokens and proves who started a sign-in; `connections.py` decides which
+  of the two a company can reach. `SignInEnded` in an answer makes the page ask to connect again. Setup and limits: `docs/META_APP.md`.
+- `backend/app/meta_login.py` and `meta_api.py` (`/api/accounts/meta`, `/sign-in`, `/callback`, `/sign-out`): table `meta_connections`, with the
+  token of the person (only for the list of Pages) and of the chosen Page (for posting). Lock order: this row, then the account. Page: `FacebookSignIn.jsx`.
 - A real post stays `publishing` with an `external_id` until `_follow_up()` in `publisher.py` hears from Buffer that it is sent or refused.
   `posts.channel_id` keeps the account that the person saw: when another one is connected later, the post is not sent there.
 - `backend/app/post_numbers.py`: fills `post_metrics` twice a day for 31 days. Buffer itself asks the platforms once a day, and says 0
@@ -619,6 +625,8 @@ Step 4 of `docs/GAP_REPORT.md`. The user approved Buffer on 2027-01-01, with an 
 - I1: a person signs in to Facebook and Instagram on buffer.com, and chooses the Page or account under Accounts. No passwords in MarketMind.
 - I2: one key in `.env` serves one company. Every other company signs in to its own Buffer account (approved by the user on 2027-01-02; an own
   Meta app later). Not tried with the real Buffer yet: it needs an App Client that the user registers.
+- I10: every company can connect its own Facebook Page directly (approved by the user on 2027-01-02). Until Meta has reviewed the app, only its
+  testers can connect, and only they see the posts; the page says so until `META_APP_IS_LIVE=true`. Instagram is not built for this way.
 - I9: Company Admin and Social Media Manager sign in and out. Signing out disconnects the real accounts. No likes and views this way.
 - I3: our worker sends a post at its time. It is not planned at Buffer, so changing, cancelling and the approvals keep working here.
 - I4: samples are never posted for real. Personal Instagram accounts and Facebook groups cannot be used, and the page says why.

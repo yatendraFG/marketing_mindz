@@ -27,6 +27,8 @@ def test_a_demo_is_never_real(monkeypatch):
         "BUFFER_API_KEY",
         "BUFFER_CLIENT_ID",
         "BUFFER_CLIENT_SECRET",
+        "META_APP_ID",
+        "META_APP_SECRET",
     ):
         monkeypatch.setenv(key, "secret")
 
@@ -35,6 +37,7 @@ def test_a_demo_is_never_real(monkeypatch):
     assert (demo.ai_mode, demo.social_mode_default) == ("mock", "mock")
     assert demo.buffer_company_id is None
     assert demo.buffer_client_id == demo.buffer_client_secret.get_secret_value() == ""
+    assert demo.meta_app_id == demo.meta_app_secret.get_secret_value() == ""
     for key in (demo.gemini_api_key, demo.tavily_api_key, demo.buffer_api_key):
         assert key.get_secret_value() == ""
 

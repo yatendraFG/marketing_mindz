@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 from app.config import settings
 from app.models import Metric, Platform
+from app.provider import Channel, Numbers, Problem, State, Unclear
 
 URL = "https://api.buffer.com"
 UPLOAD_URL = "https://uploads.buffer.com/uploads"
@@ -61,16 +62,8 @@ REFUSED = {
 }
 
 
-class BufferProblem(Exception):
-    """Buffer certainly did nothing. The message is shown to the user."""
-
-    def __init__(self, message: str, *, temporary: bool = False) -> None:
-        super().__init__(message)
-        self.temporary = temporary
-
-
-class Unclear(Exception):
-    """Nobody knows whether Buffer did it."""
+class BufferProblem(Problem):
+    pass
 
 
 class Access(NamedTuple):
@@ -78,28 +71,6 @@ class Access(NamedTuple):
 
     token: str
     is_signed_in: bool = False  # False: the key in .env
-
-
-class Channel(NamedTuple):
-    id: str
-    name: str
-    kind: str
-    problem: str | None  # why it cannot be used
-    organization: str
-
-
-class State(NamedTuple):
-    """What became of a post. Neither sent nor error: Buffer is still busy."""
-
-    is_sent: bool
-    url: str | None = None
-    error: str | None = None
-    needs_person: bool = False  # it can still go out at Buffer
-
-
-class Numbers(NamedTuple):
-    values: dict[Metric, int]
-    measured_at: datetime
 
 
 def check_company(company_id: int) -> None:

@@ -456,6 +456,8 @@ const ACTIONS = {
   account_disconnected: 'Disconnected a social account',
   buffer_signed_in: 'Signed in to Buffer',
   buffer_signed_out: 'Signed out of Buffer',
+  facebook_signed_in: 'Connected Facebook',
+  facebook_signed_out: 'Signed out of Facebook',
   post_requested: 'Asked to publish now',
   post_scheduled: 'Scheduled a post',
   post_rescheduled: 'Scheduled a post again',

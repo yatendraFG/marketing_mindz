@@ -1,7 +1,8 @@
 """Gets the numbers of real posts for the analytics. The worker runs this.
 
-Buffer asks the platforms once a day, and stops 30 days after a post. So we ask
-twice a day, for 31 days. Numbers are never made up: without an answer there are none.
+Buffer asks the platforms once a day, and stops 30 days after a post. Facebook
+itself also renews most of them once a day. So we ask twice a day, for 31 days.
+Numbers are never made up: without an answer there are none.
 """
 
 import logging
@@ -9,7 +10,7 @@ from datetime import timedelta
 
 from sqlalchemy import Engine, or_, select
 
-from app import buffer_login, social
+from app import connections, social
 from app.models import Post, PostMetric, PostStatus, utc_now
 from app.tenancy import ALL_COMPANIES, CompanySession
 
@@ -51,13 +52,14 @@ def update(engine: Engine) -> None:
         return
     while found := _next(engine):
         company_id, ids = found
-        try:
-            access = buffer_login.for_worker(lambda: CompanySession(engine), company_id)
-            numbers = social.numbers(list(ids), access)
-        except Exception as error:
-            # Tried again in 12 hours. The posts themselves are not affected.
-            logger.warning("No numbers of posts: %s", type(error).__name__)
-            numbers = {}
+        access = connections.for_worker(lambda: CompanySession(engine), company_id)
+        numbers = {}
+        for group in social.groups(list(ids)):
+            try:
+                numbers |= social.numbers(group, access)
+            except Exception as error:
+                # Tried again in 12 hours. The posts themselves are not affected.
+                logger.warning("No numbers of posts: %s", type(error).__name__)
         with CompanySession(engine) as db:
             db.enter_company(company_id)
             posts = db.scalars(

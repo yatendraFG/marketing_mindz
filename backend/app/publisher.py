@@ -7,7 +7,7 @@ checks everything once more right before posting:
 - A post is marked as "publishing" before the platform is asked. When the program
   stops in between, nobody knows whether it was posted, so a person must look.
 - Only after an answer that nothing was posted is it tried again, up to 3 times.
-- A real post is still on its way when Buffer has taken it. It stays "publishing",
+- A real post is still on its way when the other side has it. It stays "publishing",
   and the publisher asks what became of it until it is known.
 """
 
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, or_, select
 
-from app import audit, buffer_login, social, storage
+from app import audit, connections, social, storage
 from app.approved import approved_contents
 from app.models import (
     AccountStatus,
@@ -60,8 +60,8 @@ def publish_due(engine: Engine, lock: AbstractContextManager[bool]) -> None:
             publish(engine, *found)
 
 
-def _access(engine: Engine, company_id: int) -> social.FindAccess:
-    return buffer_login.for_worker(lambda: CompanySession(engine), company_id)
+def _access(engine: Engine, company_id: int) -> social.Access:
+    return connections.for_worker(lambda: CompanySession(engine), company_id)
 
 
 def _pick_up_leftovers(engine: Engine) -> None:

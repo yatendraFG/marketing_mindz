@@ -15,16 +15,15 @@ Checked on 2027-01-02: https://developers.buffer.com/guides/authentication.html
 
 import base64
 import hashlib
-import json
 import secrets
 from collections.abc import Callable
 from datetime import timedelta
 from typing import NamedTuple
 from urllib.parse import urlencode
 
-from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 
+from app import vault
 from app.buffer import Access, BufferProblem, check_company
 from app.config import settings
 from app.models import BufferConnection, utc_now
@@ -35,7 +34,7 @@ TOKEN_URL = "https://auth.buffer.com/token"
 CALLBACK = "/api/accounts/buffer/callback"
 SCOPES = "account:read posts:read posts:write assets:read assets:write offline_access"
 SECONDS = 30
-MINUTES_TO_SIGN_IN = 15
+PURPOSE = "buffer"
 MARGIN = timedelta(minutes=5)  # a big video takes a while to upload
 SIGN_IN_AGAIN = "The sign-in at Buffer has ended. Open Accounts, and sign in again."
 TRY_LATER = "Buffer has a problem at the moment. Please try again later."
@@ -45,26 +44,10 @@ class SignInEnded(Exception):
     """Buffer does not accept this code or refresh token any more."""
 
 
-class Started(NamedTuple):
-    url: str  # of Buffer's page
-    secret: str  # encrypted, for a cookie that page scripts cannot read
-
-
 class Tokens(NamedTuple):
     access: str
     refresh: str
     seconds: int
-
-
-def _locker() -> Fernet:
-    try:
-        return Fernet(settings.token_encryption_key.get_secret_value())
-    except ValueError:
-        raise BufferProblem("TOKEN_ENCRYPTION_KEY in .env is missing or wrong.") from None
-
-
-def _encrypt(text: str) -> str:
-    return _locker().encrypt(text.encode()).decode()
 
 
 def uses_key(company_id: int) -> bool:
@@ -88,35 +71,22 @@ def redirect_url() -> str:
     return settings.buffer_redirect_url or settings.frontend_url + CALLBACK
 
 
-def start(company_id: int, user_id: int) -> Started:
-    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+def start(company_id: int, user_id: int) -> tuple[str, str]:
+    """The address of Buffer's page, and the secret for the cookie."""
+    verifier = secrets.token_urlsafe(48)
+    ticket = vault.ticket(PURPOSE, company_id, user_id, verifier)
     digest = hashlib.sha256(verifier.encode()).digest()
     query = {
         "client_id": settings.buffer_client_id,
         "redirect_uri": redirect_url(),
         "response_type": "code",
         "scope": SCOPES,
-        "state": state,
+        "state": ticket.state,
         "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
         "code_challenge_method": "S256",
         "prompt": "consent",
     }
-    about = {"state": state, "verifier": verifier, "for": [company_id, user_id]}
-    return Started(f"{SIGN_IN_URL}?{urlencode(query)}", _encrypt(json.dumps(about)))
-
-
-def verifier_of(secret: str | None, state: str, company_id: int, user_id: int) -> str:
-    """Only the browser and person that started may finish, and only soon after."""
-    try:
-        text = _locker().decrypt((secret or "").encode(), ttl=MINUTES_TO_SIGN_IN * 60)
-    except InvalidToken:
-        raise SignInEnded from None
-    about = json.loads(text)
-    if about["for"] != [company_id, user_id] or not secrets.compare_digest(
-        about["state"].encode(), state.encode()
-    ):
-        raise SignInEnded
-    return about["verifier"]
+    return f"{SIGN_IN_URL}?{urlencode(query)}", ticket.secret
 
 
 def _ask(**data: str) -> Tokens:
@@ -161,8 +131,8 @@ def exchange(code: str, verifier: str) -> Tokens:
 
 
 def keep(row: BufferConnection, tokens: Tokens) -> None:
-    row.access_token = _encrypt(tokens.access)
-    row.refresh_token = _encrypt(tokens.refresh)
+    row.access_token = vault.encrypt(tokens.access)
+    row.refresh_token = vault.encrypt(tokens.refresh)
     row.expires_at = utc_now() + timedelta(seconds=tokens.seconds)
     row.has_ended = False
 
@@ -190,10 +160,10 @@ def access(db: CompanySession, company_id: int) -> Access:
         if row.has_ended:
             raise SignInEnded
         if row.expires_at <= utc_now() + MARGIN:
-            old = _locker().decrypt(row.refresh_token.encode()).decode()
+            old = vault.decrypt(row.refresh_token)
             keep(row, _ask(grant_type="refresh_token", refresh_token=old))
-        return Access(_locker().decrypt(row.access_token.encode()).decode(), True)
-    except (SignInEnded, InvalidToken):
+        return Access(vault.decrypt(row.access_token), True)
+    except (SignInEnded, vault.Unreadable):
         row.has_ended = True
         raise BufferProblem(SIGN_IN_AGAIN) from None
     finally:

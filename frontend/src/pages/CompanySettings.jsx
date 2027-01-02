@@ -42,7 +42,7 @@ function Connections() {
           <Connection name="Social media" isMock={data.social_is_mock}>
             {data.social_is_mock
               ? 'Nothing is posted on a real platform.'
-              : `${data.real_platforms.map((name) => PLATFORMS[name]).join(' and ')}: approved content is posted on your real accounts, through Buffer. The other platforms are mocks.`}{' '}
+              : `${data.real_platforms.map((name) => PLATFORMS[name]).join(' and ')}: approved content is posted on your real accounts. The other platforms are mocks.`}{' '}
             <Link to="/accounts">Social accounts</Link>
           </Connection>
           <Connection name="Search in your documents">

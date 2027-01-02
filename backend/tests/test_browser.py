@@ -1278,6 +1278,64 @@ def test_choosing_a_real_account(new_page):
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
 
 
+def test_connecting_facebook_without_buffer(new_page):
+    """With made-up answers, because tests never ask Facebook."""
+    page = new_page()
+    register(page, "Direct Bakery", "admin@direct.example")
+    empty = {"name": None, "is_mock": False, "is_connected": False, "scheduled_posts": 0}
+    row = empty | {"platform": "facebook", "can_be_real": True, "version": 0}
+    bakery = {"id": "meta:1", "name": "Real Page", "kind": "Page", "problem": None}
+    status = {"state": "signed_out", "is_live": False}
+    status |= {"signed_in_by": None, "signed_in_at": None}
+    found, results = [], iter(["incomplete", "done"])
+
+    def sign_in(route):
+        result = next(results)
+        if result == "done":
+            status.update(state="signed_in", signed_in_by="Asha")
+            status["signed_in_at"] = "2027-01-01T10:00:00Z"
+        route.fulfill(json={"url": f"{SITE_URL}/accounts?facebook={result}"})
+
+    def connect(route):
+        assert route.request.post_data_json == {"channel_id": "meta:1"}
+        done = {"name": "Real Page", "is_connected": True, "connected_by": "Asha"}
+        row.update(done | {"connected_at": "2027-01-01T10:00:00Z", "version": 1})
+        route.fulfill(json=[row])
+
+    off = {"state": "not_offered", "signed_in_by": None, "signed_in_at": None}
+    page.route("**/api/accounts", lambda route: route.fulfill(json=[row]))
+    page.route("**/api/accounts/buffer", lambda route: route.fulfill(json=off))
+    page.route("**/api/accounts/meta", lambda route: route.fulfill(json=status))
+    page.route("**/api/accounts/meta/sign-in", sign_in)
+    page.route(
+        "**/api/accounts/facebook/channels", lambda route: route.fulfill(json=found)
+    )
+    page.route("**/api/accounts/facebook/connect", connect)
+    page.goto("/accounts")
+    box = page.get_by_role("region", name="Your Facebook")
+    facebook = page.get_by_role("listitem", name="Facebook")
+    expect(box).to_contain_text("only they can see the posts")
+    expect(facebook).to_contain_text("above first")
+    expect(page.get_by_role("region", name="Buffer")).to_have_count(0)
+    box.get_by_role("button", name="Connect Facebook").click()
+    expect(box).to_contain_text("did not give all permissions")
+    box.get_by_role("button", name="Connect Facebook").click()
+    # Back from Facebook, the list of Pages is open at once.
+    expect(box).to_contain_text("Now choose your Page")
+    expect(facebook).to_contain_text("Facebook showed no Page")
+    expect(facebook.get_by_role("link", name="Open Buffer")).to_have_count(0)
+    found.append(bakery)
+    page.reload()
+    facebook.get_by_label("Your Facebook account").select_option("Real Page (Page)")
+    facebook.get_by_role("button", name="Save").click()
+    expect(facebook.get_by_role("status")).to_contain_text("Connected Real")
+    status["state"] = "ended"
+    page.goto("/accounts")
+    expect(box).to_contain_text("planned posts will fail")
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+
+
 def test_business_reports(new_page, work):
     admin, viewer = new_page(), new_page()
     register(admin, "Report Bakery", "admin@report.example")

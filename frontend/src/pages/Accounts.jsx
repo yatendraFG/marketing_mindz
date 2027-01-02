@@ -1,13 +1,15 @@
 // The company's accounts on the social platforms.
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import BufferSignIn from '../BufferSignIn.jsx'
+import FacebookSignIn from '../FacebookSignIn.jsx'
 import { canConnectAccounts, useAccount, useAction, useLoad } from '../hooks.js'
 import { formatTime, PLATFORMS } from '../labels.js'
 import { Badge, ConfirmButton, ErrorMessage, Field, Page, SaveForm } from '../ui.jsx'
 
-// The real accounts that are connected at Buffer. One of them is chosen.
-function Channels({ platform, onCancel, onSave }) {
+// The real accounts to choose from: of Buffer, of the person's Facebook, or both.
+function Channels({ platform, hasBuffer, onCancel, onSave }) {
   const { data, error } = useLoad(`/accounts/${platform}/channels`)
   const name = PLATFORMS[platform]
   const usable = data?.filter((channel) => !channel.problem)
@@ -17,8 +19,9 @@ function Channels({ platform, onCancel, onSave }) {
       {!data && !error && <p role="status">Looking for your accounts…</p>}
       {data?.length === 0 && (
         <p className="notice">
-          There is no {name} account in Buffer yet. Connect it there first, then come
-          back.
+          {hasBuffer
+            ? `There is no ${name} account in Buffer yet. Connect it there first, then come back.`
+            : 'Facebook showed no Page. Sign in to Facebook again, and choose the Page that MarketMind may use. You need a role on that Page.'}
         </p>
       )}
       {data
@@ -40,14 +43,16 @@ function Channels({ platform, onCancel, onSave }) {
         </SaveForm>
       ) : (
         <div className="row">
-          <a
-            className="button"
-            href="https://publish.buffer.com/channels/connect"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open Buffer
-          </a>
+          {hasBuffer && (
+            <a
+              className="button"
+              href="https://publish.buffer.com/channels/connect"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open Buffer
+            </a>
+          )}
           <button type="button" onClick={onCancel}>
             Cancel
           </button>
@@ -57,9 +62,9 @@ function Channels({ platform, onCancel, onSave }) {
   )
 }
 
-// canBeReal: false while nobody of the company is signed in to Buffer.
-function Platform({ row, canEdit, canBeReal, onChanged }) {
-  const [connecting, setConnecting] = useState(false)
+// canBeReal: false while nobody of the company is signed in where it is needed.
+function Platform({ row, canEdit, canBeReal, hasBuffer, signInFirst, isOpen, onChanged }) {
+  const [connecting, setConnecting] = useState(isOpen)
   const { busy, error, run } = useAction()
   const name = PLATFORMS[row.platform]
   const disconnect = () =>
@@ -115,6 +120,7 @@ function Platform({ row, canEdit, canBeReal, onChanged }) {
         {connecting && row.can_be_real && (
           <Channels
             platform={row.platform}
+            hasBuffer={hasBuffer}
             onCancel={() => setConnecting(false)}
             onSave={connect}
           />
@@ -134,7 +140,7 @@ function Platform({ row, canEdit, canBeReal, onChanged }) {
           </SaveForm>
         )}
         {canEdit && !connecting && row.can_be_real && !canBeReal && !row.is_connected && (
-          <p className="muted">Sign in to Buffer first, to connect {name}.</p>
+          <p className="muted">{signInFirst}</p>
         )}
         {canEdit && !connecting && (
           <div className="row">
@@ -177,7 +183,16 @@ export default function Accounts() {
   const canEdit = canConnectAccounts(useAccount().account)
   const { data, error, reload } = useLoad('/accounts')
   const buffer = useLoad('/accounts/buffer')
-  const canBeReal = ['key', 'signed_in'].includes(buffer.data?.state)
+  const meta = useLoad('/accounts/meta')
+  const result = useSearchParams()[0].get('facebook')
+  const hasBuffer = ['key', 'signed_in'].includes(buffer.data?.state)
+  const hasFacebook = meta.data?.state === 'signed_in'
+  const offersFacebook = Boolean(meta.data) && meta.data.state !== 'not_offered'
+  const reloadAll = () => {
+    buffer.reload()
+    meta.reload()
+    reload()
+  }
   const real = (data ?? [])
     .filter((row) => row.can_be_real)
     .map((row) => PLATFORMS[row.platform])
@@ -185,21 +200,26 @@ export default function Accounts() {
     <Page title="Social accounts">
       {real.length > 0 && (
         <p className="notice">
-          {real.join(' and ')}: you sign in on buffer.com, and choose the account here.
-          MarketMind uses the Buffer API and never sees your password. Posts on a real
-          account are public.
+          {real.join(' and ')}: you sign in on{' '}
+          {offersFacebook ? 'the website of the platform or on buffer.com' : 'buffer.com'},
+          and choose the account here. MarketMind never sees your password. Posts on a
+          real account are public.
         </p>
       )}
-      {real.length > 0 && buffer.data && (
-        <BufferSignIn
-          status={buffer.data}
+      {offersFacebook && (
+        <FacebookSignIn
+          status={meta.data}
+          result={result}
           canEdit={canEdit}
-          onChanged={() => {
-            buffer.reload()
-            reload()
-          }}
+          onChanged={reloadAll}
         />
       )}
+      {real.length > 0 &&
+        buffer.data &&
+        meta.data &&
+        !(offersFacebook && buffer.data.state === 'not_offered') && (
+          <BufferSignIn status={buffer.data} canEdit={canEdit} onChanged={reloadAll} />
+        )}
       {data?.some((row) => !row.can_be_real) && (
         <p className="notice">
           <Badge kind="sample">Mock</Badge>
@@ -210,17 +230,32 @@ export default function Accounts() {
           posted anywhere.
         </p>
       )}
-      <ErrorMessage>{error ?? buffer.error}</ErrorMessage>
+      <ErrorMessage>{error ?? buffer.error ?? meta.error}</ErrorMessage>
       <ul className="list" aria-label="Platforms">
-        {data?.map((row) => (
-          <Platform
-            key={row.platform}
-            row={row}
-            canEdit={canEdit}
-            canBeReal={canBeReal}
-            onChanged={reload}
-          />
-        ))}
+        {buffer.data &&
+          meta.data &&
+          data?.map((row) => {
+            const isFacebook = row.platform === 'facebook'
+            const isReady = isFacebook && hasFacebook
+            return (
+              <Platform
+                key={row.platform}
+                row={row}
+                canEdit={canEdit}
+                canBeReal={hasBuffer || isReady}
+                hasBuffer={hasBuffer}
+                signInFirst={
+                  isFacebook && offersFacebook
+                    ? 'Press “Connect Facebook” above first.'
+                    : `Sign in to Buffer first, to connect ${PLATFORMS[row.platform]}.`
+                }
+                isOpen={
+                  isReady && canEdit && result === 'done' && (!row.is_connected || row.is_mock)
+                }
+                onChanged={reload}
+              />
+            )
+          })}
       </ul>
     </Page>
   )

@@ -1167,7 +1167,7 @@ class SocialChannel(BaseModel):
     problem: str | None
 
 
-class BufferState(enum.StrEnum):
+class SignInState(enum.StrEnum):
     NOT_OFFERED = "not_offered"  # real accounts are switched off, or not set up
     KEY = "key"  # the company of the key in .env
     SIGNED_OUT = "signed_out"
@@ -1175,16 +1175,20 @@ class BufferState(enum.StrEnum):
     ENDED = "ended"  # a person must sign in again
 
 
-class BufferStatus(BaseModel):
-    """The company's sign-in at Buffer. Never contains a token."""
+class SignInStatus(BaseModel):
+    """The company's sign-in at Buffer or Facebook. Never contains a token."""
 
-    state: BufferState
+    state: SignInState
     signed_in_by: str | None = None
     signed_in_at: datetime | None = None
 
 
-class BufferSignIn(BaseModel):
-    url: str  # of Buffer's own page
+class MetaStatus(SignInStatus):
+    is_live: bool = False  # False: only testers can use it, and see its posts
+
+
+class SignInPage(BaseModel):
+    url: str  # of the other website's own page
 
 
 class SocialAccountInfo(BaseModel):

@@ -8,6 +8,8 @@ from pathlib import Path
 os.environ |= {"AI_MODE": "mock", "GEMINI_API_KEY": "", "TAVILY_API_KEY": ""}
 os.environ |= {"SOCIAL_MODE_DEFAULT": "mock", "BUFFER_API_KEY": ""}
 os.environ |= {"BUFFER_CLIENT_ID": "", "BUFFER_CLIENT_SECRET": ""}
+os.environ |= {"META_APP_ID": "", "META_APP_SECRET": "", "META_CONFIG_ID": ""}
+os.environ |= {"META_REDIRECT_URL": "", "META_APP_IS_LIVE": "false"}
 os.environ |= {"BUFFER_REDIRECT_URL": "", "TOKEN_ENCRYPTION_KEY": ""}
 os.environ |= {"BUFFER_COMPANY_ID": "", "BREVO_API_KEY": "", "MAIL_FROM": ""}
 
