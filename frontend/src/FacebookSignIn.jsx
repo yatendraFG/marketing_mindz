@@ -39,11 +39,13 @@ export default function FacebookSignIn({ status, result, canEdit, onChanged }) {
           post on. It is not switched on yet, because our app at Meta is still being set
           up.
         </p>
-        <div className="row">
-          <button type="button" disabled>
-            Connect Facebook
-          </button>
-        </div>
+        {canEdit && (
+          <div className="row">
+            <button type="button" disabled>
+              Connect Facebook
+            </button>
+          </div>
+        )}
       </section>
     )
   }
